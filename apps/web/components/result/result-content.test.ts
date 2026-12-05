@@ -104,7 +104,7 @@ describe('ResultContent', () => {
     expect(t).toContain('Looks like Bank of Example');
     expect(t).toContain('Redirects to');
     expect(t).toContain('bank.com.gh');
-    expect(t).toContain('after 2 redirects. We don\'t open the page itself.');
+    expect(t).toContain("after 2 redirects. We don't open the page itself.");
     expect(t).not.toContain('Ends up at');
     expect(t).not.toContain('Safe Browsing');
     expect(render(a)).not.toMatch(/<a [^>]*href="https:\/\/bank\.com\.gh/);
@@ -173,7 +173,10 @@ describe('redirect copy (observed, not confirmed)', () => {
   });
 
   it('shows the host only, never the full URL or a path or token', () => {
-    const t = text(render(withLink(1, 'https://target.example/p?utm=secret#frag'))).replace(/\s+/g, ' ');
+    const t = text(render(withLink(1, 'https://target.example/p?utm=secret#frag'))).replace(
+      /\s+/g,
+      ' ',
+    );
     expect(t).toContain('Redirects to target.example');
     expect(t).not.toContain('secret');
     expect(t).not.toContain('target.example/');
