@@ -94,8 +94,8 @@ export const HONEST_NO_CERTIFY =
 
 export const PRIVACY_BULLETS = [
   'No sign-up to check something.',
-  'Your text goes to our AI provider to be analysed. Screenshots are processed in memory, never written to disk, and stripped of hidden metadata first.',
-  'We keep a redacted copy only when you sign in to keep a history: phone numbers, emails and card numbers are removed first.',
+  'Your text goes to our AI provider to be analysed. Screenshots are processed in memory and stripped of hidden metadata first.',
+  'We never store your screenshots. Before anything is saved, we strip phone numbers, account numbers and emails.',
 ];
 
 export const FINAL_CTA = { heading: 'Got something suspicious?', button: 'Check it now' };

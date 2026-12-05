@@ -34,4 +34,11 @@ describe('landing sections copy', () => {
     expect(links?.note).toMatch(/still be harmful/);
     expect(c.REGIONS).toEqual(['Global', 'Ghana']);
   });
+
+  it('privacy copy stays true whether or not the user is signed in', () => {
+    const text = c.PRIVACY_BULLETS.join(' ');
+    expect(text).toContain('We never store your screenshots');
+    expect(text).toMatch(/strip phone numbers, account numbers and emails/);
+    expect(text.toLowerCase()).not.toContain('sign in');
+  });
 });
