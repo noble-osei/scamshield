@@ -103,7 +103,9 @@ function Shield({
   const tilt = useRef({ x: 0, y: 0 });
   const parallax = useRef({ x: 0, y: 0 });
   const idle = useRef(POSTER_POSE.y); // start where the poster is posed so the handoff does not jump
-  const revealAt = useRef<number | undefined>(undefined);
+  // Ms since the reveal, accumulated from frame deltas: R3F resets clock.elapsedTime when the
+  // frameloop pauses/resumes (hero off-screen), so the clock cannot be used as a timeline.
+  const sinceRevealMs = useRef(0);
   const revealedRef = useRef(revealed);
   const compiled = useRef(false);
   const readyDone = useRef(false);
@@ -169,11 +171,8 @@ function Shield({
     if (poster) {
       g.rotation.set(POSTER_POSE.x, POSTER_POSE.y, 0);
     } else {
-      if (revealedRef.current && revealAt.current === undefined) {
-        revealAt.current = state.clock.elapsedTime;
-      }
-      const sinceReveal =
-        revealAt.current === undefined ? 0 : (state.clock.elapsedTime - revealAt.current) * 1000;
+      if (revealedRef.current) sinceRevealMs.current += Math.min(delta, 0.1) * 1000;
+      const sinceReveal = sinceRevealMs.current;
       const ramp = motionRamp(sinceReveal);
 
       // Pointer relative to the hero section; outside it (or off the window) eases to neutral.
@@ -193,8 +192,18 @@ function Shield({
       idle.current += IDLE_SPEED * ramp * delta;
       tilt.current.x = MathUtils.damp(tilt.current.x, ty * MAX_TILT, POINTER_LAMBDA, delta);
       tilt.current.y = MathUtils.damp(tilt.current.y, tx * MAX_TILT, POINTER_LAMBDA, delta);
-      parallax.current.x = MathUtils.damp(parallax.current.x, tx * MAX_PARALLAX, POINTER_LAMBDA, delta);
-      parallax.current.y = MathUtils.damp(parallax.current.y, ty * MAX_PARALLAX, POINTER_LAMBDA, delta);
+      parallax.current.x = MathUtils.damp(
+        parallax.current.x,
+        tx * MAX_PARALLAX,
+        POINTER_LAMBDA,
+        delta,
+      );
+      parallax.current.y = MathUtils.damp(
+        parallax.current.y,
+        ty * MAX_PARALLAX,
+        POINTER_LAMBDA,
+        delta,
+      );
 
       // Scroll is never ramped: if the scene becomes ready mid-scroll it starts at the current pose.
       const s = scroll.current;
@@ -205,8 +214,7 @@ function Shield({
       );
       g.position.x = parallax.current.x;
       // Float starts at 0 at the reveal (sin 0), matching the poster's offset.
-      g.position.y =
-        -parallax.current.y + Math.sin((sinceReveal / 1000) * 1.1) * 0.07 * ramp;
+      g.position.y = -parallax.current.y + Math.sin((sinceReveal / 1000) * 1.1) * 0.07 * ramp;
       g.position.z = -s * EXIT_PUSH_BACK;
     }
     if (!readyDone.current && compiled.current && gate.push(delta * 1000)) {

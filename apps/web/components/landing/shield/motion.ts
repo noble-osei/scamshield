@@ -101,10 +101,7 @@ export type ReadyDeadline = { markReady: () => void; cancel: () => void };
  * Calls `onExpire` if `markReady` has not been called within `ms`. Starts immediately,
  * so start it at `load` and the budget covers the import, shader compile and warm-up.
  */
-export function startReadyDeadline(
-  onExpire: () => void,
-  ms = READY_DEADLINE_MS,
-): ReadyDeadline {
+export function startReadyDeadline(onExpire: () => void, ms = READY_DEADLINE_MS): ReadyDeadline {
   let settled = false;
   const timer = setTimeout(() => {
     if (settled) return;
