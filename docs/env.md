@@ -1,0 +1,62 @@
+# Environment variables: where to get them, where to put them
+
+> Names come from `docs/project.md` §12 and `.env.example`. **Never paste a value into chat, a PR, an issue or a committed file.**
+> Two destinations:
+> - **HQ:** Settings → Sandbox → App variables, per agent, then restart that agent. **Dev/test keys only.**
+> - **Vercel:** scamshield → Settings → Environment Variables. Tick **Preview** for dev keys and **Production** for prod keys. Redeploy after changing.
+>
+> Rule (AGENTS.md): agents never see production keys. Where a service allows it, create **two** keys: *dev* (HQ + Vercel Preview) and *prod* (Vercel Production only).
+
+## 1. Summary
+
+| Variable | Phase | Get it from | HQ (dev value) | Vercel Preview | Vercel Production |
+|---|---|---|---|---|---|
+| `AI_PROVIDER` | P1 | value: `google` | Dwight, Pam, Jim | `google` | `google` |
+| `AI_MODEL` | P1 | Google AI Studio model list: copy the exact current **Flash** model id | Dwight, Pam, Jim | same | same |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | P1 | aistudio.google.com → Get API key | Dwight, Pam, Jim (dev key) | dev key | **prod key** |
+| `ARCJET_KEY` | P2 | app.arcjet.com → site → SDK key | Pam, Jim (dev site) | dev site key | **prod site key** |
+| `SAFE_BROWSING_API_KEY` | P3 | Google Cloud console → Safe Browsing API key | Pam, Jim (dev key) | dev key | **prod key** |
+| `NEXT_PUBLIC_SUPABASE_URL` | P5 | Supabase project → Settings → API / Data API | Pam, Jim | ✓ | ✓ |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | P5 | Supabase → Settings → API Keys → **publishable** key (or legacy `anon`) | Pam, Jim | ✓ | ✓ |
+| `SUPABASE_SERVICE_ROLE_KEY` | P5 | Supabase → API Keys → **secret** key (or legacy `service_role`). Server only | Pam | ✓ | ✓ |
+| `SUPABASE_ACCESS_TOKEN` | P5 | supabase.com/dashboard/account/tokens (personal access token, used by the Supabase MCP) | Pam only | no | no |
+| `SUPABASE_PROJECT_REF` | P5 | Supabase project → Settings → General → Project ID | Pam only | no | no |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | P5 | dashboard.clerk.com → app → API Keys | Pam, Jim | ✓ | ✓ |
+| `CLERK_SECRET_KEY` | P5 | same page | Pam, Jim | ✓ | ✓ |
+| `CLERK_WEBHOOK_SECRET` | P5 | Clerk → Webhooks → endpoint → Signing secret | Pam | ✓ | ✓ |
+| `NEXT_PUBLIC_POSTHOG_KEY` | P7 (optional) | posthog.com → Project settings → Project API key | Pam | ✓ | ✓ |
+| `NEXT_PUBLIC_POSTHOG_HOST` | P7 (optional) | `https://us.i.posthog.com` or `https://eu.i.posthog.com` (your region) | Pam | ✓ | ✓ |
+
+The lead (Michael) needs none.
+
+## 2. Step by step
+
+### Gemini (P1)
+1. aistudio.google.com → **Get API key** → Create API key. Make two: `scamshield-dev` and `scamshield-prod`.
+2. In AI Studio's model list, copy the exact id of the current Flash model into `AI_MODEL`. Don't guess it: model ids change and old ones are shut down.
+3. Free tier: requests can be used to improve Google's products. That's acceptable for synthetic/dev data; recheck before real users.
+
+### Arcjet (P2)
+1. app.arcjet.com → create two sites: `scamshield-dev` and `scamshield-prod`. Each site has its own key (`ajkey_…`).
+
+### Google Safe Browsing (P3)
+1. console.cloud.google.com → create a project `scamshield` → APIs & Services → Library → enable **Safe Browsing API**.
+2. Credentials → Create credentials → API key. Restrict it: API restrictions → Safe Browsing API only. Make two keys (dev, prod).
+3. Terms: non-commercial use only (see AGENTS.md).
+
+### Supabase (P5)
+1. supabase.com → New project `scamshield-dev` (pick the region closest to Ghana, e.g. eu-west or eu-central). **This is the only project** (AGENTS.md: dev project only), so Vercel Preview and Production both use it for now. Revisit before real users.
+2. Copy the URL, publishable key and secret key (Settings → API Keys).
+3. Account → Access Tokens → generate `scamshield-mcp` for Pam's MCP. It can reach every project in your account, so keep only this project in that account/org if you can.
+
+### Clerk (P5)
+1. dashboard.clerk.com → Create application `ScamShield` (sign-in options: email + Google).
+2. Use the **Development** instance keys everywhere. A Clerk *production* instance requires a domain you own, and `*.vercel.app` can't be used. Our production URL will show Clerk's small "development mode" badge. That's fine for the course project; buy a domain later if needed.
+3. Webhook: Clerk → Webhooks → Add endpoint `https://scamshield-iota-jade.vercel.app/api/webhooks/clerk`, events `user.created`, `user.updated`, `user.deleted` → copy the **Signing secret** into `CLERK_WEBHOOK_SECRET`. The route lands in P5. Until then, deliveries fail harmlessly.
+
+### PostHog (P7, optional)
+1. posthog.com → New project `scamshield` → copy the Project API key and note your region's host.
+
+## 3. After you add them
+- Restart each agent you added variables for (HQ restart button).
+- Vercel: Deployments → latest Production → Redeploy, so the new values apply.

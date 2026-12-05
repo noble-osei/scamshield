@@ -30,6 +30,7 @@ See `docs/project.md` §7. Nested `AGENTS.md` files add area-specific notes and 
 - **One task = one branch = one PR.** Branch name: `p<phase>/<lane>-<short-slug>` (e.g. `p2/c-analyze-route`).
 - Only edit files inside your task's scope. Need another file? Message the lead first and explain why.
 - PR description: what changed, why, how you verified it (commands run, screenshots for UI at 360/768/1440 px), any follow-ups. The Vercel preview link must work. Agents can't attach images, so push UI screenshots to a branch `screenshots/<task-branch>` (images only, never merged) and embed them in the PR body with `…/blob/screenshots/<task-branch>/<file>.png?raw=true` links.
+- **While the human is away (approved 2026-12-05):** the lead may merge its own docs-only PRs (docs/, AGENTS.md) once CI and CodeRabbit are green, and may close a phase after verifying every "done when" on production. The human runs the demo scripts on return; failures become fix tasks.
 - Never merge your own PR. CodeRabbit reviews, then the lead checks the PR against its acceptance criteria and merges (squash, one at a time). `main` is protected: CI (lint, typecheck, test, build) must be green. Before a phase closes, the human runs its demo script on production.
 - If a decision isn't in the docs (a value, a behaviour, a fallback), **don't invent it.** Stop and ask the lead. If you must proceed, write the assumption in the PR under "Assumptions" so it's visible.
 - Keep `docs/` truthful: if your change makes a doc wrong, update the doc in the same PR.
@@ -43,7 +44,7 @@ See `docs/project.md` §7. Nested `AGENTS.md` files add area-specific notes and 
 - Tests sit next to code (`*.test.ts`). Every rule, extractor and scoring path has tests. Bugs get a failing test first.
 
 ## Security and privacy (non-negotiable)
-- Never commit secrets. Use `.env.local` (gitignored) and Vercel env vars. Update `.env.example` with new names (no values).
+- Never commit secrets. Where each variable comes from and where it goes: `docs/env.md`. Use `.env.local` (gitignored) and Vercel env vars. Update `.env.example` with new names (no values).
 - You only ever touch the Supabase **dev** project, via its MCP. Never production keys, never production migrations.
 - Arcjet protection on every public API route. Rate limiting ships before or with any route that calls the AI.
 - **Never fetch the body of, render, or execute a user-submitted URL.** Redirect resolution only (HEAD/GET without reading the body, 3 s timeout, max 5 hops, no cookies).
