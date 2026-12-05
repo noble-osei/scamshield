@@ -14,7 +14,7 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | A | Engine pipeline | P1 | existing |
 | B | AI assessment module | P1 | existing |
 | C | Evaluation runner and tuning | P2 | existing |
-| 1 | Link intel rules | P2 | planned |
+| 1 | Link intel rules | P2 | in-progress |
 | 2 | AI rejection fix | P2 | in-progress |
 
 ## Existing
@@ -34,9 +34,9 @@ Structured output through the AI SDK, evidence quote verification, degraded mode
 The pure side of link checks: known shorteners and lookalike detection (edit distance plus homoglyphs) against the brand list in core and the region pack, turned into flags with evidence.
 **Done when:** `paypa1`-style domains flag as lookalikes of a listed brand with the matched brand as evidence; real brand domains and unrelated domains do not flag; known shorteners are labelled; demo-4 reaches its expected level offline.
 - [x] Design it (spec): [_root/0001](../../specs/_root/0001-link-intel.md) (shared with web feature 4)
-- [ ] Build it: `/develop link intel rules`
-  - [ ] `checkDomain` with homoglyph folding and the public suffix list
-  - [ ] `UrlIntelClient` returns network facts; `analyze()` merges; eval rerun
+- [x] Build it: `/develop link intel rules` (code in `packages/core/src/links/`, `packages/core/src/analyze.ts`)
+  - [x] `checkDomain` with homoglyph folding and the public suffix list
+  - [x] `UrlIntelClient` returns network facts; `analyze()` merges; eval rerun
 - [ ] Verify it: `/check verify link intel rules`
 - [ ] Test it: `/test link intel rules`
 spec [_root/0001](../../specs/_root/0001-link-intel.md)

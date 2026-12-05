@@ -92,20 +92,21 @@ describe('analyze: the 5 demo samples', () => {
     },
   );
 
-  it('demo-4 (lookalike PayPal link) needs URL intel AND the AI to reach high', async () => {
+  it('demo-4 (lookalike PayPal link) reaches high offline from the address check plus the account threat', async () => {
     const d = fixture('demo-4');
-    // No URL intel: the address check alone still flags the lookalike (A10), but one high hit is 4.
     const offline = await run(d);
     expect(offline.links[0]?.lookalikeOf).toBe('PayPal');
-    expect(offline.flags.map((f) => f.indicatorId)).toContain('lookalike-domain');
-    expect(offline.risk).toBe('suspicious');
-    // Lookalike (high) + 3-day-old domain (medium) = 6, below the high threshold of 7.
-    const rulesOnly = await run(d, { urlIntel: lookalikeIntel });
-    expect(rulesOnly.risk).toBe('suspicious');
-    expect(rulesOnly.flags.map((f) => f.indicatorId)).toEqual(
-      expect.arrayContaining(['lookalike-domain', 'new-domain']),
+    expect(offline.flags.map((f) => f.indicatorId)).toEqual(
+      expect.arrayContaining(['lookalike-domain', 'account-threat']),
     );
-    // The AI spots the brand impersonation, with a verified quote, and raises the band one step.
+    expect(offline.risk).toBe('high'); // 4 + 4 = 8, AC-7
+    // With network facts too (a 3-day-old domain) it stays high.
+    const rulesOnly = await run(d, { urlIntel: lookalikeIntel });
+    expect(rulesOnly.risk).toBe('high');
+    expect(rulesOnly.flags.map((f) => f.indicatorId)).toEqual(
+      expect.arrayContaining(['lookalike-domain', 'account-threat', 'new-domain']),
+    );
+    // The AI also spots the brand impersonation, with a verified quote.
     const ai = fakeAi(
       review({
         extraFlags: [
@@ -649,5 +650,29 @@ describe('analyze: link facts merge address checks and network facts (AC-6)', ()
     const empty: UrlIntelClient = { inspect: async () => [] };
     const [a] = await link('Restore: https://paypa1-account-restore.help/login', empty);
     expect(a?.lookalikeOf).toBe('PayPal');
+  });
+});
+
+describe('analyze: account-threat phrases about a limited or restricted account (A10)', () => {
+  const hitIds = async (text: string) =>
+    (await analyze({ text }, { catalog })).flags.map((f) => f.indicatorId);
+
+  it.each([
+    'Your PayPal account is limited. Please confirm your details.',
+    'Your account has been limited until you act.',
+    'Your account has been restricted for security reasons.',
+    'Notice: your account is restricted.',
+    'Click here to restore access to your page.',
+    'Follow the steps to restore your account.',
+  ])('flags %s', async (text) => {
+    expect(await hitIds(text)).toContain('account-threat');
+  });
+
+  it.each([
+    'ABC Company Limited is hiring',
+    'Limited offer: 20% off this weekend',
+    'Access to the building is restricted to staff after 6pm.',
+  ])('does not flag %s', async (text) => {
+    expect(await hitIds(text)).not.toContain('account-threat');
   });
 });

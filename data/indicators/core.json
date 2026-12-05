@@ -428,7 +428,13 @@
           "payment failed",
           "update your account",
           "update your profile",
-          "update your billing details"
+          "update your billing details",
+          "account is limited",
+          "account has been limited",
+          "account has been restricted",
+          "account is restricted",
+          "restore access",
+          "restore your account"
         ],
         "features": []
       },
