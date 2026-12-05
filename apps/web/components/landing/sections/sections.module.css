@@ -1,0 +1,176 @@
+/*
+ * Micro-demos (design.md §8.4). Each loops in <= 3s, and only while on screen:
+ * SectionsMotion sets [data-motion] on the root (motion allowed) and [data-inview] on a demo
+ * while it is visible. The BASE style of every element is its finished frame, so reduced
+ * motion, no-JS and off-screen demos all show a sensible static state.
+ */
+.mark {
+  padding: 1px 3px 3px;
+  border-radius: 4px;
+  color: var(--text);
+  background-image:
+    linear-gradient(var(--evidence-bg-suspicious), var(--evidence-bg-suspicious)),
+    linear-gradient(var(--risk-suspicious), var(--risk-suspicious));
+  background-repeat: no-repeat;
+  background-position:
+    left center,
+    left bottom;
+  background-size:
+    100% 100%,
+    100% 2px;
+}
+
+.node {
+  opacity: 1;
+}
+
+.scan {
+  top: 0;
+}
+
+.box {
+  opacity: 1;
+}
+
+.pill {
+  opacity: 1;
+}
+
+.bar {
+  transform-origin: bottom;
+  transform: scaleY(1);
+}
+
+.root[data-motion] [data-inview='true'] .mark {
+  animation: sweep 3s var(--ease-out) infinite;
+}
+
+.root[data-motion] [data-inview='true'] .node {
+  animation: lit 3s var(--ease-out) infinite;
+  animation-delay: var(--d, 0s);
+}
+
+.root[data-motion] [data-inview='true'] .scan {
+  animation: scan 2.8s linear infinite;
+}
+
+.root[data-motion] [data-inview='true'] .box {
+  animation: boxin 2.8s var(--ease-out) infinite;
+}
+
+.root[data-motion] [data-inview='true'] .pill {
+  animation: pop 3s var(--ease-out) infinite;
+  animation-delay: var(--d, 0s);
+}
+
+.root[data-motion] [data-inview='true'] .bar {
+  animation: grow 3s var(--ease-out) infinite;
+  animation-delay: var(--d, 0s);
+}
+
+/* H2 blur-in on entering the viewport: same signature as the hero, lighter (6px, 0.6s). */
+.root[data-motion] [data-h2] {
+  transition:
+    opacity 0.6s var(--ease-out),
+    filter 0.6s var(--ease-out),
+    transform 0.6s var(--ease-out);
+}
+
+.root[data-motion] [data-h2]:not([data-in]) {
+  opacity: 0;
+  filter: blur(6px);
+  transform: translateY(8px);
+}
+
+@keyframes sweep {
+  0%,
+  8% {
+    background-size:
+      0% 100%,
+      0% 2px;
+  }
+  38%,
+  88% {
+    background-size:
+      100% 100%,
+      100% 2px;
+  }
+  100% {
+    background-size:
+      0% 100%,
+      0% 2px;
+  }
+}
+
+@keyframes lit {
+  0%,
+  8% {
+    opacity: 0.35;
+  }
+  25%,
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes scan {
+  0% {
+    top: 0;
+    opacity: 0;
+  }
+  10%,
+  90% {
+    opacity: 1;
+  }
+  100% {
+    top: calc(100% - 2px);
+    opacity: 0;
+  }
+}
+
+@keyframes boxin {
+  0%,
+  45% {
+    opacity: 0;
+  }
+  60%,
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes pop {
+  0%,
+  12% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  28%,
+  90% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes grow {
+  0%,
+  6% {
+    transform: scaleY(0.15);
+  }
+  45%,
+  90% {
+    transform: scaleY(1);
+  }
+  100% {
+    transform: scaleY(0.15);
+  }
+}
