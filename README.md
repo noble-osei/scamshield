@@ -63,7 +63,7 @@ Hosted on Vercel (Git integration; no deploy workflow in GitHub Actions).
 | Production branch | `main`                                           |
 | Previews         | every pull request branch                         |
 
-Production URL: _to be added once the Vercel project exists._
+Production URL: https://scamshield-iota-jade.vercel.app
 
 ## CI
 
