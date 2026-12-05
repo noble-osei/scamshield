@@ -1,7 +1,7 @@
 # 0002. The check flow UI (`/check` and `/result`)
 
 **Date**: 2026-12-05
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 

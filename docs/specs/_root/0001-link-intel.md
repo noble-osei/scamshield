@@ -1,7 +1,7 @@
 # 0001. Link intel v1: lookalikes, shorteners, safe redirects and domain age
 
 **Date**: 2026-12-05
-**Status**: Proposed
+**Status**: Accepted
 
 ## Summary
 

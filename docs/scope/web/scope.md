@@ -13,11 +13,15 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 |---|---------|-------|--------|
 | A | Design system and styleguide | Foundation | existing |
 | B | Landing page | P1 | existing |
-| 1 | Analyze API route | P2 | in-progress |
-| 2 | Check page | P2 | in-progress |
-| 3 | Result view | P2 | in-progress |
-| 4 | Link intel client | P2 | in-progress |
+| 1 | Analyze API route | P2 | done |
+| 2 | Check page | P2 | done |
+| 3 | Result view | P2 | done |
+| 4 | Link intel client | P2 | done |
 | 5 | Regions API | P2 | done |
+| 6 | Safe Browsing client | P3 | planned |
+| 7 | Image upload on the analyze route | P3 | planned |
+| 8 | Screenshot upload on the check page | P3 | planned |
+| 9 | Screenshot evidence boxes and link report card | P3 | planned |
 
 ## Existing
 
@@ -33,12 +37,12 @@ Hero with the checker box, 3D glass shield with a live poster, the "Anatomy of a
 `POST /api/analyze` takes text or a URL, runs the engine from `packages/core` and returns an `Assessment`. It is the first public route that calls the AI, so rate limiting ships with it.
 **Done when:** valid input returns an `Assessment`; bad input returns `{ error: { code, message } }` with the right status; the 11th request in a minute from one IP is refused politely; an AI rate limit or outage returns a rules only result with low confidence and a notice (a 200, never a 500).
 - [x] Design it (spec): [0001](../../specs/web/0001-analyze-api-route.md)
-- [ ] Build it: `/develop analyze api route`
+- [x] Build it: `/develop analyze api route`
   - [x] Engine wiring in web (catalog, region map, assessor from env)
   - [x] Thin route with Arcjet, validation and errors
   - [x] Degraded path, 6 s AI cap, structured log line
-  - [ ] Preview proof (demo samples, 11th request refused)
-- [ ] Verify it: `/check verify analyze api route`
+  - [x] Preview proof (demo samples, 11th request refused)
+- [x] Verify it: `/check verify analyze api route`
 - [x] Review it: `/check review analyze api route`
 - [x] Test it: `/test analyze api route`
 spec [0001](../../specs/web/0001-analyze-api-route.md) · code in `apps/web/app/api/analyze/`, `apps/web/lib/engine/`
@@ -75,12 +79,12 @@ code in `apps/web/app/check/`, `apps/web/app/result/`, `apps/web/components/chec
 The network side of link checks, injected into the engine: safe redirect resolution and domain age lookup.
 **Done when:** redirects resolve with HEAD or GET without reading the body, a 3 s timeout, at most 5 hops and no cookies; domain age comes from RDAP when the TLD is covered and is simply missing otherwise (never an error); a user submitted URL is never fetched for its body, rendered or executed.
 - [x] Design it (spec): [_root/0001](../../specs/_root/0001-link-intel.md) (shared with core feature 1)
-- [ ] Build it: `/develop link intel client`
+- [x] Build it: `/develop link intel client`
   - [x] Safe redirect resolver with the connect time address check
   - [x] RDAP domain age with the bundled bootstrap and caches
-  - [ ] Injected into `/api/analyze`, preview proof
-- [ ] Verify it: `/check verify link intel client`
-- [ ] Review it: `/check review link intel client`
+  - [x] Injected into `/api/analyze`, preview proof
+- [x] Verify it: `/check verify link intel client`
+- [x] Review it: `/check review link intel client`
 - [x] Test it: `/test link intel client`
 spec [_root/0001](../../specs/_root/0001-link-intel.md) · code in `apps/web/lib/link-intel/`
 
@@ -88,6 +92,28 @@ spec [_root/0001](../../specs/_root/0001-link-intel.md) · code in `apps/web/lib
 `GET /api/regions` lists the region packs (code and name) for other clients (the extension in P8). Region detection moved into the check page (spec 0002, AC-3).
 **Done when:** the endpoint returns `global` plus code and name for each region pack, reusing `lib/engine/catalog.ts` (spec 0001), with Arcjet shield and a generous rate limit.
 - [x] Build it: `/develop regions api`
+
+## Phase 3: links and screenshots
+
+### 6. Safe Browsing client · GA · needs a decision
+Look up each link in Google Safe Browsing (Lookup API v4) and hand the result to the engine as the `safeBrowsing` fact it already understands. Results are cached for at most 30 minutes.
+**Done when:** a Safe Browsing listed test URL comes back `flagged` and the result is `high` with that link as evidence; a clean URL is `not-flagged`; a missing key, quota error or timeout gives `unavailable` (never an error and never a slower check than the link deadline); repeated lookups inside 30 minutes reuse the cache; the key never reaches the browser.
+- [ ] Design it (spec): `/architect safe browsing client`
+
+### 7. Image upload on the analyze route · GA · needs a decision
+`POST /api/analyze` also accepts a multipart body with one `image`, so a screenshot can be checked. The image lives in memory only.
+**Done when:** PNG, JPG and WebP up to 5 MB are accepted, decided by the file's real bytes and not its name or declared type; anything else gets a `{ error }` with the right status; metadata (EXIF and the like) is stripped before the image goes anywhere; nothing is written to disk, storage or logs; the route keeps its Arcjet protection, and image checks meet p95 under 12 s or degrade honestly.
+- [ ] Design it (spec): `/architect screenshot pipeline` (shared with core features 3 and 4)
+
+### 8. Screenshot upload on the check page · needs a decision
+Let people add a screenshot on `/check` the way they actually have one: drag and drop, paste from the clipboard, or the camera and photo picker on a phone. The screenshot button hidden in P2 comes back.
+**Done when:** on a phone and a laptop a visitor can add an image by each of the three ways, see a preview, remove it and submit; files over 5 MB or of the wrong type are refused before upload with a plain message; the scan state and errors work as for text; it meets the performance budget on throttled mobile.
+- [ ] Design it (spec): `/architect screenshot upload and evidence ui` (shared with feature 9)
+
+### 9. Screenshot evidence boxes and link report card · needs a decision
+On `/result`, draw each image flag's evidence box over the screenshot, and give each link its own report card: final destination as observed, domain age, look alike match, shortener and the Safe Browsing status with Google's attribution.
+**Done when:** boxes sit on the right part of the screenshot at every width, each one tied to its flag; the copy shown on `/result` is held in the browser only (not saved by the server, which processes the upload in memory per feature 7) and is gone when the tab closes; a Google sourced warning uses qualifying language ("suspected", "may be"), says protection isn't perfect and shows "Advisory provided by Google" with the advisory link, and no other warning shows that attribution.
+- [ ] Design it (spec): `/architect screenshot upload and evidence ui` (shared with feature 8)
 
 ## Legend
 - **Next step** is the first unticked box. **needs a decision** means run `/architect` first.
