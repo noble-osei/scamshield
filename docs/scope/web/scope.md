@@ -16,7 +16,7 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | 1 | Analyze API route | P2 | in-progress |
 | 2 | Check page | P2 | in-progress |
 | 3 | Result view | P2 | in-progress |
-| 4 | Link intel client | P2 | planned |
+| 4 | Link intel client | P2 | in-progress |
 | 5 | Regions API | P2 | planned |
 
 ## Existing
@@ -76,13 +76,13 @@ The network side of link checks, injected into the engine: safe redirect resolut
 **Done when:** redirects resolve with HEAD or GET without reading the body, a 3 s timeout, at most 5 hops and no cookies; domain age comes from RDAP when the TLD is covered and is simply missing otherwise (never an error); a user submitted URL is never fetched for its body, rendered or executed.
 - [x] Design it (spec): [_root/0001](../../specs/_root/0001-link-intel.md) (shared with core feature 1)
 - [ ] Build it: `/develop link intel client`
-  - [ ] Safe redirect resolver with the connect time address check
-  - [ ] RDAP domain age with the bundled bootstrap and caches
+  - [x] Safe redirect resolver with the connect time address check
+  - [x] RDAP domain age with the bundled bootstrap and caches
   - [ ] Injected into `/api/analyze`, preview proof
 - [ ] Verify it: `/check verify link intel client`
 - [ ] Review it: `/check review link intel client`
 - [ ] Test it: `/test link intel client`
-spec [_root/0001](../../specs/_root/0001-link-intel.md)
+spec [_root/0001](../../specs/_root/0001-link-intel.md) · code in `apps/web/lib/link-intel/`
 
 ### 5. Regions API
 `GET /api/regions` lists the region packs (code and name) for other clients (the extension in P8). Region detection moved into the check page (spec 0002, AC-3).
