@@ -504,7 +504,8 @@ describe('never fetches a submitted URL (AC-11)', () => {
 });
 
 describe('link intel injection (AC-12)', () => {
-  const LINK_TEXT = 'Verify your account at https://paypa1-account-restore.help/login/SECRET-PATH-42 now';
+  const LINK_TEXT =
+    'Verify your account at https://paypa1-account-restore.help/login/SECRET-PATH-42 now';
 
   it('passes the links to the injected client, and logs only counts and timing', async () => {
     const inspect = vi.fn(async (urls: string[]) =>
