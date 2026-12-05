@@ -17,7 +17,12 @@ import { createArcjetGuard } from './guard';
 
 const req = new Request('http://localhost/api/analyze', { method: 'POST' });
 
-function decision(over: { errored?: boolean; denied?: boolean; reason?: Record<string, unknown> }) {
+function decision(over: {
+  errored?: boolean;
+  denied?: boolean;
+  reason?: Record<string, unknown>;
+  message?: string;
+}) {
   return {
     isErrored: () => over.errored ?? false,
     isDenied: () => over.denied ?? false,
@@ -25,6 +30,8 @@ function decision(over: { errored?: boolean; denied?: boolean; reason?: Record<s
       isRateLimit: () => false,
       isBot: () => false,
       isShield: () => false,
+      isError: () => over.errored ?? false,
+      message: over.message,
       ...over.reason,
     },
   };
@@ -32,6 +39,7 @@ function decision(over: { errored?: boolean; denied?: boolean; reason?: Record<s
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.restoreAllMocks();
 });
 
 describe('createArcjetGuard (AC-4, AC-5, AC-10)', () => {
@@ -66,9 +74,36 @@ describe('createArcjetGuard (AC-4, AC-5, AC-10)', () => {
     expect(await createArcjetGuard(() => 'k')(req)).toEqual({ kind: 'allow' });
   });
 
-  it('fails open on an errored decision', async () => {
-    protect.mockResolvedValue(decision({ errored: true }));
+  it.each(['[unauthenticated] unauthorized', '[permission_denied] key not allowed'])(
+    'fails closed when Arcjet rejects the key: %s',
+    async (message) => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      protect.mockResolvedValue(decision({ errored: true, message }));
+      expect(await createArcjetGuard(() => 'k')(req)).toEqual({ kind: 'key_rejected' });
+    },
+  );
+
+  it.each([
+    '[unavailable] upstream down',
+    '[deadline_exceeded] timeout',
+    '[internal] boom',
+    'unable to generate fingerprint: error generating identifier',
+    undefined,
+  ])('fails open on a transient or unknown error: %s', async (message) => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    protect.mockResolvedValue(decision({ errored: true, message }));
     expect(await createArcjetGuard(() => 'k')(req)).toEqual({ kind: 'error' });
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs only the Arcjet error code at error level', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    protect.mockResolvedValue(decision({ errored: true, message: '[unavailable] x' }));
+    await createArcjetGuard(() => 'k')(req);
+    expect(JSON.parse(spy.mock.calls[0]![0] as string)).toEqual({
+      route: 'analyze',
+      arcjetErrorCode: 'unavailable',
+    });
   });
 
   it('fails open when protect throws', async () => {

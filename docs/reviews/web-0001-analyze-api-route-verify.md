@@ -7,7 +7,8 @@ Run by Pam on 2026-12-05. The production build (`next build`, then `next start`)
 ## How it was run
 
 - Server A: real `ARCJET_KEY` (dev site) with `ARCJET_ENV=development`. Used to check the live bot rule.
-- Server B: `ARCJET_KEY` set to a deliberately invalid value. Arcjet answers with an error, so the route fails open and the rest of the pipeline can be exercised for real. The log line shows `"arcjet":"error"`.
+- Server B: `ARCJET_KEY` set to a deliberately invalid value, without `ARCJET_ENV=development`. Arcjet errored while building the client fingerprint (no client IP on localhost), so the route failed open and the rest of the pipeline could be exercised for real. The log line shows `"arcjet":"error"`. This run did not exercise key rejection; the probe below does.
+- Key probe (script outside the repo, `ARCJET_ENV=development`, one sliding window rule): an invalid key gives an errored decision with reason `[unauthenticated] unauthorized` after about 1.3 s; the real dev key gives a normal `RATE_LIMIT` decision. That error code is what the guard uses to fail closed (503) on a rejected key and stay fail open on other errors. The mapping is covered by unit tests; the live route with a rejected key was not run.
 - A real Arcjet decision on every request is the only way to reach the live rate limit. Plain `curl`, a curl with a browser User-Agent and headless Chromium were all denied by the bot rule (403, log `deny:bot`). That is the rule working as designed, and it means the rate limit can only be driven from a real browser on the preview.
 
 ## Per criterion
