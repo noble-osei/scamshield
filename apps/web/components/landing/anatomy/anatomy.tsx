@@ -17,7 +17,7 @@ export function Anatomy() {
       aria-labelledby="anatomy-title"
       className={`${styles.root} relative py-24 md:py-32`}
     >
-      <div className="mx-auto grid max-w-content items-center gap-12 px-(--gutter) lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
+      <div className="mx-auto grid max-w-content items-center gap-12 px-(--gutter) [@media(min-width:1024px)_and_(min-height:720px)]:grid-cols-[0.8fr_1.2fr] [@media(min-width:1024px)_and_(min-height:720px)]:gap-20">
         <PhoneMock />
 
         <div>

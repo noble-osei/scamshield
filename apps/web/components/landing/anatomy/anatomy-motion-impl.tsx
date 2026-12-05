@@ -112,7 +112,17 @@ export default function AnatomyMotionImpl() {
       tl.to(cta, { opacity: 1, y: 0, duration: 0.5 }, 9.3);
       tl.to({}, { duration: 0.2 }, 9.8);
 
+      // Keyboard path: Tab can reach the CTA link while the timeline hasn't revealed it yet
+      // (opacity-0 elements stay focusable). Focusing it jumps to the end of the pin, which
+      // plays the reveal, so the focus ring is never on an invisible control.
+      const st = tl.scrollTrigger;
+      const onCtaFocus = () => {
+        if (st) st.scroll(st.end);
+      };
+      cta.addEventListener('focusin', onCtaFocus);
+
       return () => {
+        cta.removeEventListener('focusin', onCtaFocus);
         delete root.dataset.mode;
       };
     });
