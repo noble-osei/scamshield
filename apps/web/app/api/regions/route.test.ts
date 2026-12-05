@@ -4,11 +4,20 @@ import * as route from './route';
 afterEach(() => vi.unstubAllEnvs());
 
 describe('regions route module', () => {
-  it('exports GET only, so Next.js answers other methods with 405', () => {
-    const methods = Object.keys(route).filter((k) => /^[A-Z]+$/.test(k) && k !== 'GET');
-    expect(methods).toEqual([]);
-    expect(typeof route.GET).toBe('function');
+  it('exports no write methods, so Next.js answers POST, PUT, PATCH and DELETE with 405', () => {
+    const methods = Object.keys(route).filter((k) => /^[A-Z]+$/.test(k));
+    expect(methods.sort()).toEqual(['GET', 'HEAD', 'OPTIONS']);
   });
+
+  it.each(['HEAD', 'OPTIONS'] as const)(
+    '%s answers 405 with Allow: GET, not the Next default',
+    async (m) => {
+      const res = route[m]();
+      expect(res.status).toBe(405);
+      expect(res.headers.get('allow')).toBe('GET');
+      expect((await res.json()).error.code).toBe('method_not_allowed');
+    },
+  );
 
   it('a missing ARCJET_KEY gives 503 through the real guard', async () => {
     vi.stubEnv('ARCJET_KEY', '');
