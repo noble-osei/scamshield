@@ -3,3 +3,11 @@ export const CORE_VERSION = '0.0.0';
 export function coreVersion(): string {
   return CORE_VERSION;
 }
+
+export * from './features';
+export * from './version';
+export * from './schemas/common';
+export * from './schemas/assessment';
+export * from './schemas/catalog';
+export * from './catalog/loaders';
+export * from './catalog/integrity';
