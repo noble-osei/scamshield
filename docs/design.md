@@ -104,7 +104,8 @@ Scroll frames (each frame is a scrubbed GSAP timeline step):
 4. The link highlights; it splits apart to show `parcelgo-redelivery.help` vs `parcelgo.com` + card: *Look-alike link*: "Not the company's real website. Registered 3 days ago."
 5. All cards collapse into a result card: the risk band animates to **HIGH RISK** (red), confidence High, plus 2 next steps.
 6. Unpin; the CTA "Check something you received →".
-- Mobile: the same story but stacked (the phone mock on top, cards below), driven by simple in-view reveals, **no pinning**.
+- **Pin rule:** pin when the viewport is ≥ 1024 px wide AND ≥ 560 px tall AND motion is allowed (no taller gate: a 1366×768 laptop has about 632 px of viewport). The section pins just below the 64 px nav, the phone is sized from the viewport height and the cards/result stay compact, so every frame fits fully from 1024×560 to 1440×900 with nothing under the nav.
+- Mobile / short viewports (< 1024 px wide or < 560 px tall): the same story but stacked (the phone mock on top, cards below), driven by simple in-view reveals (the message highlights draw in when the bubble scrolls into view), **no pinning**.
 - Reduced motion: show the final annotated state statically.
 
 ### 7.4 In-app motion (checker and result)
