@@ -39,7 +39,7 @@ See `docs/project.md` §7. Nested `AGENTS.md` files add area-specific notes and 
 ## Code conventions
 - Functional, small modules; named exports; no default exports except Next.js pages/layouts.
 - Validate all external input with Zod at the boundary. Types come from schemas (`z.infer`).
-- `packages/core` must not import from Next.js, React, or any network client directly. Inject the AI client and URL-intel client so tests run offline. Single exception: `packages/core/src/ai/` may import the AI SDK (`ai` + the provider package), building the provider only from explicit arguments (API key, model). Core never reads `process.env`; `apps/web` reads the env and injects the assessor.
+- `packages/core` must not import from Next.js, React, or any network client directly. Inject the AI client and URL-intel client so tests run offline. Single exception: `packages/core/src/ai/` may import the AI SDK (`ai` + the provider package), building the provider only from explicit arguments (API key, model). Core `src/` never reads `process.env`; `apps/web` reads the env and injects the assessor (CLI scripts in `packages/core/scripts/`, such as `eval.ts`, may read it and inject the same way).
 - Errors: return typed results; API routes respond `{ error: { code, message } }` with correct status codes.
 - No `any`. No `// @ts-ignore` without a comment explaining why.
 - Tests sit next to code (`*.test.ts`). Every rule, extractor and scoring path has tests. Bugs get a failing test first.
@@ -69,6 +69,7 @@ See `docs/project.md` §7. Nested `AGENTS.md` files add area-specific notes and 
 ## Data files
 - `data/indicators/core.json` and `data/regions/*.json` are product content. Change them only in tasks that are about them; validate with `pnpm test` (schema tests).
 - `data/eval/` is the evaluation set. **Never tune prompts or weights against the held-out split.**
+- Measure with `pnpm eval:dev` (flags and usage in `data/eval/README.md`). It refuses the held-out split unless you pass `--holdout`, and then prints aggregates only.
 
 ## Skills
 Agents may use the JS Mastery workflow skills when their role says so: `/scope`, `/architect`, `/sync` (lead); `/develop`, `/test`, `/debug`, `/check` (developers). Specs written by `/architect` go in `docs/specs/`.
