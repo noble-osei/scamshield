@@ -99,7 +99,7 @@ All three fonts load through `next/font/google` (`apps/web/app/fonts.ts`): self 
   - *Debug additions:* `?shield=debug` also logs import→reveal time, shader warm-up duration, the dpr in use (and any step-down) and the 8 s deadline rule.
 
 ### 7.3 "Anatomy of a scam" (pinned scroll story)
-A section pinned for ~300vh of scroll. The left side shows a phone mock (pure CSS/HTML, no image) with an SMS from a **fictional** brand. Never impersonate a real company:
+A section pinned for ~300vh of scroll. The left side shows a phone mock (pure CSS/HTML, no image) with an SMS from a **fictional** brand. The phone is a generic modern smartphone drawn to the references `iphone-looks.jpg` and `imessage-view.jpg`: a thin metal rim with an edge sheen, a black bezel, a dynamic island, a status bar (time, signal, Wi-Fi, battery), and a messaging screen with a back chevron, a centred avatar and name, a timestamp divider, an incoming bubble with a curved tail, and an input bar (plus button, pill field with mic, home indicator). All sizes are in `cqw`, so it scales as one object, and it uses tokens only. No real company's name, logo or app chrome. Never impersonate a real company:
 
 > **ParcelGo:** Your parcel is on hold due to unpaid customs fee ($1.99). Pay within 2 hours or it will be returned: parcelgo-redelivery.help/pay
 
