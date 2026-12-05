@@ -1,6 +1,7 @@
 import {
   analyze as coreAnalyze,
   type AiAssessor,
+  type AnalyzeDeps,
   type CoreCatalog,
   type RegionPack,
 } from '@scamshield/core';
@@ -19,6 +20,8 @@ import {
 export interface AnalyzeHandlerDeps {
   guard: Guard;
   getAssessor: () => AiAssessor | undefined;
+  /** Network link facts (redirects, domain age). Optional: without it core still checks every link offline. */
+  urlIntel?: AnalyzeDeps['urlIntel'];
   analyze?: typeof coreAnalyze;
   catalog: CoreCatalog;
   regions: ReadonlyMap<string, RegionPack>;
@@ -33,6 +36,9 @@ interface LogMeta {
   region?: string;
   textLength?: number;
   urlCount?: number;
+  /** Links sent to link intel. Counts only, never the URLs. */
+  linkCount?: number;
+  linkIntelMs?: number;
   risk?: string;
   confidence?: string;
   degraded?: boolean;
@@ -152,10 +158,25 @@ export function createAnalyzeHandler(deps: AnalyzeHandlerDeps) {
     meta.textLength = input.text?.length ?? 0;
 
     const tracked = trackAssessor(deps.getAssessor());
+    const intel = deps.urlIntel;
+    // Times the call and counts the links. The URLs themselves never reach the log line.
+    const timedIntel: AnalyzeDeps['urlIntel'] = intel && {
+      async inspect(urls) {
+        const began = now();
+        meta.linkCount = urls.length;
+        try {
+          return await intel.inspect(urls);
+        } finally {
+          meta.linkIntelMs = now() - began;
+        }
+      },
+    };
     const assessment = await analyze(
       { text: input.text, url: input.url, category: input.category },
-      { catalog: deps.catalog, region, ai: tracked.ai },
+      { catalog: deps.catalog, region, ai: tracked.ai, urlIntel: timedIntel },
     );
+    meta.linkCount ??= 0;
+    meta.linkIntelMs ??= 0;
     meta.inputType = assessment.inputType;
     meta.category = assessment.category;
     meta.urlCount = assessment.links.length;
