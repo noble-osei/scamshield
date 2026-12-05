@@ -9,15 +9,24 @@ const scoring: Scoring = {
   rules: [],
 };
 
-const hit = (id: string, severity: RuleHit['severity']): RuleHit => ({
+const hit = (
+  id: string,
+  severity: RuleHit['severity'],
+  matchedFeatures: string[] = [],
+  source: RuleHit['source'] = 'rule',
+): RuleHit => ({
   indicatorId: id,
   severity,
   weight: scoring.weights[severity],
-  source: 'rule',
+  source,
   evidence: [{ kind: 'text', quote: id, start: 0, end: id.length }],
   matchedKeywords: [id],
-  matchedFeatures: [],
+  matchedFeatures,
 });
+/** A STRONG critical hit: a strong feature is in its evidence. */
+const strong = (id: string) => hit(id, 'critical', ['requests_secret_code']);
+/** A WEAK critical hit: keyword-only. */
+const weak = (id: string) => hit(id, 'critical');
 
 const review = (over: Partial<AiReview> = {}): AiReview => ({
   hitReviews: [],
@@ -80,18 +89,35 @@ describe('score: weight bands (from catalog scoring)', () => {
   });
 });
 
-describe('score: critical override', () => {
-  it('any confirmed critical → high regardless of weights', () => {
-    const lowWeights: Scoring = {
-      ...scoring,
-      weights: { critical: 1, high: 1, medium: 1, low: 1 },
-    };
-    expect(run([hit('c', 'critical')], ok(), lowWeights).risk).toBe('high');
+describe('score: critical override (strong critical)', () => {
+  const lowWeights: Scoring = { ...scoring, weights: { critical: 1, high: 1, medium: 1, low: 1 } };
+
+  it('any strong critical → high regardless of weights', () => {
+    expect(run([strong('c')], ok(), lowWeights).risk).toBe('high');
   });
 
-  it('keeps a critical hit even when the AI rejects it, and says so', () => {
+  it.each(['requests_secret_code', 'payment_request', 'safe_browsing_match'])(
+    'a critical hit with %s is strong',
+    (feature) => {
+      expect(run([hit('c', 'critical', [feature])], ok(), lowWeights).risk).toBe('high');
+    },
+  );
+
+  it('an official-list critical match is strong (spec §4: forces high)', () => {
+    const list = hit('gh-sec-unlicensed', 'critical', [], 'official-list');
+    const rejecting = ok({
+      aiReview: review({
+        hitReviews: [{ indicatorId: 'gh-sec-unlicensed', verdict: 'reject', reason: 'r' }],
+      }),
+    });
+    const r = run([list], rejecting);
+    expect(r.risk).toBe('high');
+    expect(r.keptDespiteRejection).toHaveLength(1);
+  });
+
+  it('keeps a strong critical hit even when the AI rejects it, and says so', () => {
     const r = run(
-      [hit('c', 'critical')],
+      [strong('c')],
       ok({
         aiReview: review({
           hitReviews: [{ indicatorId: 'c', verdict: 'reject', reason: 'delivery only' }],
@@ -104,6 +130,64 @@ describe('score: critical override', () => {
     expect(r.rejected).toEqual([]);
     expect(r.confidence).toBe('medium'); // dropped one step for the disagreement
     expect(r.confidenceReasons).toContain('ai-rules-disagree');
+  });
+});
+
+describe('score: weak critical hits (spec §5 "Critical strength")', () => {
+  const verdict = (id: string, v: 'confirm' | 'reject') =>
+    ok({ aiReview: review({ hitReviews: [{ indicatorId: id, verdict: v, reason: 'r' }] }) });
+
+  it('count at the high weight and do not force high on their own', () => {
+    const r = run([weak('c')]);
+    expect(r.weightSum).toBe(scoring.weights.high);
+    expect(r.risk).toBe('suspicious');
+    expect(r.downgraded).toEqual(['c']);
+    expect(r.confirmed[0]).toMatchObject({ severity: 'high', weight: scoring.weights.high });
+  });
+
+  it('use the catalog high weight, not a constant', () => {
+    const custom: Scoring = { ...scoring, weights: { critical: 10, high: 5, medium: 2, low: 1 } };
+    expect(run([weak('c')], ok(), custom).weightSum).toBe(5);
+  });
+
+  it('stay at the high weight in degraded mode', () => {
+    const r = run([weak('c')], { degraded: true, textLength: 200 });
+    expect(r.weightSum).toBe(scoring.weights.high);
+    expect(r.risk).toBe('suspicious');
+  });
+
+  it('context features (job_context) do not make a critical hit strong', () => {
+    expect(run([hit('c', 'critical', ['job_context'])]).risk).toBe('suspicious');
+  });
+
+  it('can be rejected by the AI, like any non-critical hit', () => {
+    const r = run([weak('c')], verdict('c', 'reject'));
+    expect(r.rejected.map((h) => h.indicatorId)).toEqual(['c']);
+    expect(r.keptDespiteRejection).toEqual([]);
+    expect(r.risk).toBe('low');
+    expect(r.confidence).toBe('medium'); // the disagreement still lowers confidence
+  });
+
+  it('regain critical strength when the AI explicitly confirms them → high', () => {
+    const r = run([weak('c')], verdict('c', 'confirm'));
+    expect(r.risk).toBe('high');
+    expect(r.downgraded).toEqual([]);
+    expect(r.confirmed[0]?.severity).toBe('critical');
+  });
+
+  it('stay downgraded when the AI says nothing about them', () => {
+    expect(run([weak('c')], ok({ aiReview: review() })).risk).toBe('suspicious');
+  });
+
+  it('stack with other hits at the high weight (4 + 4 = 8 → high)', () => {
+    expect(run([weak('c'), hit('a', 'high')]).risk).toBe('high');
+  });
+
+  it('a superseding hit that absorbs a strong hit becomes strong', () => {
+    const supersedes = new Map([['gh', ['core']]]);
+    const r = run([strong('core'), weak('gh')], ok({ supersedes }));
+    expect(r.confirmed.map((h) => h.indicatorId)).toEqual(['gh']);
+    expect(r.risk).toBe('high');
   });
 });
 
@@ -169,7 +253,7 @@ describe('score: AI can only raise, by one band, with verified evidence', () => 
   });
 
   it('cannot raise past high', () => {
-    expect(run([hit('c', 'critical')], raise('high')).risk).toBe('high');
+    expect(run([strong('c')], raise('high')).risk).toBe('high');
   });
 
   it('a raise does not cancel a rejection: rejections still lower first', () => {
@@ -230,7 +314,7 @@ describe('score: confidence', () => {
 
   it('degraded always forces low', () => {
     expect(run([], { degraded: true, textLength: 500 }).confidence).toBe('low');
-    expect(run([hit('c', 'critical')], { degraded: true, textLength: 500 }).confidence).toBe('low');
+    expect(run([strong('c')], { degraded: true, textLength: 500 }).confidence).toBe('low');
     expect(run([], ok({ degraded: true })).confidenceReasons).toContain('degraded');
   });
 });
@@ -258,7 +342,7 @@ describe('score: supersedes', () => {
   });
 
   it('a superseding critical absorbs a critical without ever dropping the critical outcome', () => {
-    const r = run([hit('core', 'critical'), hit('gh', 'critical')], ok({ supersedes }));
+    const r = run([strong('core'), strong('gh')], ok({ supersedes }));
     expect(r.risk).toBe('high');
     expect(r.confirmed).toHaveLength(1);
   });

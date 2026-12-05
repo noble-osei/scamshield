@@ -114,6 +114,39 @@ describe('matchRules: evidence and sources', () => {
   });
 });
 
+describe('matchRules: context features need an action (CONTEXT_FEATURES)', () => {
+  it('job_context alone does not raise upfront-fee-job; with payment_request it does', () => {
+    expect(ids(run('Shortlisted candidates will be contacted for an interview.'))).not.toContain(
+      'upfront-fee-job',
+    );
+    expect(ids(run('Pay GHS 200 to activate your account.'))).not.toContain('upfront-fee-job'); // no job context
+    const both = run('You have the job. Pay GHS 200 for your uniform.');
+    expect(ids(both)).toContain('upfront-fee-job');
+    const hit = both.find((h) => h.indicatorId === 'upfront-fee-job');
+    expect(hit?.matchedFeatures).toEqual(
+      expect.arrayContaining(['job_context', 'payment_request']),
+    );
+  });
+
+  it('a keyword still raises such an indicator on its own', () => {
+    expect(ids(run('Please pay the registration fee.'))).toContain('upfront-fee-job');
+  });
+
+  it('claims_institution alone does not raise authority-impersonation or free-email-for-company', () => {
+    const text = 'Ecobank: Your account XXXX4521 was debited GHS 200.00.';
+    expect(extract(text, { brands }).features).toContain('claims_institution');
+    expect(ids(run(text))).not.toContain('authority-impersonation');
+    expect(ids(run(text))).not.toContain('free-email-for-company');
+  });
+
+  it('the Armed Forces notice that says "do not pay" has no payment_request and no upfront-fee hit', () => {
+    const text =
+      'The Ghana Armed Forces recruitment portal is now open at apply.mil.gh. Recruitment is free of charge. Do not pay anybody for forms or placement.';
+    expect(extract(text, { brands }).features).not.toContain('payment_request');
+    expect(ids(run(text))).not.toContain('upfront-fee-job');
+  });
+});
+
 describe('matchRules: official lists (spec §4)', () => {
   it('SEC list: critical, only with investment context, evidence = name + source URL', () => {
     const hit = run('Join Ghana Vest today.', { category: 'investment' }).find(

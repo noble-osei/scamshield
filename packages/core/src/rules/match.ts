@@ -15,6 +15,24 @@ const NEW_DOMAIN_DAYS = 30;
 type Indicator = CoreIndicator | RegionIndicator;
 
 /**
+ * Features that describe context rather than an action: "this is about a job", "this claims to
+ * be an institution". They never raise an indicator on their own. An indicator that lists one
+ * (e.g. `upfront-fee-job`: job_context + payment_request) needs ALL its listed features to match
+ * through its features, and at least one of them must be a non-context feature. Keywords still
+ * match on their own. (Not in spec §2; see the PR's Assumptions.)
+ */
+export const CONTEXT_FEATURES: readonly string[] = ['job_context', 'claims_institution'];
+
+function featuresQualify(listed: readonly string[], matched: readonly string[]): boolean {
+  if (matched.length === 0) return false;
+  const hasContext = listed.some((f) => CONTEXT_FEATURES.includes(f));
+  if (!hasContext) return true; // any one feature is enough
+  return (
+    listed.some((f) => !CONTEXT_FEATURES.includes(f)) && listed.every((f) => matched.includes(f))
+  );
+}
+
+/**
  * Is the indicator eligible for this input? Category unknown → every indicator is (spec §2).
  * Otherwise `appliesTo` must contain the category, or `image` for an input that includes an image.
  */
@@ -131,7 +149,8 @@ export function matchRules(
       evidence.push(...fromText.slice(0, MAX_FEATURE_EVIDENCE).map(textEvidence), ...fromLinks);
     }
 
-    if (matchedKeywords.length === 0 && matchedFeatures.length === 0) continue;
+    const featuresHit = featuresQualify(ind.signals.features, matchedFeatures);
+    if (matchedKeywords.length === 0 && !featuresHit) continue;
     const unique = dedupe(evidence);
     hits.push({
       indicatorId: ind.id,
