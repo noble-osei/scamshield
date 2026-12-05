@@ -136,10 +136,26 @@ interface Assessment {
     safeBrowsing: 'flagged' | 'not-flagged' | 'unavailable';
   }>;
   recommendations: Array<{ id: string; title: string; body: string; urgency: 'now' | 'soon' | 'info' }>;
-  reportTo: Array<{ name: string; channels: Array<{ type: 'phone' | 'sms' | 'whatsapp' | 'email' | 'web' | 'ussd'; value: string }>; sourceUrl: string }>;
+  reportTo: Array<{
+    id: string;                    // region pack reportTo id, e.g. 'gh-csa-report'
+    name: string;
+    channels: Array<{ type: 'phone' | 'sms' | 'whatsapp' | 'email' | 'web' | 'ussd'; value: string }>;
+    sourceUrl: string;
+    sourceType: 'official' | 'news' | 'state-news'; // non-official → UI shows "Reported by <source>", never as an official instruction
+    tip?: string;
+    note?: string;
+  }>;
   engine: { version: string; model?: string; rulesVersion: string; latencyMs: number; degraded: boolean };
 }
 ```
+
+### 7.3 Catalog conventions (data/ files)
+
+- An indicator's `recommendations` may list **core recommendation ids or region `reportTo` ids**. Both id spaces are valid, and ids are unique across them.
+- `appliesTo` uses its own enum: `message | link | image | job | investment | other`. It matches when it contains the assessment `category`, or `image` for image input.
+- A region `reportTo.for` is `all`, or any indicator category, or an assessment category (`job`, `investment`). An entry is selected when `for` includes `all`, the category of any confirmed indicator, or the assessment category.
+- `signals.features` is a closed list, defined once in `packages/core` and shared by the schema and the extractors. Adding a feature means adding it there.
+- `for` and `extraSources` are catalog-only. They don't appear in the `Assessment`.
 
 ## 8. Data model (Supabase Postgres; follows the ERD from our report)
 
