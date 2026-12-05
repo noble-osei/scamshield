@@ -80,7 +80,10 @@ export function SiteNav() {
       </nav>
 
       {open && (
-        <div id="mobile-menu" className="border-t border-border bg-bg/95 md:hidden">
+        <div
+          id="mobile-menu"
+          className="max-h-[calc(100dvh-var(--nav-h))] overflow-y-auto border-t border-border bg-bg/95 md:hidden"
+        >
           <ul className="mx-auto flex max-w-content flex-col gap-1 px-(--gutter) py-4">
             {NAV_LINKS.map((l) => (
               <li key={l.label}>

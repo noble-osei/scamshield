@@ -2,8 +2,9 @@ import { Logo } from '../brand/logo';
 import { NAV_LINKS } from './nav-links';
 
 const LEGAL_LINKS = [
-  { label: 'Privacy', href: '#privacy' },
-  { label: 'Sources', href: '#sources' },
+  // Placeholder until the destinations exist.
+  { label: 'Privacy', href: '#' },
+  { label: 'Sources', href: '#' },
 ] as const;
 
 const linkClass = 'text-small text-text-muted transition-colors duration-[180ms] hover:text-text';
