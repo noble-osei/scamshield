@@ -141,7 +141,7 @@ Error messages (plain, shown to visitors by the check page):
 | analyze | `Retry-After` seconds | Arcjet rate limit decision `reason.reset` (seconds until the window resets) |
 | analyze | catalog | `data/indicators/core.json` imported statically into `apps/web/lib/engine/catalog.ts`, validated once with `loadCoreCatalog` at module load |
 | analyze | region pack | `data/regions/*.json` imported statically (P2: `gh.json`), validated once with `loadRegionPack`, kept in a map by `code` |
-| analyze | AI assessor | `getAssessor()` in `apps/web/lib/engine/assessor.ts`: when `AI_PROVIDER` is `google` and both `AI_MODEL` and `GOOGLE_GENERATIVE_AI_API_KEY` are set, `createGoogleAssessor({ apiKey, model, hints: buildLlmHints(catalog), timeoutMs: 6000 })`. Otherwise `undefined` plus one warning log per cold start |
+| analyze | AI assessor | `getAssessor()` in `apps/web/lib/engine/assessor.ts`: when `AI_PROVIDER` is `google` and both `AI_MODEL` and `GOOGLE_GENERATIVE_AI_API_KEY` are set, `createAiAssessor({ generate: createGoogleGenerate({ apiKey, model, maxRetries: 0 }), hints: buildLlmHints(catalog), timeoutMs: 6000 })`. Built from core's lower level pieces, not `createGoogleAssessor`, because `createGoogleAssessor` does not forward `maxRetries` and the AI SDK would then retry 429 and 503 up to twice, breaking "exactly one AI call, never retry" (AC-6). Otherwise `undefined` plus one warning log per cold start |
 | analyze | `id`, `createdAt` | core defaults (`crypto.randomUUID`, current time) |
 | analyze | `engine.degraded`, `confidence`, the `unverified` notice | core `analyze()` (already sets them when the AI is missing or fails) |
 | analyze | `engine.model` | core, from the assessor's model |
@@ -209,4 +209,5 @@ Tracer Bullet: the first slice is the thinnest real path from HTTP to the engine
 - [ ] Web feature 4 (link intel client) injects `urlIntel` into this route.
 - [ ] P3 extends the request schema with `guided` and multipart `image` (5 MB, type sniffing, in memory, EXIF stripped).
 - [ ] Revisit the per IP limits after the P2 demo, and the shared NAT concern before real users.
+- [ ] Core's `createGoogleAssessor` should forward `maxRetries` (default 0 for the route), so web can use it again instead of `createAiAssessor` + `createGoogleGenerate`.
 - [ ] Gemini billing decision before the P2 production demo (asked in HQ, action item aimxakb6jk16).
