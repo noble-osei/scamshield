@@ -26,7 +26,10 @@ describe('GET /api/regions handler', () => {
   });
 
   it('fails open on a transient Arcjet error', async () => {
-    expect((await run({ kind: 'error' })).res.status).toBe(200);
+    const { res } = await run({ kind: 'error' });
+    expect(res.status).toBe(200);
+    // No allow verdict, so a shared cache must not keep it for an hour.
+    expect(res.headers.get('cache-control')).toBe('no-store');
   });
 
   it('rate limit deny: 429 with Retry-After, standard error shape, not cached', async () => {

@@ -46,7 +46,8 @@ export function createRegionsHandler(deps: RegionsHandlerDeps) {
             ...[...deps.regions.values()].map(({ code, name }) => ({ code, name })),
           ],
         },
-        { headers: { 'Cache-Control': CACHE_CONTROL } },
+        // A fail-open answer had no Arcjet allow verdict, so it must not fill a shared cache.
+        { headers: { 'Cache-Control': guard.kind === 'allow' ? CACHE_CONTROL : 'no-store' } },
       );
     }
     log({ route: 'regions', status: response.status, arcjet: guard.kind });
