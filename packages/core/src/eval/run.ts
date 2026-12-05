@@ -34,13 +34,15 @@ export interface RunDeps {
    * file I/O. Required if any item has an image: we never silently score an image sample as text.
    */
   loadImage?: (path: string) => Promise<{ mimeType: string; data: Uint8Array<ArrayBuffer> }>;
-  /** Called after each item (live mode uses it to throttle). */
-  afterItem?: () => Promise<void>;
+  /** Called after each item with its result (live mode uses it to note why an item degraded). */
+  afterItem?: (scored: ScoredItem) => void | Promise<void>;
 }
 
 /** An item plus the text a CLI may show for it (never printed for holdout). */
 export interface ScoredItem extends EvalOutcome {
   text: string;
+  /** True when no AI review was used (rules only). */
+  degraded: boolean;
 }
 
 export async function runEval(
@@ -65,7 +67,7 @@ export async function runEval(
       },
     );
     if (result.engine.degraded) degraded += 1;
-    scored.push({
+    const entry: ScoredItem = {
       id: item.id,
       category: item.category,
       expected: item.expected,
@@ -73,8 +75,10 @@ export async function runEval(
       expectedFlags: item.expectedFlags ?? [],
       firedFlags: result.flags.map((f) => f.indicatorId),
       text: item.text,
-    });
-    await deps.afterItem?.();
+      degraded: result.engine.degraded,
+    };
+    scored.push(entry);
+    await deps.afterItem?.(entry);
   }
   return { scored, degraded };
 }
