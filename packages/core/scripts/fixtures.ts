@@ -11,7 +11,7 @@ import {
   type AiReview,
   type Assessment,
   type UrlIntelClient,
-} from '../src/index';
+} from '../src/index.ts';
 
 const coreDir = fileURLToPath(new URL('..', import.meta.url));
 const root = join(coreDir, '..', '..');

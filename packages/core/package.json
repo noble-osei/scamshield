@@ -12,11 +12,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "tsc --noEmit",
-    "fixtures": "tsx scripts/fixtures.ts"
+    "fixtures": "node --import ./scripts/register.mjs scripts/fixtures.ts"
   },
   "devDependencies": {
     "@types/node": "^24",
-    "tsx": "^4.23.15",
     "vitest": "^5.1.2"
   },
   "dependencies": {
