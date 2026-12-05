@@ -8,7 +8,8 @@
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "poster": "node scripts/capture-shield-poster.ts"
+    "poster": "node scripts/capture-shield-poster.ts",
+    "icons": "node scripts/generate-icons.ts"
   },
   "dependencies": {
     "@arcjet/next": "1.17.0",
