@@ -3,7 +3,7 @@
 > The phase ORDER was decided by humans. Don't reorder phases. The lead splits each phase into tasks.
 > Every phase must end with something **deployed and demoable** on the Vercel production URL. We demo wherever we are.
 > Lanes: **A = engine** (`packages/core`, data), **B = frontend/motion** (`apps/web` UI), **C = integrations** (APIs, infra, DB, auth, deploy, extension).
-> One task = one branch = one PR. CodeRabbit reviews every PR; a human merges.
+> One task = one branch = one PR. CodeRabbit reviews every PR; the lead merges after checking acceptance criteria; the human runs each phase demo on production.
 
 ---
 
