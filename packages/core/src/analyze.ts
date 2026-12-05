@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { locateQuote } from './ai/quotes';
 import { extract } from './extract';
-import { checkDomain } from './links';
+import { checkDomain, hostForCheck, parseFinalHost } from './links';
 import { recommend } from './recommend';
 import { matchRules, officialListWording } from './rules';
 import { buildSupersedesMap } from './rules/supersedes';
@@ -43,14 +43,6 @@ function inputTypeOf(input: AnalyzeInput, text: string): InputType {
   return input.url?.trim() && !input.text?.trim() ? 'url' : 'text';
 }
 
-function hostOf(url: string): string | undefined {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '').toLowerCase();
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * One LinkInfo per link: the pure address checks (`checkDomain`, always run, offline) on the input
  * host and on the final host after redirects, merged with whatever the network told us. Without
@@ -65,10 +57,13 @@ function buildLinks(
   const brands = [...catalog.brands, ...(region?.brands ?? [])];
   return urls.map((u): LinkInfo => {
     const net = network.find((n) => n.input === u.href);
-    const input = checkDomain(u.host, brands, catalog.shorteners);
-    const finalHost = net?.finalUrl ? hostOf(net.finalUrl) : undefined;
+    // The host a browser would open, not the extractor's string split; the extractor's host only
+    // when the link will not parse.
+    const host = hostForCheck(u.href, u.host);
+    const input = checkDomain(host, brands, catalog.shorteners);
+    const finalHost = net?.finalUrl ? parseFinalHost(net.finalUrl) : undefined;
     const final =
-      finalHost && finalHost !== u.host
+      finalHost && finalHost !== host
         ? checkDomain(finalHost, brands, catalog.shorteners)
         : undefined;
     const lookalikeOf = input.lookalikeOf ?? final?.lookalikeOf;
@@ -76,7 +71,7 @@ function buildLinks(
       input: u.href,
       ...(net?.finalUrl ? { finalUrl: net.finalUrl } : {}),
       hops: net?.hops ?? 0,
-      domain: u.host,
+      domain: host,
       ...(net?.domainAgeDays !== undefined ? { domainAgeDays: net.domainAgeDays } : {}),
       ...(lookalikeOf ? { lookalikeOf } : {}),
       shortener: input.shortener,

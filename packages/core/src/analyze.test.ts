@@ -646,6 +646,25 @@ describe('analyze: link facts merge address checks and network facts (AC-6)', ()
     expect(a?.shortener).toBe(true);
   });
 
+  it.each(['/paypa1', 'paypa1-account-restore.help/login', 'ftp://paypa1-account-restore.help/'])(
+    'a relative, scheme-less or non-http finalUrl (%s) is ignored, not read as a host',
+    async (finalUrl) => {
+      const client: UrlIntelClient = {
+        async inspect(urls) {
+          return urls.map((input) => ({
+            input,
+            finalUrl,
+            hops: 1,
+            safeBrowsing: 'unavailable' as const,
+          }));
+        },
+      };
+      const [a] = await link('Open https://bit.ly/abc123', client);
+      expect(a?.lookalikeOf).toBeUndefined();
+      expect(a?.shortener).toBe(true);
+    },
+  );
+
   it('a link the client did not report still gets its address checks', async () => {
     const empty: UrlIntelClient = { inspect: async () => [] };
     const [a] = await link('Restore: https://paypa1-account-restore.help/login', empty);
@@ -674,5 +693,50 @@ describe('analyze: account-threat phrases about a limited or restricted account 
     'Access to the building is restricted to staff after 6pm.',
   ])('does not flag %s', async (text) => {
     expect(await hitIds(text)).not.toContain('account-threat');
+  });
+});
+
+describe('analyze: the link host is the one a browser would open (A11)', () => {
+  const links = (text: string) => analyze({ text }, { catalog }).then((a) => a.links);
+
+  it('a backslash ends the authority: judged on the real host, domain reflects it', async () => {
+    const [l] = await links('Pay here https://paypa1-secure.help\\@evil.example/x');
+    expect(l?.domain).toBe('paypa1-secure.help');
+    expect(l?.lookalikeOf).toBe('PayPal');
+  });
+
+  it('userinfo cannot hide the real host', async () => {
+    const [l] = await links('Go to https://paypal.com@paypa1-secure.help/login');
+    expect(l?.domain).toBe('paypa1-secure.help');
+    expect(l?.lookalikeOf).toBe('PayPal');
+  });
+
+  it('a real brand host with userinfo pointing elsewhere is judged on where it goes', async () => {
+    const [l] = await links('Go to https://paypa1-secure.help@paypal.com/login');
+    expect(l?.domain).toBe('paypal.com');
+    expect(l?.lookalikeOf).toBeUndefined();
+  });
+
+  it('handles mixed case, a trailing dot and a scheme-less link', async () => {
+    const [a] = await links('Visit HTTPS://PayPa1-Secure.HELP./Login');
+    expect(a).toMatchObject({ domain: 'paypa1-secure.help', lookalikeOf: 'PayPal' });
+    const [b] = await links('Visit paypa1-secure.help/login now');
+    expect(b).toMatchObject({ domain: 'paypa1-secure.help', lookalikeOf: 'PayPal' });
+  });
+
+  it('an IDN host with a Cyrillic letter is caught', async () => {
+    const [l] = await links('Open https://pаypal.com/login');
+    expect(l?.lookalikeOf).toBe('PayPal');
+    expect(l?.domain).toBe('xn--pypal-4ve.com');
+  });
+
+  it('keeps evidence offsets on the original text', async () => {
+    const text = 'Pay here https://paypa1-secure.help/login today';
+    const a = await analyze({ text }, { catalog });
+    const ev = a.flags.flatMap((f) => f.evidence).find((e) => e.kind === 'url');
+    expect(ev && text.includes(ev.url.replace(/^https?:\/\//, ''))).toBe(true);
+    for (const f of a.flags)
+      for (const e of f.evidence)
+        if (e.kind === 'text') expect(text.slice(e.start, e.end)).toBe(e.quote);
   });
 });
