@@ -1,0 +1,46 @@
+# Scope: ScamShield engine (`packages/core`)
+
+The analysis engine: pure TypeScript, no network clients of its own, fully unit tested. Network work is injected.
+
+**Build approach:** Tracer Bullet (each slice works end to end through every layer before the next one starts).
+**Workflow:** Beta (`/check verify`, then `/test`).
+
+_These are recommendations to keep the build orderly, not requirements. You decide when a feature is `done`._
+
+## At a glance
+
+| # | Feature | Phase | Status |
+|---|---------|-------|--------|
+| A | Engine pipeline | P1 | existing |
+| B | AI assessment module | P1 | existing |
+| C | Evaluation runner and tuning | P2 | existing |
+| 1 | Link intel rules | P2 | planned |
+| 2 | AI rejection fix | P2 | planned |
+
+## Existing
+
+### A. Engine pipeline · existing
+`extract`, the rules matcher with `supersedes` and keyword negation, `score`, `recommend` and the `analyze()` orchestrator, with fixtures. Spec: `docs/specs/p1-engine.md`. code in `packages/core/src/`
+
+### B. AI assessment module · existing
+Structured output through the AI SDK, evidence quote verification, degraded mode, retry and throttle for the free tier. code in `packages/core/src/ai/`
+
+### C. Evaluation runner and tuning · existing
+`pnpm eval:dev` with the holdout guard, offline and live modes; keyword tuning on the dev split (91.7% offline). code in `packages/core/src/eval/`, `packages/core/scripts/eval.ts`
+
+## Phase 2: the check flow, end to end
+
+### 1. Link intel rules · needs a decision
+The pure side of link checks: known shorteners and lookalike detection (edit distance plus homoglyphs) against the brand list in core and the region pack, turned into flags with evidence.
+**Done when:** `parcelgo-redelivery.help` and `paypa1`-style domains flag as lookalikes of a listed brand with the matched brand as evidence; real brand domains and unrelated domains do not flag; known shorteners are labelled; demo-4 reaches its expected level offline with a fake link intel client.
+- [ ] Design it (spec): `/architect link intel rules`
+
+### 2. AI rejection fix
+With AI on, two dev scams (syn-scam-030, syn-scam-031) dropped to low because the AI rejected weak but real rule hits. Adjust the prompt or the rejection rule so a rejection needs a stated reason and cannot erase every warning sign.
+**Done when:** live `pnpm eval:dev --live` has zero false negatives on dev and no new false positives; the change has tests; the holdout is not used.
+- [ ] Build it: `/develop ai rejection fix`
+
+## Legend
+- **Next step** is the first unticked box. **needs a decision** means run `/architect` first.
+- **Status:** `planned` → `in-progress` → `done`, plus `existing` (built before this scope existed) and `dropped`.
+- Atomic build tasks live in each spec's `## Build plan`, not here.
