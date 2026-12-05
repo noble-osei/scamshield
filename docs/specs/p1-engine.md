@@ -34,7 +34,7 @@ Missing `ai` → degraded result (rules + URL intel, `confidence: 'low'`, `engin
   - `gh-whatsapp-code` supersedes `credential-request`
 - Rule: when a superseding indicator is confirmed, the superseded indicators are removed from scoring and from `flags`, and their evidence merges into the superseding flag.
 - Not superseded: `gh-security-recruitment-fee` / `unsolicited-offer`. These are different signals (fee vs unsolicited contact), and the fee is critical anyway, so stacking changes nothing.
-- Integrity tests: every `supersedes` id exists in core, and the superseding indicator's severity is ≥ the superseded one's, so a critical can never be dropped.
+- Integrity tests: every `supersedes` id exists in core, and the superseding indicator's severity is ≥ the superseded one's, so a critical can never be dropped. (Added after A3 found keyword-only criticals on legit fixtures: see §5 "Critical strength".)
 
 ## 4. Official lists
 - `matchRule: investment-context-only` means a list matches only when category = `investment`, or the investment indicator/feature (`high_return_percentage`) hit.
@@ -47,7 +47,11 @@ Missing `ai` → degraded result (rules + URL intel, `confidence: 'low'`, `engin
 Per project.md §7.1, using `core.json` `scoring` (no hard-coded numbers):
 - Any confirmed critical → `high`. Otherwise sum the weights of confirmed hits: ≥ `thresholds.high` → `high`, ≥ `thresholds.suspicious` → `suspicious`, else `low`.
 - A hit is "confirmed" when the rule matched and the AI didn't reject it. The AI **may reject non-critical hits** (e.g. "bank" in a genuine bank notice), and the band is then computed without them. That can lower the result; this is intended (project.md §7.1 (a)).
-- **The AI can never reject a critical hit**: it's kept even if the AI disagrees, and confidence drops.
+- **Critical strength.** A critical indicator's hit is **strong** only when its evidence includes a *strong feature*: `requests_secret_code`, `payment_request` or `safe_browsing_match` (one exported const in core). Any other hit on a critical indicator (keyword-only, or context features like `job_context`) is **weak**:
+  - A weak critical hit is scored at the `high` weight (4), not critical, and the AI may reject it.
+  - If the AI explicitly **confirms** a weak critical hit, it regains critical strength (forces `high`).
+  - In degraded mode, weak critical hits stay at the `high` weight. So "password" in a genuine reset notice, or "recruitment" in a real GAF notice that says "do not pay", can no longer force High on its own.
+- **The AI can never reject a strong critical hit**: it's kept even if the AI disagrees, and confidence drops.
 - The AI never sets the band directly. Beyond rejections, it can only **raise** the computed band, by at most one step, and only with a verified evidence quote.
 - Confidence starts `high`, and drops one step for each of: `ctx.textLength` < 60; `ctx.imageUnreadable`; AI and rules disagree on any hit (a rejection or a disputed critical). `ctx.degraded` always forces `low`. `analyze()` fills `ctx` from the input and the AI result.
 
