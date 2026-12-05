@@ -17,7 +17,7 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | 2 | Check page | P2 | in-progress |
 | 3 | Result view | P2 | in-progress |
 | 4 | Link intel client | P2 | in-progress |
-| 5 | Regions API | P2 | planned |
+| 5 | Regions API | P2 | done |
 
 ## Existing
 
@@ -87,7 +87,7 @@ spec [_root/0001](../../specs/_root/0001-link-intel.md) · code in `apps/web/lib
 ### 5. Regions API
 `GET /api/regions` lists the region packs (code and name) for other clients (the extension in P8). Region detection moved into the check page (spec 0002, AC-3).
 **Done when:** the endpoint returns `global` plus code and name for each region pack, reusing `lib/engine/catalog.ts` (spec 0001), with Arcjet shield and a generous rate limit.
-- [ ] Build it: `/develop regions api`
+- [x] Build it: `/develop regions api`
 
 ## Legend
 - **Next step** is the first unticked box. **needs a decision** means run `/architect` first.
