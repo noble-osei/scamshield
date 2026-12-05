@@ -34,13 +34,15 @@ export interface RunDeps {
    * file I/O. Required if any item has an image: we never silently score an image sample as text.
    */
   loadImage?: (path: string) => Promise<{ mimeType: string; data: Uint8Array<ArrayBuffer> }>;
-  /** Called after each item (live mode uses it to throttle). */
-  afterItem?: () => Promise<void>;
+  /** Called after each item with its result (live mode uses it to note why an item degraded). */
+  afterItem?: (scored: Readonly<ScoredItem>) => void | Promise<void>;
 }
 
 /** An item plus the text a CLI may show for it (never printed for holdout). */
 export interface ScoredItem extends EvalOutcome {
   text: string;
+  /** True when no AI review was used (rules only). */
+  degraded: boolean;
 }
 
 export async function runEval(
@@ -65,7 +67,7 @@ export async function runEval(
       },
     );
     if (result.engine.degraded) degraded += 1;
-    scored.push({
+    const entry: ScoredItem = {
       id: item.id,
       category: item.category,
       expected: item.expected,
@@ -73,8 +75,17 @@ export async function runEval(
       expectedFlags: item.expectedFlags ?? [],
       firedFlags: result.flags.map((f) => f.indicatorId),
       text: item.text,
-    });
-    await deps.afterItem?.();
+      degraded: result.engine.degraded,
+    };
+    scored.push(entry);
+    // A frozen deep copy (arrays included): the callback can read the result but not rewrite the authoritative score.
+    await deps.afterItem?.(
+      Object.freeze({
+        ...entry,
+        expectedFlags: Object.freeze([...entry.expectedFlags]),
+        firedFlags: Object.freeze([...entry.firedFlags]),
+      }),
+    );
   }
   return { scored, degraded };
 }

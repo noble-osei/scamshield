@@ -139,6 +139,41 @@ describe('holdout guard', () => {
   });
 });
 
+describe('runEval afterItem', () => {
+  it('hands the callback a copy it cannot use to change the stored score', async () => {
+    const core = loadCoreCatalog(
+      JSON.parse(
+        readFileSync(new URL('../../../../data/indicators/core.json', import.meta.url), 'utf8'),
+      ),
+    );
+    if (!core.ok) throw new Error('catalog');
+    const item = {
+      id: 'cb-1',
+      category: 'message' as const,
+      region: 'global',
+      expected: 'high' as const,
+      text: 'Send your OTP now to verify your account.',
+      expectedFlags: ['credential-request'],
+    };
+    const { scored } = await runEval([item], {
+      regions: {},
+      ai: unavailableAi,
+      urlIntel: quietUrlIntel,
+      catalog: core.data,
+      afterItem: (s) => {
+        expect(() => {
+          (s.firedFlags as string[]).length = 0;
+        }).toThrow();
+        expect(() => {
+          (s as { degraded: boolean }).degraded = false;
+        }).toThrow();
+      },
+    });
+    expect(scored[0]?.firedFlags.length).toBeGreaterThan(0);
+    expect(scored[0]?.degraded).toBe(true);
+  });
+});
+
 describe('runEval images', () => {
   const core = loadCoreCatalog(
     JSON.parse(

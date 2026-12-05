@@ -1,4 +1,4 @@
-// Eval runner. Usage (from the repo root): pnpm eval:dev [--demo | --holdout] [--live] [--json]
+// Eval runner. Usage (from the repo root): pnpm eval:dev [--demo | --holdout] [--live [--rpm N]] [--json]
 // Offline by default: no key, no network. Never tune against --holdout (aggregates only).
 import { readFileSync } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
@@ -6,9 +6,14 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import {
   buildLlmHints,
-  createGoogleAssessor,
+  classifyProviderError,
+  AiAssessError,
+  createAiAssessor,
+  createGoogleGenerate,
   loadCoreCatalog,
   loadRegionPack,
+  ModelNotFoundError,
+  withFreeTierLimits,
 } from '../src/index.ts';
 import {
   computeMetrics,
@@ -44,7 +49,22 @@ async function loadImage(path: string) {
     throw new Error(`bad eval image path: ${path}`);
   return { mimeType, data: new Uint8Array(readFileSync(full)) };
 }
-const THROTTLE_MS = 1000;
+/** Gemini free tier: roughly 8 requests a minute is safe (one every 7.5 s). */
+const DEFAULT_RPM = 8;
+/** setTimeout sleep that stops (and clears its timer) when the item is cancelled. */
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 
 function fail(message: string, code = 2): never {
   console.error(message);
@@ -59,6 +79,7 @@ const { values } = parseArgs({
     offline: { type: 'boolean', default: false },
     json: { type: 'boolean', default: false },
     file: { type: 'string' },
+    rpm: { type: 'string' },
   },
 });
 if (values.live && values.offline) fail('Use only one of --live and --offline.');
@@ -91,6 +112,16 @@ try {
 }
 
 // Live mode: this script (not core src/) reads the env and injects the assessor.
+const rpm = values.rpm === undefined ? DEFAULT_RPM : Number(values.rpm);
+// At least 1: with a lower rate the gap between requests would approach the per-item timeout.
+if (!Number.isFinite(rpm) || rpm < 1) fail('--rpm must be a finite number, at least 1.');
+interface LiveStats {
+  requestsRetried: number;
+  fatal?: ModelNotFoundError;
+  lastError?: string;
+  degradedItems: { id: string; reason: string }[];
+}
+const live: LiveStats = { requestsRetried: 0, degradedItems: [] };
 let ai = unavailableAi;
 let mode = 'offline';
 let model: string | undefined;
@@ -99,10 +130,54 @@ if (values.live) {
   model = process.env.AI_MODEL;
   if (!apiKey?.trim() || !model?.trim())
     fail('--live needs GOOGLE_GENERATIVE_AI_API_KEY and AI_MODEL in the environment.');
-  ai = createGoogleAssessor({ apiKey, model, hints: buildLlmHints(core.data, gh.data) });
+  const paced = withFreeTierLimits(createGoogleGenerate({ apiKey, model, maxRetries: 0 }), {
+    rpm,
+    now: Date.now,
+    sleep,
+    model,
+    onRetry: (e) => {
+      live.requestsRetried += 1;
+      console.error(
+        `  retry ${e.attempt}/3 in ${(e.delayMs / 1000).toFixed(1)}s (HTTP ${e.failure.status ?? '?'})`,
+      );
+    },
+  });
+  const safe = createAiAssessor({
+    generate: async (args) => {
+      try {
+        return await paced(args);
+      } catch (err) {
+        if (err instanceof ModelNotFoundError) live.fatal = err;
+        const f = classifyProviderError(err);
+        live.lastError = f.status
+          ? `HTTP ${f.status} (${f.kind})`
+          : err instanceof Error
+            ? err.name
+            : 'error';
+        throw err;
+      }
+    },
+    hints: buildLlmHints(core.data, gh.data),
+    timeoutMs: 15 * 60_000, // retries sleep inside the call; the 10 s production default would cut them off
+  });
+  // Record the assessor's own failures too (a reply that fails schema validation never reaches the
+  // generate wrapper's catch), keeping any more specific HTTP detail that was already noted.
+  ai = {
+    async assess(req) {
+      const result = await safe.assessSafe(req);
+      if (!result.ok) {
+        live.lastError ??= `${result.error.code}: ${result.error.message}`;
+        throw new AiAssessError(result.error);
+      }
+      return result.review;
+    },
+  };
   mode = 'live';
+  console.error(`Live eval: model ${model}, ${rpm} requests/minute (${items.length} items)`);
 }
 
+const startedAt = Date.now();
+let done = 0;
 let run;
 try {
   run = await runEval(items, {
@@ -111,7 +186,21 @@ try {
     ai,
     urlIntel: quietUrlIntel,
     loadImage,
-    afterItem: values.live ? () => new Promise((r) => setTimeout(r, THROTTLE_MS)) : undefined,
+    afterItem: values.live
+      ? (item) => {
+          if (live.fatal) fail(live.fatal.message, 1);
+          done += 1;
+          if (item.degraded)
+            live.degradedItems.push({ id: item.id, reason: live.lastError ?? 'unknown' });
+          live.lastError = undefined;
+          // Holdout: progress without ids.
+          console.error(
+            target.aggregateOnly
+              ? `  [${done}/${items.length}]`
+              : `  [${done}/${items.length}] ${item.id}${item.degraded ? ' (degraded)' : ''}`,
+          );
+        }
+      : undefined,
   });
 } catch (err) {
   // Holdout: never surface item ids or paths (e.g. an unreadable image's filename).
@@ -125,6 +214,7 @@ try {
   );
 }
 const { scored, degraded } = run;
+const durationS = Math.round((Date.now() - startedAt) / 1000);
 const metrics: EvalMetrics = computeMetrics(scored);
 const wrong = misclassified(scored);
 
@@ -137,6 +227,17 @@ if (values.json) {
         mode,
         ...(model ? { model } : {}),
         degraded,
+        ...(values.live
+          ? {
+              live: {
+                rpm,
+                durationSeconds: durationS,
+                retries: live.requestsRetried,
+                // Holdout: counts only, no ids.
+                ...(target.aggregateOnly ? {} : { degradedItems: live.degradedItems }),
+              },
+            }
+          : {}),
         metrics,
         // Holdout: aggregates only.
         ...(target.aggregateOnly
@@ -160,6 +261,13 @@ if (values.json) {
   console.log(
     `Eval: ${target.set} (${metrics.total} items) · mode: ${mode}${model ? ` · model: ${model}` : ''}${degraded ? ` · degraded results: ${degraded}/${metrics.total}` : ''}`,
   );
+  if (values.live) {
+    console.log(
+      `Live run: ${durationS}s at ${rpm} requests/minute, ${live.requestsRetried} retries`,
+    );
+    if (!target.aggregateOnly)
+      for (const d of live.degradedItems) console.log(`  degraded: ${d.id} - ${d.reason}`);
+  }
   console.log(`\nOverall accuracy: ${rateText(metrics.overall)}`);
   console.log('By category:');
   for (const [cat, r] of Object.entries(metrics.byCategory))
