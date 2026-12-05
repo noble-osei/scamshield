@@ -78,8 +78,14 @@ export async function runEval(
       degraded: result.engine.degraded,
     };
     scored.push(entry);
-    // A frozen copy: the callback can read the result but not rewrite the authoritative score.
-    await deps.afterItem?.(Object.freeze({ ...entry }));
+    // A frozen deep copy (arrays included): the callback can read the result but not rewrite the authoritative score.
+    await deps.afterItem?.(
+      Object.freeze({
+        ...entry,
+        expectedFlags: Object.freeze([...entry.expectedFlags]),
+        firedFlags: Object.freeze([...entry.firedFlags]),
+      }),
+    );
   }
   return { scored, degraded };
 }
