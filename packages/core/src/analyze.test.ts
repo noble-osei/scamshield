@@ -1,0 +1,413 @@
+/// <reference types="node" />
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { AiAssessError } from './ai/assessor';
+import { analyze, LOW_RISK_LINE, type AnalyzeInput } from './analyze';
+import { loadCoreCatalog, loadRegionPack } from './catalog/loaders';
+import { AssessmentSchema, type LinkInfo } from './schemas/assessment';
+import type { AiAssessor, AiReview, AnalyzeDeps, UrlIntelClient } from './types';
+
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+const read = (rel: string): unknown => JSON.parse(readFileSync(join(root, rel), 'utf8'));
+const core = loadCoreCatalog(read('data/indicators/core.json'));
+const gh = loadRegionPack(read('data/regions/gh.json'));
+if (!core.ok || !gh.ok) throw new Error('shipped data does not validate');
+const catalog = core.data;
+const ghPack = gh.data;
+
+interface Fixture {
+  id: string;
+  category: NonNullable<AnalyzeInput['category']>;
+  region: string;
+  expected: 'low' | 'suspicious' | 'high';
+  text: string;
+}
+const fixtures = readdirSync(join(root, 'packages/core/fixtures'))
+  .filter((f) => f.endsWith('.json'))
+  .map((f) => read(`packages/core/fixtures/${f}`) as Fixture);
+const fixture = (id: string): Fixture => {
+  const f = fixtures.find((x) => x.id === id);
+  if (!f) throw new Error(`missing fixture ${id}`);
+  return f;
+};
+
+const review = (over: Partial<AiReview> = {}): AiReview => ({
+  hitReviews: [],
+  extraFlags: [],
+  claims: [],
+  summary: 'The AI summary.',
+  ...over,
+});
+const fakeAi = (r: AiReview | ((hits: string[]) => AiReview)): AiAssessor => ({
+  async assess(req) {
+    return typeof r === 'function' ? r(req.ruleHits.map((h) => h.indicatorId)) : r;
+  },
+});
+const failingAi: AiAssessor = {
+  async assess() {
+    throw new AiAssessError({ code: 'timeout', message: 'the AI call timed out' });
+  },
+};
+/** Fake URL intel: flags the PayPal lookalike from demo-4; everything else is unremarkable. */
+const lookalikeIntel: UrlIntelClient = {
+  async inspect(urls) {
+    return urls.map((input): LinkInfo => ({
+      input,
+      hops: 0,
+      domain: new URL(input).hostname,
+      shortener: false,
+      safeBrowsing: 'not-flagged',
+      ...(input.includes('paypa1') ? { lookalikeOf: 'PayPal', domainAgeDays: 3 } : {}),
+    }));
+  },
+};
+
+const depsFor = (f: Fixture, over: Partial<AnalyzeDeps> = {}): AnalyzeDeps => ({
+  catalog,
+  region: f.region === 'gh' ? ghPack : undefined,
+  ...over,
+});
+const run = (f: Fixture, over: Partial<AnalyzeDeps> = {}) =>
+  analyze({ text: f.text, category: f.category }, depsFor(f, over));
+
+describe('analyze: the 5 demo samples', () => {
+  const demos = ['demo-1', 'demo-2', 'demo-3', 'demo-4', 'demo-5'].map(fixture);
+
+  it.each(demos.filter((d) => d.id !== 'demo-4'))(
+    '$id gets its expected risk with a fake AI',
+    async (d) => {
+      const a = await run(d, { ai: fakeAi(review()), urlIntel: lookalikeIntel });
+      expect(a.risk).toBe(d.expected);
+      expect(a.engine.degraded).toBe(false);
+    },
+  );
+
+  it.each(demos.filter((d) => d.id !== 'demo-4'))(
+    '$id gets its expected risk in degraded mode',
+    async (d) => {
+      const a = await run(d);
+      expect(a.risk).toBe(d.expected);
+      expect(a.engine.degraded).toBe(true);
+      expect(a.confidence).toBe('low');
+    },
+  );
+
+  it('demo-4 (lookalike PayPal link) needs URL intel AND the AI to reach high', async () => {
+    const d = fixture('demo-4');
+    expect((await run(d)).risk).toBe('low'); // no URL intel: only the link text is visible
+    // Lookalike (high) + 3-day-old domain (medium) = 6, below the high threshold of 7.
+    const rulesOnly = await run(d, { urlIntel: lookalikeIntel });
+    expect(rulesOnly.risk).toBe('suspicious');
+    expect(rulesOnly.flags.map((f) => f.indicatorId)).toEqual(
+      expect.arrayContaining(['lookalike-domain', 'new-domain']),
+    );
+    // The AI spots the brand impersonation, with a verified quote, and raises the band one step.
+    const ai = fakeAi(
+      review({
+        extraFlags: [
+          {
+            slug: 'brand-impersonation',
+            title: 'Pretends to be PayPal',
+            why: 'It names PayPal but links to another site.',
+            severity: 'high',
+            quotes: ['Your PayPal account is limited'],
+          },
+        ],
+        suggestedRisk: 'high',
+      }),
+    );
+    const a = await run(d, { ai, urlIntel: lookalikeIntel });
+    expect(a.risk).toBe(d.expected);
+    expect(a.flags.find((f) => f.indicatorId === 'ai:brand-impersonation')?.source).toBe('ai');
+  });
+
+  it('a Safe Browsing match forces high without the AI', async () => {
+    const flagged: UrlIntelClient = {
+      async inspect(urls) {
+        return urls.map((input) => ({
+          input,
+          hops: 0,
+          domain: 'paypa1-account-restore.help',
+          shortener: false,
+          safeBrowsing: 'flagged' as const,
+        }));
+      },
+    };
+    const a = await run(fixture('demo-4'), { urlIntel: flagged });
+    expect(a.risk).toBe('high');
+    expect(a.flags.find((f) => f.indicatorId === 'safe-browsing-flagged')?.evidence[0]?.kind).toBe(
+      'url',
+    );
+  });
+});
+
+describe('analyze: output contract on every fixture', () => {
+  it('validates against AssessmentSchema and gives every flag evidence (AI and degraded)', async () => {
+    for (const f of fixtures) {
+      for (const ai of [undefined, fakeAi(review())]) {
+        const a = await run(f, { ai, urlIntel: lookalikeIntel });
+        expect(AssessmentSchema.safeParse(a).success, f.id).toBe(true);
+        for (const flag of a.flags)
+          expect(flag.evidence.length, `${f.id} ${flag.indicatorId}`).toBeGreaterThan(0);
+        for (const e of a.flags.flatMap((x) => x.evidence)) {
+          if (e.kind === 'text') expect(f.text.slice(e.start, e.end)).toBe(e.quote);
+        }
+      }
+    }
+  });
+
+  it('never says safe/legit/verified/guaranteed in generated copy', async () => {
+    for (const f of fixtures) {
+      const a = await run(f);
+      const copy = [a.summary, ...a.flags.map((x) => `${x.title} ${x.why}`)]
+        .join(' ')
+        .toLowerCase();
+      expect(copy, f.id).not.toMatch(/\b(safe|legit|verified company)\b/);
+    }
+  });
+});
+
+describe('analyze: degraded mode', () => {
+  const f = () => fixture('demo-1');
+
+  it('a missing AI gives a degraded, low-confidence result with the right engine info', async () => {
+    const a = await run(f());
+    expect(a.engine.degraded).toBe(true);
+    expect(a.confidence).toBe('low');
+    expect(a.engine.rulesVersion).toBe(`core@${catalog.version}`);
+    expect(a.engine.model).toBeUndefined();
+    expect(a.unverified.join(' ')).toMatch(/AI review was not available/);
+  });
+
+  it('an AI that throws a typed failure degrades instead of throwing', async () => {
+    const a = await run(f(), { ai: failingAi });
+    expect(a.engine.degraded).toBe(true);
+    expect(a.risk).toBe('high');
+  });
+
+  it('an AI that throws anything else degrades too', async () => {
+    const boom: AiAssessor = {
+      async assess() {
+        throw new Error('network down');
+      },
+    };
+    expect((await run(f(), { ai: boom })).engine.degraded).toBe(true);
+  });
+
+  it('formats rulesVersion with the region pack', async () => {
+    const a = await run(fixture('demo-5'));
+    expect(a.engine.rulesVersion).toBe(`core@${catalog.version}+gh@${ghPack.version}`);
+    expect(a.region).toBe('gh');
+  });
+});
+
+describe('analyze: AI review', () => {
+  it('uses the AI summary and drops the degraded flag', async () => {
+    const a = await run(fixture('demo-1'), { ai: fakeAi(review()) });
+    expect(a.summary).toBe('The AI summary.');
+    expect(a.engine.degraded).toBe(false);
+    expect(a.confidence).toBe('high');
+  });
+
+  it('honours an AI rejection of a non-critical hit and lowers confidence', async () => {
+    const f = fixture('syn-legit-007');
+    const withoutAi = await run(f);
+    expect(withoutAi.risk).toBe('high');
+    const a = await run(f, {
+      ai: fakeAi((hits) =>
+        review({
+          hitReviews: hits.map((indicatorId) => ({
+            indicatorId,
+            verdict: 'reject' as const,
+            reason: 'Genuine Treasury Bill notice.',
+          })),
+        }),
+      ),
+    });
+    expect(a.risk).toBe('low');
+    expect(a.flags).toEqual([]);
+    expect(a.confidence).toBe('medium');
+  });
+
+  it('adds an AI-only flag with evidence located in the original text', async () => {
+    const f = fixture('demo-3');
+    const quote = f.text.slice(0, 12);
+    const a = await run(f, {
+      ai: fakeAi(
+        review({
+          extraFlags: [
+            {
+              slug: 'odd-opening',
+              title: 'Odd opening',
+              why: 'It reads oddly.',
+              severity: 'low',
+              quotes: [quote],
+            },
+          ],
+        }),
+      ),
+    });
+    const flag = a.flags.find((x) => x.indicatorId === 'ai:odd-opening');
+    expect(flag?.source).toBe('ai');
+    expect(flag?.evidence[0]).toMatchObject({ kind: 'text', quote, start: 0 });
+  });
+
+  it('drops an AI flag whose quote is not in the input', async () => {
+    const a = await run(fixture('demo-3'), {
+      ai: fakeAi(
+        review({
+          extraFlags: [
+            {
+              slug: 'made-up',
+              title: 'Made up',
+              why: 'x',
+              severity: 'high',
+              quotes: ['this text is not there'],
+            },
+          ],
+        }),
+      ),
+    });
+    expect(a.flags.find((x) => x.indicatorId === 'ai:made-up')).toBeUndefined();
+  });
+
+  it('passes the claims through', async () => {
+    const claims = [{ text: 'Top company', status: 'unverifiable' as const, note: 'No source.' }];
+    const a = await run(fixture('demo-5'), { ai: fakeAi(review({ claims })) });
+    expect(a.claims).toEqual(claims);
+  });
+
+  it('sends the AI the rule hits, links and region summary', async () => {
+    let seen: Parameters<AiAssessor['assess']>[0] | undefined;
+    const spy: AiAssessor = {
+      async assess(req) {
+        seen = req;
+        return review();
+      },
+    };
+    await run(fixture('demo-4'), { ai: spy, urlIntel: lookalikeIntel });
+    expect(seen?.links[0]?.lookalikeOf).toBe('PayPal');
+    expect(seen?.ruleHits.length).toBeGreaterThan(0);
+    await run(fixture('demo-5'), { ai: spy });
+    expect(seen?.regionSummary).toBe(ghPack.summary);
+    expect(seen?.region).toBe('gh');
+  });
+});
+
+describe('analyze: low risk', () => {
+  it('always includes the "isn\'t a guarantee" line, with or without AI', async () => {
+    const f = fixture('demo-3');
+    expect((await run(f)).summary).toContain(LOW_RISK_LINE);
+    const withAi = await run(f, {
+      ai: fakeAi(review({ summary: 'It looks like an ordinary notice.' })),
+    });
+    expect(withAi.risk).toBe('low');
+    expect(withAi.summary).toContain('It looks like an ordinary notice.');
+    expect(withAi.summary).toContain(LOW_RISK_LINE);
+  });
+
+  it('does not add the line to a higher-risk summary', async () => {
+    expect((await run(fixture('demo-1'))).summary).not.toContain(LOW_RISK_LINE);
+  });
+});
+
+describe('analyze: URL intel', () => {
+  it('without URL intel, links are "unavailable" with no domain age', async () => {
+    const a = await run(fixture('demo-4'));
+    expect(a.links).toHaveLength(1);
+    expect(a.links[0]).toMatchObject({
+      safeBrowsing: 'unavailable',
+      domain: 'paypa1-account-restore.help',
+    });
+    expect(a.links[0]?.domainAgeDays).toBeUndefined();
+    expect(a.unverified.join(' ')).toMatch(/reputation service/);
+  });
+
+  it('a failing URL intel falls back to "unavailable" and does not throw', async () => {
+    const broken: UrlIntelClient = {
+      async inspect() {
+        throw new Error('timeout');
+      },
+    };
+    const a = await run(fixture('demo-4'), { urlIntel: broken });
+    expect(a.links[0]?.safeBrowsing).toBe('unavailable');
+  });
+
+  it('only asks URL intel to inspect when the text has links', async () => {
+    let calls = 0;
+    const spy: UrlIntelClient = {
+      async inspect(urls) {
+        calls++;
+        return urls.map((input) => ({
+          input,
+          hops: 0,
+          domain: 'x.test',
+          shortener: false,
+          safeBrowsing: 'not-flagged' as const,
+        }));
+      },
+    };
+    await run(fixture('demo-1'), { urlIntel: spy });
+    expect(calls).toBe(0);
+  });
+});
+
+describe('analyze: supersedes, recommendations and reportTo', () => {
+  it('does not double count a superseded indicator (wrong-transfer fixture)', async () => {
+    const a = await run(fixture('syn-scam-002'));
+    const ids = a.flags.map((f) => f.indicatorId);
+    expect(ids).toContain('gh-momo-fake-reversal');
+    expect(ids).not.toContain('wrong-transfer-reversal');
+  });
+
+  it('adds recommendations ordered by urgency and region reportTo for a Ghana scam', async () => {
+    const a = await run(fixture('demo-1'), { region: ghPack });
+    expect(a.recommendations.length).toBeGreaterThan(0);
+    expect(a.recommendations[0]?.urgency).toBe('now');
+    expect(a.reportTo.map((r) => r.id)).toContain('gh-csa-report');
+  });
+
+  it('has no reportTo without a region pack', async () => {
+    expect((await run(fixture('demo-1'))).reportTo).toEqual([]);
+  });
+
+  it('keeps the official-list wording free of "is a scam"', async () => {
+    const a = await run(fixture('syn-scam-011'));
+    const list = a.flags.find((f) => f.indicatorId === 'gh-sec-unlicensed');
+    expect(list?.source).toBe('official-list');
+    expect(`${list?.title} ${list?.why}`).toMatch(/official notice/);
+    expect(`${list?.title} ${list?.why}`).not.toMatch(/is a scam/i);
+  });
+});
+
+describe('analyze: input and injected deps', () => {
+  it('rejects empty input', async () => {
+    await expect(analyze({ text: '   ' }, { catalog })).rejects.toThrow();
+  });
+
+  it('treats a lone url as a url input, analyzed as text and never fetched', async () => {
+    const a = await analyze({ url: 'https://paypa1-account-restore.help/login' }, { catalog });
+    expect(a.inputType).toBe('url');
+    expect(a.links).toHaveLength(1);
+  });
+
+  it('uses the injected id and clock', async () => {
+    const a = await analyze(
+      { text: 'Hello there, see you at lunch tomorrow.' },
+      {
+        catalog,
+        id: () => '123e4567-e89b-42d3-a456-426614174000',
+        now: () => new Date('2026-12-05T10:00:00.000Z'),
+      },
+    );
+    expect(a.id).toBe('123e4567-e89b-42d3-a456-426614174000');
+    expect(a.createdAt).toBe('2026-12-05T10:00:00.000Z');
+  });
+
+  it('short text lowers confidence even with a clean AI review', async () => {
+    const a = await analyze({ text: 'Hi, call me.' }, { catalog, ai: fakeAi(review()) });
+    expect(a.confidence).toBe('medium');
+  });
+});
