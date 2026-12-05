@@ -15,3 +15,6 @@ export * from './types';
 export * from './extract';
 export * from './rules';
 export * from './score';
+export * from './ai';
+export * from './recommend';
+export * from './analyze';
