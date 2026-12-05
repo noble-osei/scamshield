@@ -74,3 +74,21 @@ describe('trackAssessor (AC-6, AC-8)', () => {
     expect(t.outcome()).toBe('provider');
   });
 });
+
+describe('getAssessor wiring (AC-6, AC-7)', () => {
+  it('passes maxRetries 0 and the 6 s timeout to core', async () => {
+    vi.resetModules();
+    const createGoogleGenerate = vi.fn(() => vi.fn());
+    const createAiAssessor = vi.fn(() => ({ assess: vi.fn() }));
+    vi.doMock('@scamshield/core', async (orig) => ({
+      ...(await orig<typeof import('@scamshield/core')>()),
+      createGoogleGenerate,
+      createAiAssessor,
+    }));
+    const mod = await import('./assessor');
+    mod.getAssessor({ AI_PROVIDER: 'google', AI_MODEL: 'm', GOOGLE_GENERATIVE_AI_API_KEY: 'k' });
+    expect(createGoogleGenerate).toHaveBeenCalledWith({ apiKey: 'k', model: 'm', maxRetries: 0 });
+    expect(createAiAssessor).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: 6000 }));
+    vi.doUnmock('@scamshield/core');
+  });
+});
