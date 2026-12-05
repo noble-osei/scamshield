@@ -1,4 +1,4 @@
-import { isPublicAddress } from './address';
+import { BlockedAddressError, isPublicAddress } from './address';
 import type { FetchFn, FetchResult } from './types';
 
 export const USER_AGENT = 'ScamShieldLinkCheck/1.0';
@@ -20,6 +20,22 @@ export interface ChainState {
   hops: number;
   /** True when a request threw (timeout, DNS, network). Such a chain may be a blip, so it is not cached. */
   failed?: boolean;
+  /**
+   * True when the last target was refused under AC-9 (private address, odd port, credentials, or a
+   * name that resolved to a non public address). `finalUrl` stays as evidence, but nothing is sent to
+   * or about that host, RDAP included.
+   */
+  refused?: boolean;
+}
+
+/** True when a request failed because the connect time guard refused the address. */
+function isBlocked(error: unknown): boolean {
+  // undici wraps the connect error as the `cause` of a generic fetch failure.
+  for (let e: unknown = error, depth = 0; e && depth < 4; depth++) {
+    if (e instanceof BlockedAddressError) return true;
+    e = e instanceof Error ? e.cause : undefined;
+  }
+  return false;
 }
 
 /**
@@ -46,7 +62,7 @@ async function requestHop(
   fetchFn: FetchFn,
   url: string,
   signal: AbortSignal,
-): Promise<FetchResult | undefined> {
+): Promise<FetchResult | { error: unknown }> {
   const base = {
     redirect: 'manual' as const,
     // No cookies, no auth headers: a fixed user agent only.
@@ -62,9 +78,9 @@ async function requestHop(
     // Headers are all we ever want. The body is cancelled unread, never parsed or stored.
     await res.body?.cancel().catch(() => undefined);
     return res;
-  } catch {
+  } catch (error) {
     // Timeout, blocked address, DNS or network failure: the chain stops with what it has.
-    return undefined;
+    return { error };
   }
 }
 
@@ -86,10 +102,14 @@ export async function resolveChain(
   for (let hop = 0; ; hop++) {
     // A target we may not connect to (private address, odd port, credentials) is still recorded as
     // the place the link leads, but the chain stops there and nothing is fetched.
-    if (!isFetchableUrl(current)) return;
+    if (!isFetchableUrl(current)) {
+      state.refused = true;
+      return;
+    }
     const res = await requestHop(options.fetch, current.href, signal);
-    if (!res) {
-      state.failed = true;
+    if ('error' in res) {
+      if (isBlocked(res.error)) state.refused = true;
+      else state.failed = true;
       return;
     }
     if (!REDIRECT_STATUSES.has(res.status) || hop >= MAX_HOPS) return;

@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import { getDomain } from 'tldts';
 import { z } from 'zod';
+import { createFlights } from './flights';
 import snapshot from './rdap-bootstrap.json';
 import type { FetchFn } from './types';
 
@@ -74,8 +75,12 @@ function setBounded<K, V>(map: Map<K, V>, key: K, value: V): void {
 }
 
 export interface RdapClient {
-  /** Days since registration, or undefined whenever it can't be known. Never throws, never an error. */
-  ageDays(domain: string): Promise<number | undefined>;
+  /**
+   * Days since registration, or undefined whenever it can't be known. Never throws, never an error.
+   * Concurrent calls for one domain share one request. Aborting `signal` stops the request once no
+   * other caller still waits for it.
+   */
+  ageDays(domain: string, signal?: AbortSignal): Promise<number | undefined>;
   /** Test seam: resolves when a started bootstrap refresh has finished. */
   settled(): Promise<void>;
 }
@@ -89,6 +94,7 @@ export function createRdapClient(deps: { fetch: FetchFn; now: () => number }): R
   let refreshedAt = Number.isNaN(published) ? Number.NEGATIVE_INFINITY : published;
   let refreshing: Promise<void> | undefined;
   const ages = new Map<string, { days: number; expires: number }>();
+  const inFlight = createFlights<Promise<number | undefined>>();
 
   function refreshIfStale(): void {
     if (refreshing || deps.now() - refreshedAt < BOOTSTRAP_REFRESH_MS) return;
@@ -122,9 +128,16 @@ export function createRdapClient(deps: { fetch: FetchFn; now: () => number }): R
     })();
   }
 
-  async function query(domain: string, base: string): Promise<number | undefined> {
+  async function query(
+    domain: string,
+    base: string,
+    signal: AbortSignal,
+  ): Promise<number | undefined> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), RDAP_TIMEOUT_MS);
+    const stop = () => controller.abort();
+    if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop, { once: true });
     try {
       const res = await deps.fetch(`${base}domain/${encodeURIComponent(domain)}`, {
         signal: controller.signal,
@@ -146,11 +159,12 @@ export function createRdapClient(deps: { fetch: FetchFn; now: () => number }): R
       return undefined;
     } finally {
       clearTimeout(timer);
+      signal.removeEventListener('abort', stop);
     }
   }
 
   return {
-    async ageDays(domain) {
+    async ageDays(domain, signal) {
       const key = domain.toLowerCase();
       const cached = ages.get(key);
       if (cached && cached.expires > deps.now()) return cached.days;
@@ -159,9 +173,14 @@ export function createRdapClient(deps: { fetch: FetchFn; now: () => number }): R
       const base = servers.get(tld);
       // No RDAP server for this TLD (.gh, .io): no request, no age, no error.
       if (!base) return undefined;
-      const days = await query(key, base);
-      if (days !== undefined) setBounded(ages, key, { days, expires: deps.now() + AGE_CACHE_MS });
-      return days;
+      return inFlight.join(key, signal, (flightSignal) => {
+        const value = query(key, base, flightSignal).then((days) => {
+          if (days !== undefined)
+            setBounded(ages, key, { days, expires: deps.now() + AGE_CACHE_MS });
+          return days;
+        });
+        return { value, done: value };
+      });
     },
     settled: () => refreshing ?? Promise.resolve(),
   };

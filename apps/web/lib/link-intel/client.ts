@@ -1,5 +1,6 @@
 import type { LookupFunction } from 'node:net';
 import { createGuardedLookup } from './address';
+import { createFlights } from './flights';
 import { createRdapClient, registrableDomain } from './rdap';
 import { CHAIN_BUDGET_MS, resolveChain, type ChainState } from './resolver';
 import { createSafeFetch } from './safe-fetch';
@@ -58,39 +59,58 @@ export function createLinkIntelClient(deps: LinkIntelDeps = {}): LinkIntelClient
     chains.set(input, { chain: { ...chain }, expires: now() + CHAIN_CACHE_MS });
   }
 
-  async function inspectOne(link: PerLink): Promise<void> {
+  // Concurrent cache misses for one URL share one chain. Its state is filled in as hops resolve, so
+  // every sharer sees partial facts if the deadline arrives first.
+  const chainFlights = createFlights<{ state: ChainState; done: Promise<void> }>();
+
+  function joinChain(input: string, signal: AbortSignal) {
+    return chainFlights.join(input, signal, (flightSignal) => {
+      const state: ChainState = { hops: 0 };
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), CHAIN_BUDGET_MS);
+      const stop = () => controller.abort();
+      if (flightSignal.aborted) stop();
+      else flightSignal.addEventListener('abort', stop, { once: true });
+      const done = resolveChain(input, { fetch: fetchFn, signal: controller.signal, state })
+        .then(() => {
+          // A chain that ended on a thrown request may be a blip: only definite answers are cached.
+          if (!controller.signal.aborted && !state.failed) cacheChain(input, state);
+        })
+        .finally(() => {
+          clearTimeout(timer);
+          flightSignal.removeEventListener('abort', stop);
+        });
+      return { value: { state, done }, done };
+    });
+  }
+
+  async function inspectOne(link: PerLink, signal: AbortSignal): Promise<void> {
     const inputDomain = registrableDomain(hostOf(link.input) ?? '');
     // RDAP for the input domain starts at once, in parallel with the redirect chain.
-    const inputAge = inputDomain ? rdap.ageDays(inputDomain) : Promise.resolve(undefined);
+    const inputAge = inputDomain ? rdap.ageDays(inputDomain, signal) : Promise.resolve(undefined);
 
     const cached = chains.get(link.input);
     if (cached && cached.expires > now()) {
       Object.assign(link.chain, cached.chain);
     } else {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), CHAIN_BUDGET_MS);
-      try {
-        await resolveChain(link.input, {
-          fetch: fetchFn,
-          signal: controller.signal,
-          state: link.chain,
-        });
-        // A chain that ended on a thrown request may be a blip: only definite answers are cached.
-        if (!controller.signal.aborted && !link.chain.failed) cacheChain(link.input, link.chain);
-      } finally {
-        clearTimeout(timer);
-      }
+      // `link.chain` becomes the shared chain's live state, so partial facts survive the deadline.
+      const shared = joinChain(link.input, signal);
+      link.chain = shared.state;
+      await shared.done;
     }
 
     if (!link.chain.finalUrl) {
       link.ageDays = await inputAge;
       return;
     }
+    // A refused redirect keeps finalUrl as evidence, but nothing is looked up about that host.
+    if (link.chain.refused) return;
     // The age of the page a person lands on, not of the shortener or an earlier hop. A final host
     // that is an IP address or has no registrable domain (localhost, a bare suffix) has no age.
     const finalDomain = registrableDomain(hostOf(link.chain.finalUrl) ?? '');
     if (!finalDomain) return;
-    link.ageDays = finalDomain === inputDomain ? await inputAge : await rdap.ageDays(finalDomain);
+    link.ageDays =
+      finalDomain === inputDomain ? await inputAge : await rdap.ageDays(finalDomain, signal);
   }
 
   return {
@@ -100,18 +120,28 @@ export function createLinkIntelClient(deps: LinkIntelDeps = {}): LinkIntelClient
         .map((input) => ({ input, chain: { hops: 0 } }));
       // The same link twice in one call is looked up once.
       const unique = [...new Map(links.map((l) => [l.input, l])).values()];
+      // Request-owned work (chains, RDAP) is aborted at the deadline, so nothing outlives the response.
+      const requestController = new AbortController();
       let timer: ReturnType<typeof setTimeout> | undefined;
       const deadline = new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, INSPECT_BUDGET_MS);
+        timer = setTimeout(() => {
+          requestController.abort();
+          resolve();
+        }, INSPECT_BUDGET_MS);
       });
       try {
         // All links run in parallel. Whatever is known at the deadline is returned.
         await Promise.race([
-          Promise.allSettled(unique.map((l) => inspectOne(l))).then(() => undefined),
+          Promise.allSettled(unique.map((l) => inspectOne(l, requestController.signal))).then(
+            () => undefined,
+          ),
           deadline,
         ]);
       } finally {
         clearTimeout(timer);
+        // Release this inspection's waiters on every exit (an early return can leave a lookup pending).
+        // Shared flights only abort when no other inspection still waits on them.
+        requestController.abort();
       }
       return links.map((first): LinkNetworkInfo => {
         const l = unique.find((u) => u.input === first.input) ?? first;
