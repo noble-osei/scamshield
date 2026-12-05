@@ -1,0 +1,12 @@
+node_modules
+.next
+coverage
+pnpm-lock.yaml
+docs
+data
+skills-lock.json
+.claude
+.agents
+AGENTS.md
+CLAUDE.md
+README.md
