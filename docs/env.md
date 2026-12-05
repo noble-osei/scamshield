@@ -60,3 +60,7 @@ The lead (Michael) needs none.
 ## 3. After you add them
 - Restart each agent you added variables for (HQ restart button).
 - Vercel: Deployments → latest Production → Redeploy, so the new values apply.
+
+## 4. Which commits Vercel builds
+
+`apps/web/vercel.json` sets `ignoreCommand: "sh scripts/vercel-ignore.sh"` (Vercel's Ignored Build Step: exit 0 skips the build, exit 1 builds; it runs from the Root Directory `apps/web`). The script diffs `VERCEL_GIT_PREVIOUS_SHA` (falling back to `HEAD^`) against `HEAD` from the repo root and skips only when every changed file is under `docs/`, `data/eval/`, `.github/` or `.claude/`, or is a `*.md` file. Any other change (`apps/web`, `packages`, `data/indicators`, `data/regions`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`) builds, and so does anything uncertain (no base commit, empty diff). `screenshots/**` branches never deploy (`git.deploymentEnabled`). This keeps docs-only pushes from using up Vercel's deployment rate limit. Covered by `apps/web/scripts/vercel-ignore.test.ts`.
