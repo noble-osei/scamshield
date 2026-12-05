@@ -1,0 +1,50 @@
+/*
+ * Hero entrance (design.md §7.1). Pure CSS on server-rendered word spans, so the
+ * headline paints with the HTML (LCP is not blocked by JS) and never flashes.
+ * Values: blur 12px / y 12px / opacity 0 -> sharp, 0.9s, 0.06s stagger, 150ms start.
+ */
+.word {
+  /*
+   * display:inline on purpose: Chrome attributes text in inline-block children to
+   * those children, so the h1 would never be the LCP candidate. Inline boxes cannot
+   * be transformed, so the 12px rise uses relative offset (no layout shift).
+   */
+  position: relative;
+  animation: blurIn 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(150ms + var(--i) * 60ms);
+}
+
+.rise {
+  animation: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: var(--delay, 0ms);
+}
+
+@keyframes blurIn {
+  from {
+    filter: blur(12px);
+    opacity: 0;
+    top: 12px;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: no blur, no movement, simple 200ms fade. */
+@media (prefers-reduced-motion: reduce) {
+  .word,
+  .rise {
+    animation: fade 200ms linear backwards;
+    animation-delay: 0ms;
+  }
+}
