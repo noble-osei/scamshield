@@ -3,6 +3,6 @@ import { coreVersion } from './index';
 
 describe('core', () => {
   it('exposes a version', () => {
-    expect(coreVersion()).toBe('0.0.0');
+    expect(coreVersion()).toBe('broken');
   });
 });
