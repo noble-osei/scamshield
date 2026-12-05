@@ -152,8 +152,8 @@ type Softbox = {
 };
 
 const SOFTBOXES: Softbox[] = [
-  { position: [-5, 4, 4], size: [9, 3], intensity: 9 }, // key, upper left
-  { position: [5.5, 0, 3], size: [2.4, 9], intensity: 6 }, // tall fill, right
+  { position: [-5, 4, 4], size: [9, 3], intensity: 6 }, // key, upper left
+  { position: [5.5, 0, 3], size: [2.4, 9], intensity: 4.5 }, // tall fill, right
   { position: [0, 6, -2], size: [6, 6], intensity: 4 }, // overhead
   { position: [0, -4, 5], size: [10, 2], intensity: 2.5 }, // low front bounce
   { position: [4, 2, -5], size: [1.6, 9], intensity: 10, accent: true }, // accent rim
@@ -216,7 +216,7 @@ export default function ShieldScene({ active, poster, onReady }: SceneProps) {
     <Canvas
       dpr={[1, 1.5]}
       frameloop={poster || active ? 'always' : 'never'}
-      camera={{ position: [0, 0, 7.4], fov: 32 }}
+      camera={{ position: [0, 0, 6.3], fov: 32 }}
       gl={{
         alpha: true,
         antialias: true,

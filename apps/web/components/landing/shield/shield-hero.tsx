@@ -86,7 +86,6 @@ export function ShieldHero({ className = '' }: { className?: string }) {
         height={840}
         alt=""
         decoding="async"
-        fetchPriority="high"
         className={`absolute inset-0 size-full object-contain transition-opacity duration-500 ${live ? 'opacity-0' : 'opacity-100'}`}
       />
       {mounted ? (
