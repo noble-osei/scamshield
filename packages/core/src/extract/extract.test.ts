@@ -237,12 +237,14 @@ describe('extract: organisations', () => {
       { name: 'Acme Payments', domains: ['acme.io'] },
       { name: 'Beta Corp', domains: ['betaco.com.gh'] },
       { name: 'Gamma', domains: ['gammaline.co.uk'] },
+      { name: 'Delta Forces', domains: ['deltaforces.mil.gh'] },
     ];
-    const f = extract('Acme and betaco and GammaLine', { brands: more });
+    const f = extract('Acme and betaco and GammaLine and DeltaForces', { brands: more });
     expect(f.orgs.filter((o) => o.kind === 'brand').map((o) => [o.text, o.brand])).toEqual([
       ['Acme', 'Acme Payments'],
       ['betaco', 'Beta Corp'],
       ['GammaLine', 'Gamma'],
+      ['DeltaForces', 'Delta Forces'],
     ]);
   });
 

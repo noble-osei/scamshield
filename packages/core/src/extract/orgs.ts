@@ -9,7 +9,7 @@ export interface BrandInput {
 
 const GENERIC_LABELS = new Set(['ghana', 'www', 'com', 'gov', 'org', 'net', 'co', 'gh']);
 // Generic second-level labels ('mtn.com.gh', 'ghana.gov.gh', 'site.co.uk').
-const DOMAIN_SUFFIX = new Set(['com', 'gov', 'org', 'net', 'co', 'edu', 'ac']);
+const DOMAIN_SUFFIX = new Set(['com', 'gov', 'org', 'net', 'co', 'edu', 'ac', 'mil']);
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
