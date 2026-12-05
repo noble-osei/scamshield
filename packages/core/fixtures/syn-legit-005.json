@@ -1,0 +1,9 @@
+{
+  "id": "syn-legit-005",
+  "category": "message",
+  "region": "gh",
+  "expected": "low",
+  "text": "Telecel: Your data bundle of 5GB expires on 07/12/2026. Dial *700# to renew or check balance.",
+  "expectedFlags": [],
+  "from": "synthetic-dev"
+}

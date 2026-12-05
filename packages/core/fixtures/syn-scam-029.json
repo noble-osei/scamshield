@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-029",
+  "category": "link",
+  "region": "global",
+  "expected": "high",
+  "text": "Claim your free $500 Amazon gift card, you are today's lucky visitor: amaz0n-rewards.shop",
+  "expectedFlags": ["lookalike-domain", "prize-or-refund-bait"],
+  "from": "synthetic-dev"
+}

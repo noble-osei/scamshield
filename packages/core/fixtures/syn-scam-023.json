@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-023",
+  "category": "message",
+  "region": "global",
+  "expected": "high",
+  "text": "We have your private video. Pay $300 in Bitcoin within 48 hours or we send it to all your contacts. Don't tell anyone.",
+  "expectedFlags": ["blackmail-threat", "secrecy-request", "unusual-payment-method"],
+  "from": "synthetic-dev"
+}

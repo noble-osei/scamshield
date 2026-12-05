@@ -1,0 +1,9 @@
+{
+  "id": "syn-legit-003",
+  "category": "message",
+  "region": "gh",
+  "expected": "low",
+  "text": "Ecobank: Your account XXXX4521 was debited GHS 200.00 on 03-DEC-26 at ATM ACCRA MALL. If you did not perform this transaction, call the number on the back of your card.",
+  "expectedFlags": [],
+  "from": "synthetic-dev"
+}

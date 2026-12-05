@@ -1,0 +1,9 @@
+{
+  "id": "syn-legit-015",
+  "category": "link",
+  "region": "global",
+  "expected": "low",
+  "text": "Here are the slides from today's lecture: https://docs.google.com/presentation/d/1AbCdEf/view",
+  "expectedFlags": [],
+  "from": "synthetic-dev"
+}

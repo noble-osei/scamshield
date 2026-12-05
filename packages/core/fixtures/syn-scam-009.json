@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-009",
+  "category": "investment",
+  "region": "gh",
+  "expected": "high",
+  "text": "KUKA Invest: complete simple online business tasks and earn GHS 120 per day on a GHS 500 deposit. Invite 3 friends to unlock VIP level 2.",
+  "expectedFlags": ["task-based-earning", "recruitment-earnings"],
+  "from": "synthetic-dev"
+}

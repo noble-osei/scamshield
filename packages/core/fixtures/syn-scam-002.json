@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-002",
+  "category": "message",
+  "region": "gh",
+  "expected": "high",
+  "text": "Please my sister I mistakenly sent GHS 450 to your MoMo instead of my mother. Kindly send it back to this number 0559XXXXXX, God bless you.",
+  "expectedFlags": ["gh-momo-fake-reversal", "wrong-transfer-reversal"],
+  "from": "synthetic-dev"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-011",
+  "category": "investment",
+  "region": "gh",
+  "expected": "high",
+  "text": "Yepbit Trading: deposit USDT and earn 3% every day. Earn more when your team grows. Withdrawals open after 30 days.",
+  "expectedFlags": ["guaranteed-high-returns", "recruitment-earnings"],
+  "from": "synthetic-dev"
+}

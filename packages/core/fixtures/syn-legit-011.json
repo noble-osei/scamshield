@@ -1,0 +1,9 @@
+{
+  "id": "syn-legit-011",
+  "category": "message",
+  "region": "gh",
+  "expected": "low",
+  "text": "Dear Esi, your appointment at Ridge Hospital OPD is confirmed for Tuesday 9:00am. Reply C to confirm or call the front desk to reschedule.",
+  "expectedFlags": [],
+  "from": "synthetic-dev"
+}

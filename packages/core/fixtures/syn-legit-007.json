@@ -1,0 +1,9 @@
+{
+  "id": "syn-legit-007",
+  "category": "investment",
+  "region": "gh",
+  "expected": "low",
+  "text": "91-day Treasury Bills are available via your bank or licensed broker. Check current rates at bog.gov.gh. Returns are not guaranteed above the published auction rate.",
+  "expectedFlags": [],
+  "from": "synthetic-dev"
+}

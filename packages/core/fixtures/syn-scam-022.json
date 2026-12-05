@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-022",
+  "category": "message",
+  "region": "global",
+  "expected": "high",
+  "text": "This is Microsoft Support. Your computer has a virus. Please install AnyDesk and give us the 9-digit code so we can fix it and process your refund.",
+  "expectedFlags": ["remote-access-request", "authority-impersonation"],
+  "from": "synthetic-dev"
+}
