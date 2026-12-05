@@ -1,7 +1,7 @@
 import { CheckerBox } from './checker-box';
 import { HeroHeadline } from './hero-headline';
 import styles from './hero.module.css';
-import { ShieldSlot } from './shield-slot';
+import { ShieldHero } from './shield/shield-hero';
 
 const rise = (delay: number) => ({ ['--delay' as string]: `${delay}ms` });
 
@@ -13,9 +13,9 @@ export function Hero() {
       className="hero-glow relative overflow-hidden pt-[calc(var(--nav-h)+48px)] pb-24 md:pt-[calc(var(--nav-h)+96px)]"
     >
       <div className="relative mx-auto grid max-w-content items-center gap-12 px-(--gutter) lg:grid-cols-[1.15fr_0.85fr]">
-        {/* Mobile: the shield sits behind and above the input. */}
-        <div className="pointer-events-none absolute -top-8 -right-16 w-52 opacity-35 sm:w-72 lg:hidden">
-          <ShieldSlot />
+        {/* One shield instance: a faint backdrop behind the text below lg, the right column on lg. */}
+        <div className="pointer-events-none absolute -top-8 -right-16 w-52 opacity-35 sm:w-72 lg:static lg:order-2 lg:w-auto lg:opacity-100">
+          <ShieldHero />
         </div>
 
         <div className="relative">
@@ -37,10 +37,6 @@ export function Hero() {
               No sign-up · We don&apos;t keep your screenshots
             </p>
           </div>
-        </div>
-
-        <div className="hidden lg:block">
-          <ShieldSlot />
         </div>
       </div>
     </section>
