@@ -54,7 +54,11 @@ export function createFlights<V>(): Flights<V> {
       if (signal) {
         const release = () => {
           joined.waiters -= 1;
-          if (joined.waiters === 0 && !joined.settled) joined.controller.abort();
+          if (joined.waiters === 0 && !joined.settled) {
+            // Stop admitting joiners to work that is being cancelled; `finish` checks identity.
+            if (running.get(key) === joined) running.delete(key);
+            joined.controller.abort();
+          }
         };
         if (signal.aborted) release();
         else signal.addEventListener('abort', release, { once: true });

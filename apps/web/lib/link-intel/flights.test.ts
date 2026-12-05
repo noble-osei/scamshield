@@ -80,4 +80,21 @@ describe('createFlights', () => {
     a.abort();
     expect(w.signal.aborted).toBe(false);
   });
+
+  it('does not let a new caller join a flight whose last waiter aborted', () => {
+    const flights = createFlights<number>();
+    let starts = 0;
+    const w = work();
+    const start = (s: AbortSignal) => {
+      starts++;
+      w.set(s);
+      return { value: starts, done: new Promise(() => {}) };
+    };
+    const c = new AbortController();
+    flights.join('k', c.signal, start);
+    c.abort();
+    expect(w.signal.aborted).toBe(true);
+    expect(flights.join('k', undefined, start)).toBe(2);
+    expect(starts).toBe(2);
+  });
 });

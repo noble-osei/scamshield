@@ -139,6 +139,9 @@ export function createLinkIntelClient(deps: LinkIntelDeps = {}): LinkIntelClient
         ]);
       } finally {
         clearTimeout(timer);
+        // Release this inspection's waiters on every exit (an early return can leave a lookup pending).
+        // Shared flights only abort when no other inspection still waits on them.
+        requestController.abort();
       }
       return links.map((first): LinkNetworkInfo => {
         const l = unique.find((u) => u.input === first.input) ?? first;
