@@ -29,7 +29,7 @@ See `docs/project.md` §7. Nested `AGENTS.md` files add area-specific notes and 
 - **Commit identity:** before your first commit in a clone, run `git config user.name "noble-osei"` and `git config user.email "138938715+noble-osei@users.noreply.github.com"`. Vercel only builds previews for commits from a verified GitHub account.
 - **One task = one branch = one PR.** Branch name: `p<phase>/<lane>-<short-slug>` (e.g. `p2/c-analyze-route`).
 - Only edit files inside your task's scope. Need another file? Message the lead first and explain why.
-- PR description: what changed, why, how you verified it (commands run, screenshots for UI at 360/768/1440 px), any follow-ups. The Vercel preview link must work.
+- PR description: what changed, why, how you verified it (commands run, screenshots for UI at 360/768/1440 px), any follow-ups. The Vercel preview link must work. Agents can't attach images, so push UI screenshots to a branch `screenshots/<task-branch>` (images only, never merged) and embed them in the PR body with `…/blob/screenshots/<task-branch>/<file>.png?raw=true` links.
 - Never merge your own PR. CodeRabbit reviews, then the lead checks the PR against its acceptance criteria and merges (squash, one at a time). `main` is protected: CI (lint, typecheck, test, build) must be green. Before a phase closes, the human runs its demo script on production.
 - If a decision isn't in the docs (a value, a behaviour, a fallback), **don't invent it.** Stop and ask the lead. If you must proceed, write the assumption in the PR under "Assumptions" so it's visible.
 - Keep `docs/` truthful: if your change makes a doc wrong, update the doc in the same PR.
