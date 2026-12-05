@@ -12,7 +12,9 @@ const brands: Brand[] = [
   { name: 'Apple', domains: ['apple.com', 'icloud.com'] },
   { name: 'MTN Ghana', domains: ['mtn.com.gh'] },
   { name: 'AT Ghana', domains: ['at.com.gh'] },
-  { name: 'Microsoft', domains: ['microsoft.com'] },
+  { name: 'Microsoft', domains: ['microsoft.com', 'live.com'] },
+  { name: 'UPS', domains: ['ups.com'] },
+  { name: 'SEC Ghana', domains: ['sec.gov.gh'] },
 ];
 const shorteners = ['bit.ly', 'tinyurl.com'];
 const check = (host: string) => checkDomain(host, brands, shorteners);
@@ -48,6 +50,35 @@ describe('checkDomain: lookalikes (AC-2, AC-4)', () => {
     expect(check('mtnbonus.com').lookalikeOf).toBeUndefined(); // not a whole token
   });
 
+  it('a 3 or 4 letter brand token also needs a phishing word in the domain', () => {
+    for (const host of ['live-scores.com', 'ups-and-downs.net', 'sec-filings.org', 'mtn.xyz']) {
+      expect(check(host).lookalikeOf, host).toBeUndefined();
+    }
+    expect(check('mtn-momo-bonus.com').lookalikeOf).toBe('MTN Ghana');
+    expect(check('ups-delivery-pay.com').lookalikeOf).toBe('UPS');
+    expect(check('sec-verify.org').lookalikeOf).toBe('SEC Ghana');
+    expect(check('live-login.com').lookalikeOf).toBe('Microsoft');
+  });
+
+  it('the phishing word does not loosen the 5 letter rule or help a one edit 3 letter token', () => {
+    expect(check('paypa1.com').lookalikeOf).toBe('PayPal'); // no phishing word needed
+    expect(check('upz-login.com').lookalikeOf).toBeUndefined();
+  });
+
+  it('judges platform hosted sites on the tenant part (private suffixes)', () => {
+    for (const host of [
+      'paypal-login.s3.amazonaws.com',
+      'paypal-login.github.io',
+      'paypal-login.blogspot.com',
+      'paypal-login.web.app',
+    ]) {
+      const r = check(host);
+      expect(r.lookalikeOf, host).toBe('PayPal');
+      expect(r.registrableDomain).toBe(host);
+    }
+    expect(check('docs.github.io').lookalikeOf).toBeUndefined();
+  });
+
   it('never matches a brand label of two letters', () => {
     expect(check('at-home.com').lookalikeOf).toBeUndefined();
   });
@@ -63,6 +94,23 @@ describe('checkDomain: a brand own domain is never a lookalike (AC-3)', () => {
     'PAYPAL.COM.',
   ])('%s', (host) => {
     expect(check(host).lookalikeOf).toBeUndefined();
+  });
+});
+
+describe('checkDomain: ownership compares canonical spellings', () => {
+  const idn = [{ name: 'Muenchen Bank', domains: ['xn--mnchen-3ya.de'] }];
+  const idnUnicode = [{ name: 'Muenchen Bank', domains: ['münchen.de'] }];
+  it.each([
+    ['münchen.de', idn],
+    ['www.münchen.de', idn],
+    ['xn--mnchen-3ya.de', idnUnicode],
+    ['shop.xn--mnchen-3ya.de', idnUnicode],
+  ])('%s is the brand own site, never a lookalike', (host, list) => {
+    expect(checkDomain(host, list, []).lookalikeOf).toBeUndefined();
+  });
+
+  it('a different spelling that only looks alike is still a lookalike', () => {
+    expect(checkDomain('münchen-login.de', idn, []).lookalikeOf).toBe('Muenchen Bank');
   });
 });
 
@@ -98,6 +146,25 @@ describe('foldHomoglyphs and decodeHost', () => {
     expect(foldHomoglyphs('vvhatsapp')).toBe('whatsapp');
     expect(foldHomoglyphs('pаypal')).toBe('paypal');
     expect(foldHomoglyphs('ρaypal')).toBe('paypal');
+  });
+
+  it('returns quickly on malformed or hostile xn-- labels and leaves them as they are', () => {
+    const hostile = [
+      `xn--${'9'.repeat(400)}b.com`, // arithmetic overflow, used to spin forever
+      `xn--${'9'.repeat(60)}b.com`,
+      `xn--${'a'.repeat(5000)}.com`,
+      'xn--.com',
+      'xn--a-.com',
+      'xn--\u00e9\u00e9-abc.com',
+      `${'xn--a.'.repeat(500)}com`,
+    ];
+    const started = performance.now();
+    for (const h of hostile) {
+      expect(typeof decodeHost(h)).toBe('string');
+      expect(typeof checkDomain(h, brands, shorteners).registrableDomain).toBe('string');
+    }
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(decodeHost(`xn--${'9'.repeat(400)}b.com`)).toBe(`xn--${'9'.repeat(400)}b.com`);
   });
 
   it('decodes punycode labels and leaves other labels alone', () => {

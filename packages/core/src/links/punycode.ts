@@ -26,13 +26,24 @@ function digitValue(code: number): number {
   return -1;
 }
 
-/** Decode one punycode payload (without the `xn--`). Returns null when it is malformed. */
+const MAX_INT = 0x7fffffff;
+/** A DNS label is at most 63 characters; anything longer is not decoded. */
+const MAX_LABEL = 63;
+
+/**
+ * Decode one punycode payload (without the `xn--`). Returns null when it is malformed or too long.
+ * Strictly bounded: the input is capped, every step is overflow checked (RFC 3492 §6.2), and each
+ * pass of the loops consumes one input character, so crafted input cannot spin or blow up.
+ */
 function decodePayload(payload: string): string | null {
+  if (payload.length === 0 || payload.length > MAX_LABEL) return null;
   const cut = payload.lastIndexOf('-');
-  const output: number[] = [...payload.slice(0, Math.max(cut, 0))].map(
-    (c) => c.codePointAt(0) ?? 0,
-  );
-  if (output.some((c) => c >= 128)) return null;
+  const output: number[] = [];
+  for (const ch of payload.slice(0, Math.max(cut, 0))) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code >= 128) return null;
+    output.push(code);
+  }
   let n = INITIAL_N;
   let i = 0;
   let bias = INITIAL_BIAS;
@@ -43,17 +54,19 @@ function decodePayload(payload: string): string | null {
     for (let k = BASE; ; k += BASE) {
       if (index >= payload.length) return null;
       const digit = digitValue(payload.charCodeAt(index++));
-      if (digit < 0) return null;
+      if (digit < 0 || digit > Math.floor((MAX_INT - i) / w)) return null;
       i += digit * w;
       const t = k <= bias ? T_MIN : k >= bias + T_MAX ? T_MAX : k - bias;
       if (digit < t) break;
+      if (w > Math.floor(MAX_INT / (BASE - t))) return null;
       w *= BASE - t;
     }
     const len = output.length + 1;
     bias = adapt(i - oldi, len, oldi === 0);
+    if (Math.floor(i / len) > MAX_INT - n) return null;
     n += Math.floor(i / len);
     i %= len;
-    if (n > 0x10ffff) return null;
+    if (n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff)) return null;
     output.splice(i++, 0, n);
   }
   return String.fromCodePoint(...output);
@@ -61,6 +74,7 @@ function decodePayload(payload: string): string | null {
 
 /** `xn--pypal-4ve.com` -> `pаypal.com`. Labels that are not valid punycode are kept as they are. */
 export function decodeHost(host: string): string {
+  if (host.length > 253) return host;
   return host
     .split('.')
     .map((label) => {
