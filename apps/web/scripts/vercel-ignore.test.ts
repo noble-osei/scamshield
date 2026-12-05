@@ -82,9 +82,25 @@ describe('vercel-ignore.sh', () => {
     expect(run({ VERCEL_GIT_PREVIOUS_SHA: previous })).toBe(BUILD);
   });
 
-  it('falls back to HEAD^ when the previous SHA is unknown to the clone', () => {
+  it('builds when a supplied previous SHA is not in the clone (shallow clone)', () => {
+    // Otherwise an app change between that deployment and HEAD^ would never ship.
+    commit(['apps/web/app/page.tsx']);
     commit(['docs/plan.md']);
-    expect(run({ VERCEL_GIT_PREVIOUS_SHA: 'a'.repeat(40) })).toBe(SKIP);
+    expect(run({ VERCEL_GIT_PREVIOUS_SHA: 'a'.repeat(40) })).toBe(BUILD);
+  });
+
+  it('builds when an app file is moved into docs/ (rename reports the source path)', () => {
+    mkdirSync(join(repo, 'docs'), { recursive: true });
+    git('mv', 'apps/web/app/page.tsx', 'docs/archived-source.txt');
+    git('commit', '-qm', 'move');
+    expect(run()).toBe(BUILD);
+  });
+
+  it('skips when a rename stays inside ignorable paths', () => {
+    commit(['docs/a.md']);
+    git('mv', 'docs/a.md', 'docs/b.md');
+    git('commit', '-qm', 'rename');
+    expect(run()).toBe(SKIP);
   });
 
   it('builds when there is nothing to compare against', () => {

@@ -7,13 +7,13 @@
 root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 1
 cd "$root" || exit 1
 
-base=${VERCEL_GIT_PREVIOUS_SHA:-}
-if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-  base=HEAD^
-fi
+# A supplied previous-deployment SHA that this (shallow) clone can't resolve means we can't know
+# what changed since the last deploy, so build. HEAD^ is only the fallback for an absent variable.
+base=${VERCEL_GIT_PREVIOUS_SHA:-HEAD^}
 git rev-parse --verify --quiet "$base^{commit}" >/dev/null || exit 1
 
-files=$(git diff --name-only "$base" HEAD) || exit 1
+# --no-renames lists a rename as delete + add, so a file moved out of the app into docs/ still builds.
+files=$(git diff --name-only --no-renames "$base" HEAD) || exit 1
 [ -n "$files" ] || exit 1
 
 # Newline-separated list, so read line by line (paths may contain spaces).
