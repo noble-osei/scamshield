@@ -16,15 +16,36 @@ interface Normalized {
  * docs/specs/p1-engine.md §2 normalization: NFKC, lower-case, collapse whitespace. Keeps a map
  * back to offsets in the ORIGINAL text, because NFKC can change string length.
  */
+/** Combining marks and conjoining Hangul jamo attach to the preceding character when composing. */
+const CONTINUES_CLUSTER = /^[\p{M}\u1160-\u11FF]$/u;
+
+/** Splits into chunks that normalize independently: a starter plus any combining marks after it. */
+function normalizationChunks(input: string): Array<{ text: string; offset: number }> {
+  const chunks: Array<{ text: string; offset: number }> = [];
+  let offset = 0;
+  for (const ch of input) {
+    const last = chunks[chunks.length - 1];
+    if (last && CONTINUES_CLUSTER.test(ch)) last.text += ch;
+    else chunks.push({ text: ch, offset });
+    offset += ch.length;
+  }
+  return chunks;
+}
+
+/**
+ * docs/specs/p1-engine.md §2 normalization: NFKC, lower-case, collapse whitespace. Keeps a map
+ * back to offsets in the ORIGINAL text, because NFKC can change string length. Normalizes per
+ * starter+marks cluster (not per code point) so "e" + U+0301 composes to "é" like the whole string.
+ */
 function normalizeWithMap(input: string): Normalized {
   let text = '';
   const starts: number[] = [];
   const ends: number[] = [];
-  let offset = 0;
   let prevSpace = false;
-  for (const ch of input) {
-    const next = offset + ch.length;
-    for (const c of ch.normalize('NFKC').toLowerCase()) {
+  for (const chunk of normalizationChunks(input)) {
+    const offset = chunk.offset;
+    const next = offset + chunk.text.length;
+    for (const c of chunk.text.normalize('NFKC').toLowerCase()) {
       if (/\s/u.test(c)) {
         if (prevSpace) {
           // Extend the single collapsed space over the whole whitespace run.
@@ -44,7 +65,6 @@ function normalizeWithMap(input: string): Normalized {
         }
       }
     }
-    offset = next;
   }
   return { text, starts, ends };
 }

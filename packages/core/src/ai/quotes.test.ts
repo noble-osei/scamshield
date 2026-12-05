@@ -35,6 +35,16 @@ describe('locateQuote', () => {
     expect(text.slice(r!.start, r!.end)).toBe('win a prize');
   });
 
+  it('composes combining marks like whole-string NFKC (decomposed vs precomposed)', () => {
+    const decomposed = 'visit the caf\u0065\u0301 now';
+    const r = locateQuote(decomposed, 'caf\u00e9');
+    expect(r?.text).toBe('caf\u0065\u0301');
+    expect(decomposed.slice(r!.start, r!.end)).toBe(r!.text);
+    // and the other direction
+    const r2 = locateQuote('visit the caf\u00e9 now', 'caf\u0065\u0301');
+    expect(r2?.text).toBe('caf\u00e9');
+  });
+
   it('returns null for text that is not in the input', () => {
     expect(locateQuote('hello world', 'send money')).toBeNull();
   });
