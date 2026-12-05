@@ -1,3 +1,4 @@
+import { BatteryFull, ChevronLeft, SendHorizontal, Signal, Wifi } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { MESSAGE } from './anatomy-content';
 import styles from './anatomy.module.css';
@@ -33,21 +34,38 @@ function Mark({ k, children }: { k: 'time' | 'fee' | 'link'; children: ReactNode
 
 export function PhoneMock() {
   return (
-    <figure data-phone className="mx-auto w-full max-w-[320px]">
-      <div className="rounded-[2.5rem] border border-border-strong bg-surface-1 p-3 shadow-(--inset-highlight)">
-        <div className="overflow-hidden rounded-[2rem] border border-border bg-bg">
-          <div className="flex items-center justify-between px-5 pt-3 text-small text-text-muted">
+    <figure data-phone className={`${styles.phone} mx-auto`}>
+      <div className={styles.device}>
+        <span aria-hidden="true" className={`${styles.btn} ${styles.btnMute}`} />
+        <span aria-hidden="true" className={`${styles.btn} ${styles.btnVolUp}`} />
+        <span aria-hidden="true" className={`${styles.btn} ${styles.btnVolDown}`} />
+        <span aria-hidden="true" className={`${styles.btn} ${styles.btnPower}`} />
+        <div className={styles.screen}>
+          <div className="relative flex items-center justify-between px-6 pt-3 text-[12px] font-medium text-text">
             <span>9:14</span>
-            <span aria-hidden="true" className="h-5 w-20 rounded-full bg-surface-2" />
-            <span aria-hidden="true" className="w-6" />
+            <span aria-hidden="true" className={styles.camera} />
+            <span aria-hidden="true" className="flex items-center gap-1 text-text">
+              <Signal className="size-3.5" strokeWidth={1.5} />
+              <Wifi className="size-3.5" strokeWidth={1.5} />
+              <BatteryFull className="size-4" strokeWidth={1.5} />
+            </span>
           </div>
-          <div className="border-b border-border px-5 pb-3 pt-2 text-center">
-            <p className="text-small font-medium text-text">ParcelGo</p>
-            <p className="text-small text-text-muted">Text message</p>
+          <div className="flex items-center gap-2 border-b border-border px-3 pb-3 pt-4">
+            <ChevronLeft aria-hidden="true" className="size-5 text-text-muted" strokeWidth={1.5} />
+            <span
+              aria-hidden="true"
+              className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-2 text-small font-medium text-text"
+            >
+              P
+            </span>
+            <div className="min-w-0 leading-tight">
+              <p className="text-small font-medium text-text">ParcelGo</p>
+              <p className="text-[12px] text-text-muted">Text message</p>
+            </div>
           </div>
-          <div className="min-h-[300px] px-4 py-5">
-            <p className="mb-3 text-center text-small text-text-muted">Today 9:14</p>
-            <div className="rounded-[1.1rem] rounded-tl-md bg-surface-2 px-4 py-3 font-mono text-code text-text">
+          <div className="flex-1 overflow-hidden px-3 pt-4">
+            <p className="mb-3 text-center text-[12px] text-text-muted">Today 9:14</p>
+            <div className={styles.bubble}>
               {MESSAGE.map((seg, i) =>
                 seg.mark ? (
                   <Mark key={i} k={seg.mark}>
@@ -58,6 +76,18 @@ export function PhoneMock() {
                 ),
               )}
             </div>
+            <p className="mt-1.5 pl-2 text-[11px] text-text-muted">Delivered 9:14</p>
+          </div>
+          <div className="flex items-center gap-2 border-t border-border px-3 pb-5 pt-3">
+            <span className="flex-1 rounded-full border border-border bg-surface-1 px-4 py-2 text-small text-text-muted">
+              Text message
+            </span>
+            <span
+              aria-hidden="true"
+              className="grid size-8 place-items-center rounded-full bg-surface-2 text-text-muted"
+            >
+              <SendHorizontal className="size-4" strokeWidth={1.5} />
+            </span>
           </div>
         </div>
       </div>

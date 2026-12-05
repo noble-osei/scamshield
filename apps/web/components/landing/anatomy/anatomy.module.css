@@ -47,3 +47,87 @@
 .root[data-mode='pin'] .stack > * {
   grid-area: 1 / 1;
 }
+
+/* Phone mock (design.md §7.3): generic device, ≈ 9:19.5, built from tokens only. */
+.phone {
+  width: min(100%, 300px);
+}
+
+/* Pin mode must fit one viewport: size the phone from the available height. */
+@media (min-width: 1024px) and (min-height: 720px) {
+  .phone {
+    width: min(300px, calc((100svh - 9rem) * 9 / 19.5));
+  }
+}
+
+.device {
+  position: relative;
+  aspect-ratio: 9 / 19.5;
+  padding: 7px;
+  border-radius: 2.75rem;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  box-shadow:
+    var(--inset-highlight),
+    inset 0 0 0 3px var(--surface-2),
+    0 24px 48px -16px color-mix(in srgb, var(--bg) 90%, transparent);
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 2.2rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 var(--border-strong);
+}
+
+.camera {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  width: 28%;
+  height: 22px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+}
+
+.btn {
+  position: absolute;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+.btnMute { left: -3px; top: 14%; height: 4%; }
+.btnVolUp { left: -3px; top: 21%; height: 8%; }
+.btnVolDown { left: -3px; top: 31%; height: 8%; }
+.btnPower { right: -3px; top: 24%; height: 12%; }
+
+/* Incoming bubble with a tail (bottom-left). */
+.bubble {
+  position: relative;
+  max-width: 92%;
+  padding: 10px 14px;
+  border-radius: 1.1rem;
+  border-bottom-left-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.bubble::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  bottom: 0;
+  width: 12px;
+  height: 12px;
+  background: var(--surface-2);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  border-bottom-left-radius: 0;
+}
