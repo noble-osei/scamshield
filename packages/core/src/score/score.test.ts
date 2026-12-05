@@ -422,13 +422,36 @@ describe("rejectionIsSupported: a rejection must quote the hit's own words", () 
       rejectionIsSupported('Fine: "visit your nearest branch" asks for nothing.', text, profile),
     ).toBe(false);
   });
-  it('takes a rejection at face value with no text (image only) or no text evidence (link intel)', () => {
+  it('takes a rejection at face value with no text (image only)', () => {
     expect(rejectionIsSupported('Looks innocent.', undefined, profile)).toBe(true);
+  });
+  it('a mixed text and link hit is not supported by a quote of the link alone', () => {
+    const t = 'Restore access: https://paypa1-account.help/login now';
+    const mixed: RuleHit = {
+      ...hit('m', 'high'),
+      evidence: [
+        { kind: 'text', quote: 'Restore access', start: 0, end: 14 },
+        { kind: 'url', url: 'https://paypa1-account.help/login', part: 'domain', detail: 'd' },
+      ],
+    };
+    expect(rejectionIsSupported('A known site: "paypa1-account.help/login".', t, mixed)).toBe(
+      false,
+    );
+    expect(rejectionIsSupported('Polite: "Restore access" is routine.', t, mixed)).toBe(true);
+  });
+  it('a link only hit needs a quote that is part of the link', () => {
     const urlOnly: RuleHit = {
       ...hit('u', 'high'),
-      evidence: [{ kind: 'url', url: 'https://x.test', part: 'domain', detail: 'd' }],
+      evidence: [
+        { kind: 'url', url: 'https://paypa1-account.help/login', part: 'domain', detail: 'd' },
+      ],
     };
-    expect(rejectionIsSupported('Looks innocent.', text, urlOnly)).toBe(true);
+    const t = 'Restore access: https://paypa1-account.help/login now';
+    expect(rejectionIsSupported('Looks innocent.', t, urlOnly)).toBe(false);
+    expect(rejectionIsSupported('Fine: "Restore access" is polite.', t, urlOnly)).toBe(false);
+    expect(rejectionIsSupported('A known site: "paypa1-account.help/login".', t, urlOnly)).toBe(
+      true,
+    );
   });
 });
 
@@ -513,6 +536,14 @@ describe('score: an AI rejection without a quoted reason is ignored', () => {
     const r = run(hits, reviewing({ id: 'a', reason: good }, { id: 'b', reason: 'innocent' }));
     expect(r.risk).toBe('suspicious'); // only b (4) counts
     expect(r.confirmed.map((h) => h.indicatorId)).toEqual(['b']);
+  });
+
+  it('keeps the first pass ignored rejections when the floor puts the rest back', () => {
+    // a (low, unquoted) ignored in pass one; b (high, well quoted) honoured, leaving low -> floor.
+    const hits = [hitAt('a', 'low', 'side business'), chat('b')];
+    const r = run(hits, reviewing({ id: 'a', reason: 'innocent' }, { id: 'b', reason: good }));
+    expect(r.risk).toBe('suspicious');
+    expect(r.unsupportedRejections.map((h) => h.indicatorId).sort()).toEqual(['a', 'b']);
   });
 
   it('a strong critical is still kept despite a rejection', () => {

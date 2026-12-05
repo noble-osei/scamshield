@@ -1,0 +1,44 @@
+/* CSS only motion for /check (design.md §7.4). Everything here is removed under reduced motion. */
+.scanWrap {
+  position: relative;
+  overflow: hidden;
+}
+
+.scanLine {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  box-shadow: 0 0 16px 2px color-mix(in srgb, var(--accent) 45%, transparent);
+  animation: scan 1.2s ease-in-out 3;
+  animation-fill-mode: forwards;
+}
+
+.staticLabel {
+  display: none;
+}
+
+.step {
+  transition: color 180ms ease-out;
+}
+
+@keyframes scan {
+  from {
+    top: 0;
+    opacity: 1;
+  }
+  to {
+    top: calc(100% - 2px);
+    opacity: 0.4;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scanLine {
+    display: none;
+  }
+  .staticLabel {
+    display: inline;
+  }
+}

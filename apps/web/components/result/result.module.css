@@ -1,0 +1,52 @@
+/* CSS only motion for /result (design.md §7.4): band 300ms, flags stagger 60ms, marks sweep 200ms. */
+.band {
+  animation: rise 300ms ease-out both;
+}
+
+.flag {
+  animation: rise 300ms ease-out both;
+  animation-delay: calc(var(--i, 0) * 60ms + 150ms);
+}
+
+.sweep {
+  animation: sweep 200ms ease-out both;
+  animation-delay: calc(var(--i, 0) * 200ms + 300ms);
+}
+
+.pulse {
+  animation: pulse 900ms ease-out 1;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes sweep {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .band,
+  .flag,
+  .sweep,
+  .pulse {
+    animation: none;
+  }
+}
