@@ -38,6 +38,9 @@ export function ShieldHero({ className = '' }: { className?: string }) {
     if (next === 'poster') return;
     // State is only set from scheduled callbacks (never synchronously in the effect).
     const start = () => {
+      // Re-check: the viewport or motion preference may have changed while we waited.
+      // The explicit capture mode bypasses eligibility on purpose.
+      if (readMode() === 'poster') return;
       setMode(next);
       setMounted(true);
     };

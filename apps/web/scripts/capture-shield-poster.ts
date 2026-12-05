@@ -1,8 +1,13 @@
 /**
  * Captures public/hero/shield-poster.avif from the real R3F scene.
  *
- *   pnpm build && pnpm start &            # in apps/web
- *   pnpm poster                           # POSTER_URL / CHROME_PATH are optional
+ * Prerequisites: a Chromium for Playwright. Either `npx playwright-core install chromium`,
+ * or point CHROME_PATH at an existing Chrome/Chromium binary.
+ *
+ * Steps (run each in the foreground; the server must be ready before step 3):
+ *   1. pnpm build                       # in apps/web
+ *   2. pnpm start                       # separate terminal; wait for "Ready"
+ *   3. pnpm poster                      # POSTER_URL / CHROME_PATH are optional
  *
  * Opens the landing page with ?shield=capture (fixed pose, no animation, no poster
  * layer), screenshots only the shield element with a transparent background at 2x,

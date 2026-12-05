@@ -83,6 +83,7 @@ All three fonts load via `next/font` (Instrument Serif from Google Fonts; Geist 
 
 ### 7.2 The 3D glass shield (hero, desktop/tablet only)
 - Built in **React Three Fiber**: an extruded shield silhouette (from our logo SVG path, `ExtrudeGeometry` with bevel) using drei `MeshTransmissionMaterial` (thickness ~0.6, roughness ~0.15, chromatic aberration ~0.04, IOR ~1.4), lit by a dark studio `Environment` plus an accent-coloured rim light. Subtle `Float`.
+  - *As built (P-T06):* to fit the 250 KB budget the scene deep-imports `MeshTransmissionMaterial`, bakes a procedural dark-studio environment (PMREM, no HDR file) instead of drei's `Environment`/`Lightformer`, and uses a small sine bob instead of `Float`. A few thin accent streaks inside the glass give the transmission something to refract.
 - Idle: very slow Y rotation (~6°/s); responds gently to pointer (≤ 8° tilt, damped).
 - Scroll: during the hero exit it rotates ~30° and moves back, handing off to the scroll story.
 - **Loading:** dynamic import with `ssr: false`, mounted after LCP via `requestIdleCallback`; until then (and forever on mobile / reduced-motion / low-power devices) show a static pre-rendered poster `public/hero/shield-poster.avif` (capture it from the R3F scene with Playwright, ≤ 80 KB).
