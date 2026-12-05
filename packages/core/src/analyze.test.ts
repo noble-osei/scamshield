@@ -212,16 +212,23 @@ describe('analyze: AI review', () => {
   });
 
   it('honours an AI rejection of a non-critical hit and lowers confidence', async () => {
-    const f = fixture('syn-legit-007');
+    // Inline text (not a shipped fixture): three keyword hits that read as a genuine renewal notice.
+    const f: Fixture = {
+      id: 'inline-renewal',
+      category: 'message',
+      region: 'global',
+      expected: 'low',
+      text: 'Dear customer, act now to renew your gym membership. The offer expires on Friday.',
+    };
     const withoutAi = await run(f);
-    expect(withoutAi.risk).toBe('high');
+    expect(withoutAi.risk).toBe('suspicious');
     const a = await run(f, {
       ai: fakeAi((hits) =>
         review({
           hitReviews: hits.map((indicatorId) => ({
             indicatorId,
             verdict: 'reject' as const,
-            reason: 'Genuine Treasury Bill notice.',
+            reason: 'Genuine renewal notice.',
           })),
         }),
       ),
