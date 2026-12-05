@@ -69,10 +69,18 @@ The verdict screen: risk band, confidence, red flags with the evidence highlight
 - [ ] Test it: `/test check flow ui`
 spec [0002](../../specs/web/0002-check-flow-ui.md)
 
-### 4. Link intel client · needs a decision · GA
+### 4. Link intel client · GA
 The network side of link checks, injected into the engine: safe redirect resolution and domain age lookup.
 **Done when:** redirects resolve with HEAD or GET without reading the body, a 3 s timeout, at most 5 hops and no cookies; domain age comes from RDAP when the TLD is covered and is simply missing otherwise (never an error); a user submitted URL is never fetched for its body, rendered or executed.
-- [ ] Design it (spec): `/architect link intel client`
+- [x] Design it (spec): [_root/0001](../../specs/_root/0001-link-intel.md) (shared with core feature 1)
+- [ ] Build it: `/develop link intel client`
+  - [ ] Safe redirect resolver with the connect time address check
+  - [ ] RDAP domain age with the bundled bootstrap and caches
+  - [ ] Injected into `/api/analyze`, preview proof
+- [ ] Verify it: `/check verify link intel client`
+- [ ] Review it: `/check review link intel client`
+- [ ] Test it: `/test link intel client`
+spec [_root/0001](../../specs/_root/0001-link-intel.md)
 
 ### 5. Regions API
 `GET /api/regions` lists the region packs (code and name) for other clients (the extension in P8). Region detection moved into the check page (spec 0002, AC-3).
