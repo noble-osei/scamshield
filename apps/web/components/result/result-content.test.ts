@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { COPY } from '../../lib/check/copy';
 import { OTP_CONTENT, highAssessment } from '../../lib/check/test-fixtures';
-import { ResultContent } from './result-content';
+import { ResultContent, redirectHost, redirectNote } from './result-content';
 
 const render = (assessment = highAssessment(), content = OTP_CONTENT) =>
   renderToStaticMarkup(createElement(ResultContent, { content, assessment, onAgain: () => {} }));
@@ -102,7 +102,10 @@ describe('ResultContent', () => {
     expect(t).toContain('Domain age: not available for .gh addresses');
     expect(t).toContain('Shortened link');
     expect(t).toContain('Looks like Bank of Example');
-    expect(t).toContain('after 2 hops');
+    expect(t).toContain('Redirects to');
+    expect(t).toContain('bank.com.gh');
+    expect(t).toContain("after 2 redirects. We don't open the page itself.");
+    expect(t).not.toContain('Ends up at');
     expect(t).not.toContain('Safe Browsing');
     expect(render(a)).not.toMatch(/<a [^>]*href="https:\/\/bank\.com\.gh/);
   });
@@ -145,5 +148,44 @@ describe('ResultContent', () => {
     const html = render(a, content);
     expect(html).not.toContain('<img');
     expect(html).toContain('&lt;img');
+  });
+});
+
+describe('redirect copy (observed, not confirmed)', () => {
+  const withLink = (hops: number, finalUrl: string | undefined) =>
+    highAssessment({
+      links: [
+        {
+          input: 'https://bit.example/x',
+          domain: 'bit.example',
+          hops,
+          finalUrl,
+          shortener: true,
+          safeBrowsing: 'unavailable',
+        },
+      ],
+    });
+
+  it('uses the singular for one redirect and the plural otherwise', () => {
+    expect(text(render(withLink(1, 'https://target.example/p')))).toContain('after 1 redirect.');
+    expect(text(render(withLink(3, 'https://target.example/p')))).toContain('after 3 redirects.');
+    expect(redirectNote(0)).toBe("We don't open the page itself.");
+  });
+
+  it('shows the host only, never the full URL or a path or token', () => {
+    const t = text(render(withLink(1, 'https://target.example/p?utm=secret#frag'))).replace(
+      /\s+/g,
+      ' ',
+    );
+    expect(t).toContain('Redirects to target.example');
+    expect(t).not.toContain('secret');
+    expect(t).not.toContain('target.example/');
+  });
+
+  it('shows nothing when finalUrl is missing or does not parse', () => {
+    expect(redirectHost('not a url')).toBeNull();
+    expect(redirectHost(undefined)).toBeNull();
+    expect(text(render(withLink(1, 'not a url')))).not.toContain('Redirects to');
+    expect(text(render(withLink(1, undefined)))).not.toContain('Redirects to');
   });
 });
