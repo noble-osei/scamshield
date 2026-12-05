@@ -71,7 +71,8 @@ const QUOTED = /["“”]([^"“”]{3,})["“”]/g;
  * profile" reminder"; quoting an unrelated sentence is not). So a bare "looks innocent", or a quote
  * about something else, can't erase a warning sign the rules found (docs/specs/p1-engine.md §5).
  * The quote must appear in the text (same matching as AI flag quotes). With no text to check
- * against, the rejection is taken at face value.
+ * against, the rejection is taken at face value. A hit whose only evidence is a link needs a
+ * quote that is part of that link.
  */
 export function rejectionIsSupported(
   reason: string,
@@ -80,10 +81,18 @@ export function rejectionIsSupported(
 ): boolean {
   if (text === undefined) return true;
   const spans = hit.evidence.flatMap((e) => (e.kind === 'text' ? [e] : []));
-  if (spans.length === 0) return true; // nothing textual to be about (link intel): the quote alone is enough
+  const urls = hit.evidence.flatMap((e) => (e.kind === 'url' ? [e.url.toLowerCase()] : []));
+  if (spans.length === 0 && urls.length === 0) return true; // nothing to be about
   for (const m of reason.matchAll(QUOTED)) {
-    const at = m[1] ? locateQuote(text, m[1].trim()) : null;
-    if (at && spans.some((e) => at.start < e.end && e.start < at.end)) return true;
+    const quote = m[1]?.trim();
+    const at = quote ? locateQuote(text, quote) : null;
+    if (!quote || !at) continue;
+    if (spans.some((e) => at.start < e.end && e.start < at.end)) return true;
+    // Link intel evidence has no text offsets: the quote must be (part of) the link itself.
+    if (spans.length === 0) {
+      const q = at.text.toLowerCase();
+      if (urls.some((u) => u.includes(q) || q.includes(u))) return true;
+    }
   }
   return false;
 }
@@ -123,7 +132,14 @@ export function score(hits: readonly RuleHit[], ctx: ScoreContext, scoring: Scor
       const level = CONFIDENCE.indexOf(withoutRejections.confidence);
       return {
         ...withoutRejections,
-        unsupportedRejections: [...withoutRejections.unsupportedRejections, ...result.rejected],
+        // Both kinds of ignored rejection: those from the first pass, and the ones put back now.
+        unsupportedRejections: [
+          ...new Set([
+            ...result.unsupportedRejections,
+            ...withoutRejections.unsupportedRejections,
+            ...result.rejected,
+          ]),
+        ],
         // The AI and the rules disagree: one step less confident, as for any disagreement.
         confidence: already
           ? withoutRejections.confidence
