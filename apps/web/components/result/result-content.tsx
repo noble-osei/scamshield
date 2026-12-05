@@ -36,6 +36,25 @@ const SEVERITY_LABEL: Record<Assessment['flags'][number]['severity'], string> = 
 };
 const SEVERITY_ORDER = ['critical', 'high', 'medium', 'low'] as const;
 
+/**
+ * `finalUrl` is the last redirect target a server advertised, even if we never connected to it,
+ * so the card says "Redirects to <host>" (observed), never "Ends up at" (confirmed). Host only:
+ * the full URL may carry tracking tokens. Unparsable values show nothing.
+ */
+export function redirectHost(finalUrl: string | undefined): string | null {
+  if (!finalUrl) return null;
+  try {
+    return new URL(finalUrl).hostname || null;
+  } catch {
+    return null;
+  }
+}
+
+export function redirectNote(hops: number): string {
+  const after = hops > 0 ? `after ${hops} ${hops === 1 ? 'redirect' : 'redirects'}. ` : '';
+  return `${after}We don't open the page itself.`;
+}
+
 export function ResultContent({
   content,
   assessment,
@@ -197,12 +216,11 @@ export function ResultContent({
                   <p className="break-all font-mono text-code text-text">{link.domain}</p>
                 </div>
                 <ul className="mt-2 flex flex-col gap-1 text-small text-text-muted">
-                  {link.finalUrl ? (
+                  {redirectHost(link.finalUrl) ? (
                     <li className="break-all">
-                      Ends up at <span className="font-mono text-text">{link.finalUrl}</span>
-                      {link.hops > 0
-                        ? ` after ${link.hops} ${link.hops === 1 ? 'hop' : 'hops'}`
-                        : ''}
+                      Redirects to{' '}
+                      <span className="font-mono text-text">{redirectHost(link.finalUrl)}</span>
+                      <span className="block text-text-muted">{redirectNote(link.hops)}</span>
                     </li>
                   ) : null}
                   {link.shortener ? <li>Shortened link</li> : null}
