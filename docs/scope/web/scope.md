@@ -17,7 +17,7 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | 2 | Check page | P2 | planned |
 | 3 | Result view | P2 | planned |
 | 4 | Link intel client | P2 | planned |
-| 5 | Regions API and region detection | P2 | planned |
+| 5 | Regions API | P2 | planned |
 
 ## Existing
 
@@ -29,30 +29,63 @@ Hero with the checker box, 3D glass shield with a live poster, the "Anatomy of a
 
 ## Phase 2: the check flow, end to end
 
-### 1. Analyze API route · needs a decision · GA
+### 1. Analyze API route · GA
 `POST /api/analyze` takes text or a URL, runs the engine from `packages/core` and returns an `Assessment`. It is the first public route that calls the AI, so rate limiting ships with it.
 **Done when:** valid input returns an `Assessment`; bad input returns `{ error: { code, message } }` with the right status; the 11th request in a minute from one IP is refused politely; an AI rate limit or outage returns a rules only result with low confidence and a notice (a 200, never a 500).
-- [ ] Design it (spec): `/architect analyze api route`
+- [x] Design it (spec): [0001](../../specs/web/0001-analyze-api-route.md)
+- [ ] Build it: `/develop analyze api route`
+  - [ ] Engine wiring in web (catalog, region map, assessor from env)
+  - [ ] Thin route with Arcjet, validation and errors
+  - [ ] Degraded path, 6 s AI cap, structured log line
+  - [ ] Preview proof (demo samples, 11th request refused)
+- [ ] Verify it: `/check verify analyze api route`
+- [ ] Review it: `/check review analyze api route`
+- [ ] Test it: `/test analyze api route`
+spec [0001](../../specs/web/0001-analyze-api-route.md)
 
-### 2. Check page · needs a decision
+### 2. Check page
 `/check`: one input for a message or link, category chips, a region picker, and an honest loading state. The landing hero's checker box leads here.
 **Done when:** a visitor on a phone can paste text or a link, pick a category and region, and submit; the scan animation shows under 1 s of motion before content; the hero checker box opens `/check` with its text carried over.
-- [ ] Design it (spec): `/architect check page`
+- [x] Design it (spec): [0002](../../specs/web/0002-check-flow-ui.md) (shared with feature 3)
+- [ ] Build it: `/develop check flow ui` (one build with feature 3)
+  - [ ] Thin thread: input, smart input, submit, errors, hand off to /result
+  - [ ] Category chips and region picker with detection
+  - [ ] Scan line, timed steps, 429 cooldown, reduced motion
+  - [ ] Landing hero hand off (auto start), screenshot button hidden until P3
+- [ ] Verify it: `/check verify check flow ui`
+- [ ] Test it: `/test check flow ui`
+spec [0002](../../specs/web/0002-check-flow-ui.md)
 
-### 3. Result view · needs a decision
+### 3. Result view
 The verdict screen: risk band, confidence, red flags with the evidence highlighted in the original text, "couldn't verify", the link report, what to do now, where to report, and "Was this right?".
 **Done when:** every flag shows at least one piece of evidence highlighted in the original text; the copy never says "safe"; a rules only result shows its notice; "Was this right?" logs to the console only (persistence is P5); it passes the performance budget on throttled mobile.
-- [ ] Design it (spec): `/architect result view`
+- [x] Design it (spec): [0002](../../specs/web/0002-check-flow-ui.md) (shared with feature 2)
+- [ ] Build it: `/develop check flow ui` (one build with feature 2)
+  - [ ] Risk band, summary, flag cards, empty state
+  - [ ] Evidence highlights with the offset check
+  - [ ] Link report, couldn't verify, what to do now, report channels, feedback
+  - [ ] Metadata, accessibility pass, Lighthouse proof
+- [ ] Verify it: `/check verify check flow ui`
+- [ ] Test it: `/test check flow ui`
+spec [0002](../../specs/web/0002-check-flow-ui.md)
 
-### 4. Link intel client · needs a decision · GA
+### 4. Link intel client · GA
 The network side of link checks, injected into the engine: safe redirect resolution and domain age lookup.
 **Done when:** redirects resolve with HEAD or GET without reading the body, a 3 s timeout, at most 5 hops and no cookies; domain age comes from RDAP when the TLD is covered and is simply missing otherwise (never an error); a user submitted URL is never fetched for its body, rendered or executed.
-- [ ] Design it (spec): `/architect link intel client`
+- [x] Design it (spec): [_root/0001](../../specs/_root/0001-link-intel.md) (shared with core feature 1)
+- [ ] Build it: `/develop link intel client`
+  - [ ] Safe redirect resolver with the connect time address check
+  - [ ] RDAP domain age with the bundled bootstrap and caches
+  - [ ] Injected into `/api/analyze`, preview proof
+- [ ] Verify it: `/check verify link intel client`
+- [ ] Review it: `/check review link intel client`
+- [ ] Test it: `/test link intel client`
+spec [_root/0001](../../specs/_root/0001-link-intel.md)
 
-### 5. Regions API and region detection · needs a decision
-`GET /api/regions` lists the region packs, and a helper picks a sensible default region for the check page.
-**Done when:** the endpoint returns code and name for each region pack; the check page preselects a region from the helper and the user can change it.
-- [ ] Design it (spec): `/architect regions api and region detection`
+### 5. Regions API
+`GET /api/regions` lists the region packs (code and name) for other clients (the extension in P8). Region detection moved into the check page (spec 0002, AC-3).
+**Done when:** the endpoint returns `global` plus code and name for each region pack, reusing `lib/engine/catalog.ts` (spec 0001), with Arcjet shield and a generous rate limit.
+- [ ] Build it: `/develop regions api`
 
 ## Legend
 - **Next step** is the first unticked box. **needs a decision** means run `/architect` first.
