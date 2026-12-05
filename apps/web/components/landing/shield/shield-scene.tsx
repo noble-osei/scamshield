@@ -20,23 +20,22 @@ import {
 } from 'three';
 import { isShieldDebug } from './fps-guard';
 import {
+  CAMERA_FOV_DEG,
+  CAMERA_Z,
   CROSSFADE_MS,
   DPR_WINDOW_MS,
   IDLE_DEG_PER_S,
-  MAX_PARALLAX,
-  MAX_TILT_DEG,
-  POINTER_LAMBDA,
+  floatOffset,
+  type MotionState,
   createReadyGate,
   initialDpr,
   motionRamp,
   nextDpr,
-  normalizePointer,
 } from './motion';
 import { createShieldGeometry } from './shield-geometry';
 
 const DEG = Math.PI / 180;
 const IDLE_SPEED = IDLE_DEG_PER_S * DEG; // rad/s, design.md §7.2
-const MAX_TILT = MAX_TILT_DEG * DEG;
 const EXIT_ROTATION = 30 * DEG;
 const EXIT_PUSH_BACK = 1.4;
 /**
@@ -50,7 +49,9 @@ type SceneProps = {
   active: boolean;
   /** Render one fixed, non-animated frame (poster capture). */
   poster: boolean;
-  /** True from the moment the canvas starts fading in; the idle spin and pointer ramp start here. */
+  /** Float/pointer state shared with the CSS poster (written by `startHeroMotion`). */
+  motion: { current: MotionState };
+  /** True from the moment the canvas starts fading in; the idle spin ramp starts here (after the crossfade). */
   revealed: boolean;
   /** Called once shaders are compiled and frame times are stable. The canvas is still hidden. */
   onReady: (info: ReadyInfo) => void;
@@ -89,20 +90,17 @@ function Inclusions({ accent }: { accent: string }) {
 function Shield({
   poster,
   revealed,
+  motion,
   onReady,
   accent,
-}: Pick<SceneProps, 'poster' | 'revealed'> & { onReady: () => void; accent: string }) {
+}: Pick<SceneProps, 'poster' | 'revealed' | 'motion'> & { onReady: () => void; accent: string }) {
   const group = useRef<Group>(null);
   const geometry = useMemo(() => createShieldGeometry(), []);
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
-  // Raw client coordinates; mapped to the hero rect once per frame (one layout read).
-  const pointer = useRef<{ x: number; y: number } | null>(null);
   const hero = useRef<HTMLElement | null>(null);
   const scroll = useRef(0);
-  const tilt = useRef({ x: 0, y: 0 });
-  const parallax = useRef({ x: 0, y: 0 });
   const idle = useRef(POSTER_POSE.y); // start where the poster is posed so the handoff does not jump
   // Ms since the reveal, accumulated from frame deltas: R3F resets clock.elapsedTime when the
   // frameloop pauses/resumes (hero off-screen), so the clock cannot be used as a timeline.
@@ -142,26 +140,13 @@ function Shield({
   useEffect(() => {
     if (poster) return;
     hero.current = document.querySelector<HTMLElement>('[data-hero]');
-    const onMove = (e: PointerEvent) => {
-      pointer.current = { x: e.clientX, y: e.clientY };
-    };
-    const onLeave = () => {
-      pointer.current = null;
-    };
     const onScroll = () => {
       const span = (hero.current?.offsetHeight ?? window.innerHeight) * 0.6;
       scroll.current = MathUtils.clamp(window.scrollY / span, 0, 1);
     };
     onScroll();
-    const root = document.documentElement;
-    window.addEventListener('pointermove', onMove, { passive: true });
-    root.addEventListener('pointerleave', onLeave);
-    window.addEventListener('blur', onLeave);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
-      window.removeEventListener('pointermove', onMove);
-      root.removeEventListener('pointerleave', onLeave);
-      window.removeEventListener('blur', onLeave);
       window.removeEventListener('scroll', onScroll);
     };
   }, [poster]);
@@ -177,46 +162,16 @@ function Shield({
       const sinceReveal = Math.max(0, sinceRevealMs.current - CROSSFADE_MS);
       const ramp = motionRamp(sinceReveal);
 
-      // Pointer relative to the hero section; outside it (or off the window) eases to neutral.
-      let target: { x: number; y: number } | null = null;
-      if (ramp > 0 && pointer.current) {
-        const rect = hero.current?.getBoundingClientRect() ?? {
-          left: 0,
-          top: 0,
-          width: window.innerWidth,
-          height: window.innerHeight,
-        };
-        target = normalizePointer(pointer.current.x, pointer.current.y, rect);
-      }
-      const tx = (target?.x ?? 0) * ramp;
-      const ty = (target?.y ?? 0) * ramp;
-
+      // Tilt, parallax and float come from the state the CSS poster already follows, so the
+      // first revealed frame equals the poster's current pose. Only the spin ramps in.
+      const m = motion.current;
       idle.current += IDLE_SPEED * ramp * delta;
-      tilt.current.x = MathUtils.damp(tilt.current.x, ty * MAX_TILT, POINTER_LAMBDA, delta);
-      tilt.current.y = MathUtils.damp(tilt.current.y, tx * MAX_TILT, POINTER_LAMBDA, delta);
-      parallax.current.x = MathUtils.damp(
-        parallax.current.x,
-        tx * MAX_PARALLAX,
-        POINTER_LAMBDA,
-        delta,
-      );
-      parallax.current.y = MathUtils.damp(
-        parallax.current.y,
-        ty * MAX_PARALLAX,
-        POINTER_LAMBDA,
-        delta,
-      );
 
       // Scroll is never ramped: if the scene becomes ready mid-scroll it starts at the current pose.
       const s = scroll.current;
-      g.rotation.set(
-        POSTER_POSE.x + tilt.current.x,
-        idle.current + tilt.current.y + s * EXIT_ROTATION,
-        0,
-      );
-      g.position.x = parallax.current.x;
-      // Float starts at 0 at the reveal (sin 0), matching the poster's offset.
-      g.position.y = -parallax.current.y + Math.sin((sinceReveal / 1000) * 1.1) * 0.07 * ramp;
+      g.rotation.set(POSTER_POSE.x + m.tiltX, idle.current + m.tiltY + s * EXIT_ROTATION, 0);
+      g.position.x = m.px;
+      g.position.y = -m.py + floatOffset(m.floatT);
       g.position.z = -s * EXIT_PUSH_BACK;
     }
     if (!readyDone.current && compiled.current && gate.push(delta * 1000)) {
@@ -357,7 +312,7 @@ function DprGovernor({
   return null;
 }
 
-export default function ShieldScene({ active, poster, revealed, onReady }: SceneProps) {
+export default function ShieldScene({ active, poster, revealed, motion, onReady }: SceneProps) {
   const accent = useMemo(() => readAccent(), []);
   const [dpr, setDpr] = useState(() => initialDpr(window.devicePixelRatio));
   const [governed, setGoverned] = useState(false);
@@ -365,7 +320,7 @@ export default function ShieldScene({ active, poster, revealed, onReady }: Scene
     <Canvas
       dpr={dpr}
       frameloop={poster || active ? 'always' : 'never'}
-      camera={{ position: [0, 0, 6.3], fov: 32 }}
+      camera={{ position: [0, 0, CAMERA_Z], fov: CAMERA_FOV_DEG }}
       gl={{
         alpha: true,
         antialias: true,
@@ -379,6 +334,7 @@ export default function ShieldScene({ active, poster, revealed, onReady }: Scene
       <Shield
         poster={poster}
         revealed={revealed}
+        motion={motion}
         accent={accent}
         onReady={() => {
           setGoverned(!poster);

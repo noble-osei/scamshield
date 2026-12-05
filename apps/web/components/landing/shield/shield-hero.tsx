@@ -4,9 +4,11 @@ import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import { decideShield, detectShieldEnv } from './eligibility';
 import { isShieldDebug, monitorFrameRate, readForcePoster, writeForcePoster } from './fps-guard';
+import { startHeroMotion, type HeroMotion } from './hero-motion';
 import {
   CROSSFADE_EASING,
   CROSSFADE_MS,
+  createMotionState,
   revealMode,
   startReadyDeadline,
   type ReadyDeadline,
@@ -44,10 +46,12 @@ function readMode(log = false): Mode {
 
 /**
  * Static poster first (always in the HTML, so it can be the LCP image and is all that
- * mobile / reduced-motion / low-power devices ever get). On capable desktops the live
- * scene is imported right after `load`, compiles its shaders and warms up at opacity 0 over the
- * poster (same pose, camera and size), then fades in over 400 ms and eases its motion in.
- * If it is not ready 2.5 s after `load`, the poster stays for this page view.
+ * mobile / reduced-motion / low-power devices ever get). On capable desktops the poster gets the
+ * same float and pointer tilt as the 3D scene from first paint (CSS transform, no three.js), so it
+ * is never frozen. The scene is imported right after hydration (never waiting for `load`),
+ * compiles its shaders and warms up at opacity 0 over the poster, reading the same motion state,
+ * then fades in over 400 ms and eases its spin in. If it is not ready 8 s after the import
+ * started (on-screen time), the live poster stays for this page view.
  */
 export function ShieldHero({ className = '' }: { className?: string }) {
   const [mode, setMode] = useState<Mode>('poster');
@@ -58,7 +62,10 @@ export function ShieldHero({ className = '' }: { className?: string }) {
   // The poster is removed from view only after the canvas has fully faded in.
   const [posterGone, setPosterGone] = useState(false);
   const [visible, setVisible] = useState(true);
-  const loadAt = useRef(0);
+  const startAt = useRef(0);
+  const motion = useRef(createMotionState());
+  const heroMotion = useRef<HeroMotion | null>(null);
+  const posterImg = useRef<HTMLImageElement>(null);
   const deadline = useRef<ReadyDeadline | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const visibleRef = useRef(true);
@@ -75,46 +82,68 @@ export function ShieldHero({ className = '' }: { className?: string }) {
       // Re-check: the viewport or motion preference may have changed while we waited.
       // The explicit capture mode bypasses eligibility on purpose.
       if (expired || readMode() === 'poster') return;
+      startAt.current = performance.now();
+      if (next !== 'capture') {
+        deadline.current = startReadyDeadline(giveUp);
+        if (!visibleRef.current) deadline.current.pause();
+      }
       setMode(next);
       setMounted(true);
     };
     const giveUp = () => {
-      debugLog({ mode: 'poster', rule: 'not-ready-in-2.5s-after-load' });
+      debugLog({ mode: 'poster', rule: 'not-ready-in-8s-after-import' });
       expired = true;
       setMounted(false);
       setReady(false);
       setPosterGone(false);
     };
     const w = window as unknown as IdleWindow;
+    let raf: number | undefined;
     let idle: number | undefined;
     let timer: number | undefined;
-    const afterLoad = () => {
-      loadAt.current = performance.now();
-      if (next === 'capture') {
-        timer = window.setTimeout(start, 0);
-        return;
+    if (next === 'capture') {
+      timer = window.setTimeout(start, 0);
+    } else {
+      // Poster motion from first paint; the import starts after the first frame, then idle.
+      const img = posterImg.current;
+      const el = box.current;
+      if (img && el) {
+        heroMotion.current = startHeroMotion({
+          state: motion.current,
+          box: el,
+          poster: img,
+          isEligible: () => readMode() === '3d',
+          isActive: () => visibleRef.current,
+        });
       }
-      deadline.current = startReadyDeadline(giveUp);
-      if (w.requestIdleCallback) idle = w.requestIdleCallback(start, { timeout: 500 });
-      else timer = window.setTimeout(start, 100);
-    };
-    if (document.readyState === 'complete') afterLoad();
-    else window.addEventListener('load', afterLoad, { once: true });
+      raf = requestAnimationFrame(() => {
+        if (w.requestIdleCallback) idle = w.requestIdleCallback(start, { timeout: 300 });
+        else timer = window.setTimeout(start, 100);
+      });
+    }
     return () => {
-      window.removeEventListener('load', afterLoad);
+      if (raf !== undefined) cancelAnimationFrame(raf);
       if (idle !== undefined) w.cancelIdleCallback?.(idle);
       if (timer !== undefined) clearTimeout(timer);
       deadline.current?.cancel();
+      heroMotion.current?.stop();
+      heroMotion.current = null;
     };
   }, []);
 
   useEffect(() => {
     const el = box.current;
-    if (!el || !mounted || typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver(([entry]) => setVisible(entry?.isIntersecting ?? true));
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([entry]) => {
+      const inView = entry?.isIntersecting ?? true;
+      setVisible(inView);
+      // The readiness budget only counts time the hero is on-screen.
+      if (inView) deadline.current?.resume();
+      else deadline.current?.pause();
+    });
     io.observe(el);
     return () => io.disconnect();
-  }, [mounted]);
+  }, []);
 
   // Once the scene is up, keep watching: if the device stops being eligible (window narrowed,
   // reduced motion switched on), unmount the canvas and show the poster again.
@@ -128,12 +157,12 @@ export function ShieldHero({ className = '' }: { className?: string }) {
         setPosterGone(false);
       }
     };
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     window.addEventListener('resize', recheck);
-    motion.addEventListener('change', recheck);
+    mq.addEventListener('change', recheck);
     return () => {
       window.removeEventListener('resize', recheck);
-      motion.removeEventListener('change', recheck);
+      mq.removeEventListener('change', recheck);
     };
   }, [mounted, mode]);
 
@@ -149,6 +178,8 @@ export function ShieldHero({ className = '' }: { className?: string }) {
         debugLog({ measuredFps: Math.round(fps), slow });
         if (!slow) return;
         writeForcePoster();
+        // A slow device gets a static poster: stop the CSS motion too.
+        heroMotion.current?.refresh();
         setMounted(false);
         setReady(false);
         setPosterGone(false);
@@ -165,7 +196,7 @@ export function ShieldHero({ className = '' }: { className?: string }) {
     })();
     setFade(revealMode(scrolled));
     debugLog({
-      loadToRevealMs: Math.round(performance.now() - loadAt.current),
+      importToRevealMs: Math.round(performance.now() - startAt.current),
       dpr: info.dpr,
       reveal: revealMode(scrolled),
     });
@@ -185,6 +216,7 @@ export function ShieldHero({ className = '' }: { className?: string }) {
       <div className="absolute inset-[-20%] bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--accent)_14%,transparent),transparent)]" />
       {/* eslint-disable-next-line @next/next/no-img-element -- static AVIF poster, intentionally not optimised */}
       <img
+        ref={posterImg}
         data-shield-poster
         src="/hero/shield-poster.avif"
         width={840}
@@ -210,6 +242,7 @@ export function ShieldHero({ className = '' }: { className?: string }) {
             active={visible}
             poster={mode === 'capture'}
             revealed={live}
+            motion={motion}
             onReady={mode === 'capture' ? () => setReady(true) : handleReady}
           />
         </div>

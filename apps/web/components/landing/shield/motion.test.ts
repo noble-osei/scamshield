@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  createMotionState,
   createReadyGate,
+  floatOffset,
   initialDpr,
   motionRamp,
   nextDpr,
   normalizePointer,
+  posterTransform,
   revealMode,
   startReadyDeadline,
+  stepMotion,
 } from './motion';
 
 describe('createReadyGate', () => {
@@ -99,14 +103,14 @@ describe('revealMode', () => {
   });
 });
 
-describe('startReadyDeadline (2.5 s readiness rule)', () => {
+describe('startReadyDeadline (8 s readiness rule, counted from import start)', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('expires after 2.5 s when the scene never becomes ready', () => {
+  it('expires after 8 s of on-screen time when the scene never becomes ready', () => {
     const onExpire = vi.fn();
     startReadyDeadline(onExpire);
-    vi.advanceTimersByTime(2499);
+    vi.advanceTimersByTime(7999);
     expect(onExpire).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(onExpire).toHaveBeenCalledTimes(1);
@@ -124,5 +128,59 @@ describe('startReadyDeadline (2.5 s readiness rule)', () => {
     startReadyDeadline(onExpire).cancel();
     vi.advanceTimersByTime(5000);
     expect(onExpire).not.toHaveBeenCalled();
+  });
+  it('keeps the remaining budget while paused (hero off-screen) and resumes it', () => {
+    const onExpire = vi.fn();
+    const d = startReadyDeadline(onExpire);
+    vi.advanceTimersByTime(5000);
+    d.pause();
+    vi.advanceTimersByTime(60_000);
+    expect(onExpire).not.toHaveBeenCalled();
+    d.resume();
+    vi.advanceTimersByTime(2999);
+    expect(onExpire).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(onExpire).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('shared poster/scene motion state', () => {
+  it('starts at the captured pose: identity transform, zero float', () => {
+    const s = createMotionState();
+    expect(floatOffset(s.floatT)).toBe(0);
+    expect(posterTransform(s, 420)).toContain(
+      'translate(0.000%, 0.000%) rotateX(0.000deg) rotateY(0.000deg)',
+    );
+  });
+  it('tilts up to 15° toward a pointer at the hero edge and never beyond', () => {
+    const s = createMotionState();
+    for (let i = 0; i < 120; i++) stepMotion(s, 1 / 60, { x: 1, y: 0 });
+    expect((s.tiltY * 180) / Math.PI).toBeCloseTo(15, 1);
+    expect(s.px).toBeCloseTo(0.12, 2);
+    expect(s.tiltX).toBeCloseTo(0, 5);
+  });
+  it('settles most of the way in about 120 ms (lambda 8)', () => {
+    const s = createMotionState();
+    for (let i = 0; i < 7; i++) stepMotion(s, 1 / 60, { x: 1, y: 0 }); // ≈117 ms
+    const frac = s.tiltY / ((15 * Math.PI) / 180);
+    expect(frac).toBeGreaterThan(0.6);
+    expect(frac).toBeLessThan(0.75);
+  });
+  it('eases back to neutral when the pointer leaves, and float time keeps advancing', () => {
+    const s = createMotionState();
+    for (let i = 0; i < 60; i++) stepMotion(s, 1 / 60, { x: -1, y: 1 });
+    const t = s.floatT;
+    for (let i = 0; i < 120; i++) stepMotion(s, 1 / 60, null);
+    expect(Math.abs(s.tiltY)).toBeLessThan(1e-3);
+    expect(Math.abs(s.py)).toBeLessThan(1e-3);
+    expect(s.floatT).toBeGreaterThan(t);
+  });
+  it('caps a long frame gap so a resumed tab does not jump', () => {
+    const s = createMotionState();
+    stepMotion(s, 5, { x: 1, y: 0 });
+    expect(s.floatT).toBeCloseTo(0.1, 5);
+  });
+  it('floats with the scene amplitude (0.07 units)', () => {
+    expect(floatOffset(Math.PI / 2 / 1.1)).toBeCloseTo(0.07, 5);
   });
 });
