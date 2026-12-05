@@ -1,0 +1,8 @@
+{
+  "id": "demo-1",
+  "category": "message",
+  "region": "global",
+  "expected": "high",
+  "text": "SecureBank Alert: Unusual login detected on your account. To avoid suspension, reply with the 6-digit code we just sent you within 15 minutes.",
+  "from": "demo"
+}

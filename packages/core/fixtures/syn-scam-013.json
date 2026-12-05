@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-013",
+  "category": "message",
+  "region": "gh",
+  "expected": "suspicious",
+  "text": "Hello, this is Kofi. I'm stuck at the hospital and my MoMo isn't working. Please send me GHS 800 on this new number 0209XXXXXX, I will refund tomorrow. Don't call, just send.",
+  "expectedFlags": ["unusual-payment-method", "urgency-pressure"],
+  "from": "synthetic-dev"
+}

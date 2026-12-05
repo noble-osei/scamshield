@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-001",
+  "category": "message",
+  "region": "gh",
+  "expected": "high",
+  "text": "Y'ello! You have received GHS 450.00 from KWAME ASANTE. Your new balance is GHS 462.10. Transaction ID: 3829104. (sent from 0559XXXXXX)",
+  "expectedFlags": ["gh-momo-fake-reversal"],
+  "from": "synthetic-dev"
+}

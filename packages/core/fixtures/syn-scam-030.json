@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-030",
+  "category": "message",
+  "region": "global",
+  "expected": "suspicious",
+  "text": "Hey! Long time no see. I've been doing great with a new side business and I'd love to tell you about it. Can we talk on Telegram?",
+  "expectedFlags": ["move-to-private-chat", "unsolicited-offer"],
+  "from": "synthetic-dev"
+}

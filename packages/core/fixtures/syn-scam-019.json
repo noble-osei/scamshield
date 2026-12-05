@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-019",
+  "category": "message",
+  "region": "global",
+  "expected": "high",
+  "text": "SecureBank: We noticed an unusual sign-in. Reply with the 6-digit code we sent to keep your account active. Failure to do so within 30 minutes will lock your account.",
+  "expectedFlags": ["credential-request", "account-threat", "urgency-pressure"],
+  "from": "synthetic-dev"
+}

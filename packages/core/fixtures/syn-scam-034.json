@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-034",
+  "category": "investment",
+  "region": "global",
+  "expected": "high",
+  "text": "Exclusive pre-sale of $MOONX token, endorsed by a famous billionaire. Buy now before it 100x. Send ETH to 0x7a9...c21 to reserve.",
+  "expectedFlags": ["guaranteed-high-returns", "unusual-payment-method"],
+  "from": "synthetic-dev"
+}

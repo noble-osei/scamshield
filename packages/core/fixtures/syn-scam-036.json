@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-036",
+  "category": "message",
+  "region": "global",
+  "expected": "high",
+  "text": "Police Cybercrime Unit: A warrant has been issued in your name. To clear it, pay a fine of $500 in gift cards and send photos of the codes.",
+  "expectedFlags": ["authority-impersonation", "unusual-payment-method"],
+  "from": "synthetic-dev"
+}
