@@ -246,23 +246,34 @@
   border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--surface-2) 55%, var(--surface-1));
 }
+/* Frosted glass: a low-alpha token fill, a hairline border and a light blur (cheap on the GPU). */
+.back,
+.name {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
 .back {
-  display: flex;
-  align-items: center;
-  gap: 0.4cqw;
-  padding-top: 1.4cqw;
-  color: var(--accent);
-  font-size: 3.7cqw;
+  display: grid;
+  place-items: center;
+  justify-self: start;
+  width: 8.6cqw;
+  height: 8.6cqw;
+  margin-top: 0.8cqw;
+  border-radius: 50%;
+  color: var(--text);
 }
 .back svg {
-  width: 4.6cqw;
-  height: 4.6cqw;
+  width: 3.4cqw;
+  height: 3.4cqw;
+  margin-right: 0.4cqw;
 }
 .who {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.8cqw;
+  gap: 1.2cqw;
 }
 .avatar {
   display: grid;
@@ -279,8 +290,10 @@
 .name {
   display: flex;
   align-items: center;
-  gap: 0.5cqw;
-  font-size: 3.4cqw;
+  gap: 0.6cqw;
+  padding: 0.9cqw 2.4cqw;
+  border-radius: 999px;
+  font-size: 3.2cqw;
   line-height: 1.1;
   color: var(--text);
   white-space: nowrap;
@@ -313,8 +326,8 @@
   position: relative;
   max-width: 82%;
   margin-left: 2.4cqw;
-  padding: 2.4cqw 3.6cqw;
-  border-radius: 4.8cqw;
+  padding: 3cqw 4.2cqw;
+  border-radius: 5.6cqw;
   background: var(--surface-2);
   color: var(--text);
   /* Never smaller than 10px, so a short viewport still reads. */
