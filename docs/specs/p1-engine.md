@@ -16,11 +16,14 @@ Status: **Accepted** (standalone decision spec, 2026-12-05; decided by the lead 
 
 **Interfaces** (A2 commits them first, in `src/types.ts`, so A3–A5 can work in parallel):
 ```ts
-interface UrlIntelClient { inspect(urls: string[]): Promise<LinkInfo[]> }          // P2 implements; P1 uses a fake
+interface LinkNetworkInfo { input: string; finalUrl?: string; hops: number; domainAgeDays?: number; safeBrowsing: 'flagged' | 'not-flagged' | 'unavailable' }
+interface UrlIntelClient { inspect(urls: string[]): Promise<LinkNetworkInfo[]> }    // network facts only; apps/web implements (spec _root/0001), tests use a fake
 interface AiAssessor { assess(req: AiRequest): Promise<AiReview> }                 // A5 implements
 interface AnalyzeDeps { ai?: AiAssessor; urlIntel?: UrlIntelClient; catalog: CoreCatalog; region?: RegionPack; now?: () => Date; id?: () => string }
 ```
 Missing `ai` → degraded result (rules + URL intel, `confidence: 'low'`, `engine.degraded: true`). Missing `urlIntel` → `links[].safeBrowsing = 'unavailable'`, with no domain age.
+
+**Link facts (A10, spec `_root/0001`).** `UrlIntelClient` returns network facts only. The address checks are core's own and always run, offline too: `checkDomain(host, brands, shorteners)` (in `src/links/`) returns `{ registrableDomain, lookalikeOf?, shortener }`. The registrable domain comes from the public suffix list (`tldts`). A host is a lookalike of a brand when a hyphen separated token of its first label, or the whole label, equals a brand label after normalising (lower case, punycode decoded, homoglyphs folded: `0→o 1→l 3→e 5→s rn→m vv→w`, Cyrillic and Greek lookalike letters), or is one edit away for brand labels of 5 or more letters; 3 and 4 letter labels need an exact token and a phishing word (fixed list, spec `_root/0001` AC-2) in the same domain; shorter labels never match. The registrable domain includes private suffixes (`github.io`, `s3.amazonaws.com`). A brand's own domains and their subdomains never match, compared in canonical form (lower case, punycode decoded). Punycode decoding is strictly bounded (length cap, overflow checks). `analyze()` builds every `LinkInfo` by merging `checkDomain` on the input host and on the final host (after redirects) with the network facts: `lookalikeOf` is set if either host matches, `shortener` comes from the input host, `domain` is the input host. With no client, a client that throws, or a link the client did not report, the link still gets `lookalikeOf` and `shortener`, `hops: 0`, no age and `safeBrowsing: 'unavailable'`.
 
 ## 2. Keyword matching
 - Normalize NFKC and lower-case, and collapse whitespace. Match on **word boundaries** (so `pin` doesn't match `spinning`; `tax` doesn't match `taxi`).

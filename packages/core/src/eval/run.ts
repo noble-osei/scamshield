@@ -17,8 +17,6 @@ export const quietUrlIntel: UrlIntelClient = {
     return urls.map((input) => ({
       input,
       hops: 0,
-      domain: new URL(input).hostname.replace(/^www\./, ''),
-      shortener: false,
       safeBrowsing: 'not-flagged' as const,
     }));
   },

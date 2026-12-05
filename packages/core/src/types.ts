@@ -9,7 +9,6 @@ import {
   SeveritySchema,
 } from './schemas/common';
 import type { CoreCatalog, RegionPack } from './schemas/catalog';
-import type { LinkInfo } from './schemas/assessment';
 
 // ---------------------------------------------------------------------------
 // Extraction output (docs/specs/p1-engine.md §1; produced by `extract()`).
@@ -172,8 +171,21 @@ export interface AiAssessor {
 // URL intel contract (implemented by P2; P1 uses a fake)
 // ---------------------------------------------------------------------------
 
+/**
+ * What the network could tell us about one link (spec _root/0001): no address checks, those are
+ * `checkDomain`'s job and always run. `analyze()` merges the two into a `LinkInfo`.
+ */
+export interface LinkNetworkInfo {
+  /** The URL as submitted (one of `urlsToAnalyze`). */
+  input: string;
+  finalUrl?: string;
+  hops: number;
+  domainAgeDays?: number;
+  safeBrowsing: 'flagged' | 'not-flagged' | 'unavailable';
+}
+
 export interface UrlIntelClient {
-  inspect(urls: string[]): Promise<LinkInfo[]>;
+  inspect(urls: string[]): Promise<LinkNetworkInfo[]>;
 }
 
 // ---------------------------------------------------------------------------
