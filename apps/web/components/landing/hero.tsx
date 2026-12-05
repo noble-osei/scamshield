@@ -10,7 +10,7 @@ export function Hero() {
     <section
       data-hero
       aria-labelledby="hero-title"
-      className="hero-glow relative overflow-hidden pt-[calc(var(--nav-h)+48px)] pb-24 md:pt-[calc(var(--nav-h)+96px)]"
+      className="hero-glow relative overflow-hidden pt-[calc(var(--nav-h)+48px)] pb-24 md:pt-[calc(var(--nav-h)+96px)] md:pb-12"
     >
       <div className="relative mx-auto grid max-w-content items-center gap-12 px-(--gutter) lg:grid-cols-[1.15fr_0.85fr]">
         {/* One shield instance: a faint backdrop behind the text below lg, the right column on lg. */}

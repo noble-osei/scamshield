@@ -41,7 +41,9 @@ export function PhoneMock() {
         <span aria-hidden="true" className={`${styles.btn} ${styles.btnVolDown}`} />
         <span aria-hidden="true" className={`${styles.btn} ${styles.btnPower}`} />
         <div className={styles.screen}>
-          <div className="relative flex items-center justify-between px-6 pt-3 text-[12px] font-medium text-text">
+          <div
+            className={`${styles.status} relative flex items-center justify-between px-6 pt-3 text-[12px] font-medium text-text`}
+          >
             <span>9:14</span>
             <span aria-hidden="true" className={styles.camera} />
             <span aria-hidden="true" className="flex items-center gap-1 text-text">
@@ -50,7 +52,9 @@ export function PhoneMock() {
               <BatteryFull className="size-4" strokeWidth={1.5} />
             </span>
           </div>
-          <div className="flex items-center gap-2 border-b border-border px-3 pb-3 pt-4">
+          <div
+            className={`${styles.head} flex items-center gap-2 border-b border-border px-3 pb-3 pt-4`}
+          >
             <ChevronLeft aria-hidden="true" className="size-5 text-text-muted" strokeWidth={1.5} />
             <span
               aria-hidden="true"
@@ -58,14 +62,14 @@ export function PhoneMock() {
             >
               P
             </span>
-            <div className="min-w-0 leading-tight">
+            <div className="min-w-0 leading-tight whitespace-nowrap">
               <p className="text-small font-medium text-text">ParcelGo</p>
               <p className="text-[12px] text-text-muted">Text message</p>
             </div>
           </div>
-          <div className="flex-1 overflow-hidden px-3 pt-4">
+          <div className={`${styles.thread} flex-1 overflow-hidden px-3 pt-4`}>
             <p className="mb-3 text-center text-[12px] text-text-muted">Today 9:14</p>
-            <div className={styles.bubble}>
+            <div data-bubble className={styles.bubble}>
               {MESSAGE.map((seg, i) =>
                 seg.mark ? (
                   <Mark key={i} k={seg.mark}>
@@ -76,10 +80,16 @@ export function PhoneMock() {
                 ),
               )}
             </div>
-            <p className="mt-1.5 pl-2 text-[11px] text-text-muted">Delivered 9:14</p>
+            <p className={`${styles.delivered} mt-1.5 pl-2 text-[11px] text-text-muted`}>
+              Delivered 9:14
+            </p>
           </div>
-          <div className="flex items-center gap-2 border-t border-border px-3 pb-5 pt-3">
-            <span className="flex-1 rounded-full border border-border bg-surface-1 px-4 py-2 text-small text-text-muted">
+          <div
+            className={`${styles.input} flex items-center gap-2 border-t border-border px-3 pb-5 pt-3`}
+          >
+            <span
+              className={`${styles.field} flex-1 whitespace-nowrap rounded-full border border-border bg-surface-1 px-4 py-2 text-small text-text-muted`}
+            >
               Text message
             </span>
             <span

@@ -36,8 +36,49 @@
 .root[data-mode='pin'] {
   display: flex;
   align-items: center;
-  height: 100vh;
+  /* The section pins just below the fixed nav (see PIN start), so it is one viewport minus the nav. */
+  height: calc(100vh - var(--nav-h));
   padding-block: 0;
+}
+
+.root[data-mode='pin'] > div {
+  width: 100%;
+}
+
+/* Compact right column so intro + cards + CTA fit 560px-tall viewports. */
+.root[data-mode='pin'] [data-intro] > p {
+  margin-bottom: clamp(0.5rem, 1.6vh, 1rem);
+}
+
+.root[data-mode='pin'] [data-h2] {
+  font-size: clamp(1.75rem, 6.5vh, var(--fs-h2));
+  margin-bottom: clamp(0.75rem, 3vh, 2.5rem);
+}
+
+.root[data-mode='pin'] [data-card] {
+  padding: clamp(0.625rem, 1.6vh, 1rem);
+}
+
+.root[data-mode='pin'] [data-cards],
+.root[data-mode='pin'] .stack {
+  gap: clamp(0.5rem, 1.2vh, 0.75rem);
+}
+
+.root[data-mode='pin'] [data-link-compare] {
+  gap: 0.75rem;
+  line-height: 1.5;
+}
+
+.root[data-mode='pin'] [data-result] {
+  padding: clamp(0.875rem, 2.4vh, 1.5rem);
+}
+
+.root[data-mode='pin'] [data-result] ol {
+  gap: 0.375rem;
+}
+
+.root[data-mode='pin'] [data-cta] {
+  margin-top: clamp(1rem, 3vh, 2rem);
 }
 
 .root[data-mode='pin'] .stack {
@@ -54,13 +95,14 @@
 }
 
 /* Pin mode must fit one viewport: size the phone from the available height. */
-@media (min-width: 1024px) and (min-height: 720px) {
+@media (min-width: 1024px) and (min-height: 560px) {
   .phone {
-    width: min(300px, calc((100svh - 9rem) * 9 / 19.5));
+    width: min(300px, calc((100svh - var(--nav-h) - 6.5rem) * 9 / 19.5));
   }
 }
 
 .device {
+  container-type: inline-size;
   position: relative;
   aspect-ratio: 9 / 19.5;
   padding: 7px;
@@ -132,7 +174,8 @@
   border-bottom-left-radius: 4px;
   background: var(--surface-2);
   color: var(--text);
-  font-size: 14px;
+  /* Scales with the phone so short viewports keep the whole message inside the bubble. */
+  font-size: clamp(10.5px, 4.6cqw, 14px);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -146,4 +189,38 @@
   background: var(--surface-2);
   clip-path: polygon(100% 0, 100% 100%, 0 100%);
   border-bottom-left-radius: 0;
+}
+
+/* Small phones (short laptop viewports): tighten the chrome so the whole message still fits. */
+@container (max-width: 240px) {
+  .status {
+    padding: 8px 14px 0;
+    font-size: 10px;
+  }
+  .camera {
+    top: 7px;
+    height: 16px;
+    width: 24%;
+  }
+  .head {
+    padding: 14px 8px 8px;
+    gap: 6px;
+  }
+  .thread {
+    padding: 10px 8px 0;
+  }
+  .bubble {
+    max-width: 96%;
+    padding: 7px 10px;
+  }
+  .delivered {
+    display: none;
+  }
+  .input {
+    padding: 8px 8px 12px;
+  }
+  .field {
+    padding: 5px 10px;
+    font-size: 11px;
+  }
 }

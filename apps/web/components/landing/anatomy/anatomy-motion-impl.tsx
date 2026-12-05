@@ -7,8 +7,8 @@ import { useGSAP } from '@gsap/react';
 gsap.registerPlugin(ScrollTrigger, useGSAP);
 
 const NO_MOTION = '(prefers-reduced-motion: no-preference)';
-const PIN = `(min-width: 1024px) and (min-height: 720px) and ${NO_MOTION}`;
-const FLOW = `(max-width: 1023px) and ${NO_MOTION}, (max-height: 719px) and ${NO_MOTION}`;
+const PIN = `(min-width: 1024px) and (min-height: 560px) and ${NO_MOTION}`;
+const FLOW = `(max-width: 1023px) and ${NO_MOTION}, (max-height: 559px) and ${NO_MOTION}`;
 
 const HIDDEN_BG = '0% 100%, 0% 2px';
 const SHOWN_BG = '100% 100%, 100% 2px';
@@ -81,7 +81,7 @@ export default function AnatomyMotionImpl() {
         defaults: { ease: 'none' },
         scrollTrigger: {
           trigger: root,
-          start: 'top top',
+          start: 'top top+=64',
           end: '+=300%',
           pin: true,
           scrub: 0.5,
@@ -134,7 +134,7 @@ export default function AnatomyMotionImpl() {
       // The phone plays once when it scrolls into view: type in, then each phrase highlights.
       const play = gsap.timeline({
         defaults: { ease: 'power2.out' },
-        scrollTrigger: { trigger: one('[data-phone]'), start: 'top 80%', once: true },
+        scrollTrigger: { trigger: one('[data-bubble]'), start: 'top 85%', once: true },
       });
       play.to(words, { opacity: 1, duration: 0.2, stagger: 0.04 });
       marks.forEach((m, i) => sweep(m, i === 0 ? '+=0.1' : '>-0.1', play, 0.6));
