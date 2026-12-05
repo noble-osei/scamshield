@@ -100,10 +100,17 @@ Look up each link in Google Safe Browsing (Lookup API v4) and hand the result to
 **Done when:** a Safe Browsing listed test URL comes back `flagged` and the result is `high` with that link as evidence; a clean URL is `not-flagged`; a missing key, quota error or timeout gives `unavailable` (never an error and never a slower check than the link deadline); repeated lookups inside 30 minutes reuse the cache; the key never reaches the browser.
 - [ ] Design it (spec): `/architect safe browsing client`
 
-### 7. Image upload on the analyze route · GA · needs a decision
+### 7. Image upload on the analyze route · GA
 `POST /api/analyze` also accepts a multipart body with one `image`, so a screenshot can be checked. The image lives in memory only.
 **Done when:** PNG, JPG and WebP up to 5 MB are accepted, decided by the file's real bytes and not its name or declared type; anything else gets a `{ error }` with the right status; metadata (EXIF and the like) is stripped before the image goes anywhere; nothing is written to disk, storage or logs; the route keeps its Arcjet protection, and image checks meet p95 under 12 s or degrade honestly.
-- [ ] Design it (spec): `/architect screenshot pipeline` (shared with core features 3 and 4)
+- [x] Design it (spec): [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) (shared with core features 3 and 4)
+- [ ] Build it: `/develop image upload route` (spec build plan step 2)
+  - [ ] Multipart parse with size caps, byte sniffing
+  - [ ] `sharp` sanitize (orientation, 2048 px, WebP, no metadata), vision injected, new error codes
+- [ ] Verify it: `/check verify image upload route`
+- [ ] Review it: `/check review image upload route`
+- [ ] Test it: `/test image upload route`
+spec [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) · code in `apps/web/app/api/analyze/`, `apps/web/lib/engine/`
 
 ### 8. Screenshot upload on the check page · needs a decision
 Let people add a screenshot on `/check` the way they actually have one: drag and drop, paste from the clipboard, or the camera and photo picker on a phone. The screenshot button hidden in P2 comes back.

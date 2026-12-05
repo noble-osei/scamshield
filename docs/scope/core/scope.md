@@ -50,15 +50,28 @@ With AI on, two dev scams (syn-scam-030, syn-scam-031) dropped to low because th
 
 ## Phase 3: links and screenshots
 
-### 4. Screenshot fixtures · needs a decision
+### 4. Screenshot fixtures
 Ten screenshot samples with their expected risk level, flags and evidence boxes, so the vision path can be measured the way text is. They are synthetic (decided by the human, 2026-12-05): realistic SMS and WhatsApp screenshots rendered from made up messages, so they hold no real personal data.
 **Done when:** ten samples (scams and normal messages, Ghana relevant) sit beside the existing eval data with expected results; they pass the data schema tests; the holdout rule applies to them too.
-- [ ] Design it (spec): `/architect screenshot pipeline` (shared with web feature 7 and core feature 3)
+- [x] Design it (spec): [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) (shared with web feature 7 and core feature 3)
+- [ ] Build it: `/develop screenshot fixtures` (spec build plan steps 3 and 4)
+  - [ ] Render script and 10 synthetic screenshots (7 dev, 3 holdout) with expected regions
+  - [ ] `pnpm eval:dev --images --live` with box hits
+- [ ] Verify it: `/check verify screenshot fixtures`
+- [ ] Test it: `/test screenshot fixtures`
+spec [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) · code in `packages/core/scripts/`, `data/eval/`
 
-### 3. Vision path · GA · needs a decision
+### 3. Vision path · GA
 For an image, the model reads the screenshot directly, returns the text it sees plus evidence boxes, and then the normal rules pipeline runs on that text. No separate OCR service.
 **Done when:** a scam SMS screenshot returns flags whose image evidence boxes point at the right words; extracted text quotes are verified against the extracted text, and boxes are checked to be inside the image; an unreadable image gives low confidence and says so; an AI failure on an image degrades honestly; the screenshot fixtures reach their expected levels.
-- [ ] Design it (spec): `/architect screenshot pipeline` (shared with web feature 7 and core feature 4)
+- [x] Design it (spec): [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) (shared with web feature 7 and core feature 4)
+- [ ] Build it: `/develop vision path` (spec build plan step 1)
+  - [ ] `ImageTranscriber` contract and Google transcriber with box conversion
+  - [ ] `analyze()` transcribe step, combined rules text, typed errors, quote to box mapping
+- [ ] Verify it: `/check verify vision path`
+- [ ] Review it: `/check review vision path`
+- [ ] Test it: `/test vision path`
+spec [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) · code in `packages/core/src/ai/`, `packages/core/src/analyze.ts`
 
 ## Legend
 - **Next step** is the first unticked box. **needs a decision** means run `/architect` first.
