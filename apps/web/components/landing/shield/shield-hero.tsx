@@ -69,6 +69,26 @@ export function ShieldHero({ className = '' }: { className?: string }) {
     return () => io.disconnect();
   }, [mounted]);
 
+  // Once the scene is up, keep watching: if the device stops being eligible (window narrowed,
+  // reduced motion switched on), unmount the canvas and show the poster again.
+  // The capture bypass never listens (it is a one-off scripted page).
+  useEffect(() => {
+    if (!mounted || mode !== '3d') return;
+    const recheck = () => {
+      if (readMode() === 'poster') {
+        setMounted(false);
+        setReady(false);
+      }
+    };
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    window.addEventListener('resize', recheck);
+    motion.addEventListener('change', recheck);
+    return () => {
+      window.removeEventListener('resize', recheck);
+      motion.removeEventListener('change', recheck);
+    };
+  }, [mounted, mode]);
+
   const live = mounted && ready;
 
   return (
