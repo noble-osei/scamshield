@@ -29,10 +29,19 @@ Hero with the checker box, 3D glass shield with a live poster, the "Anatomy of a
 
 ## Phase 2: the check flow, end to end
 
-### 1. Analyze API route · needs a decision · GA
+### 1. Analyze API route · GA
 `POST /api/analyze` takes text or a URL, runs the engine from `packages/core` and returns an `Assessment`. It is the first public route that calls the AI, so rate limiting ships with it.
 **Done when:** valid input returns an `Assessment`; bad input returns `{ error: { code, message } }` with the right status; the 11th request in a minute from one IP is refused politely; an AI rate limit or outage returns a rules only result with low confidence and a notice (a 200, never a 500).
-- [ ] Design it (spec): `/architect analyze api route`
+- [x] Design it (spec): [0001](../../specs/web/0001-analyze-api-route.md)
+- [ ] Build it: `/develop analyze api route`
+  - [ ] Engine wiring in web (catalog, region map, assessor from env)
+  - [ ] Thin route with Arcjet, validation and errors
+  - [ ] Degraded path, 6 s AI cap, structured log line
+  - [ ] Preview proof (demo samples, 11th request refused)
+- [ ] Verify it: `/check verify analyze api route`
+- [ ] Review it: `/check review analyze api route`
+- [ ] Test it: `/test analyze api route`
+spec [0001](../../specs/web/0001-analyze-api-route.md)
 
 ### 2. Check page · needs a decision
 `/check`: one input for a message or link, category chips, a region picker, and an honest loading state. The landing hero's checker box leads here.
