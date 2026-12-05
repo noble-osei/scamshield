@@ -16,6 +16,8 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | C | Evaluation runner and tuning | P2 | existing |
 | 1 | Link intel rules | P2 | done |
 | 2 | AI rejection fix | P2 | done |
+| 3 | Vision path | P3 | planned |
+| 4 | Screenshot fixtures | P3 | planned |
 
 ## Existing
 
@@ -45,6 +47,18 @@ spec [_root/0001](../../specs/_root/0001-link-intel.md)
 With AI on, two dev scams (syn-scam-030, syn-scam-031) dropped to low because the AI rejected weak but real rule hits. Adjust the prompt or the rejection rule so a rejection needs a stated reason and cannot erase every warning sign.
 **Done when:** live `pnpm eval:dev --live` has zero false negatives on dev and no new false positives; the change has tests; the holdout is not used.
 - [x] Build it: `/develop ai rejection fix` (code in `packages/core/src/score/`, `packages/core/prompts/assess.md`)
+
+## Phase 3: links and screenshots
+
+### 4. Screenshot fixtures · needs a decision
+Ten screenshot samples with their expected risk level, flags and evidence boxes, so the vision path can be measured the way text is. They hold no real personal data.
+**Done when:** ten samples (scams and normal messages, Ghana relevant) sit beside the existing eval data with expected results; they pass the data schema tests; the holdout rule applies to them too.
+- [ ] Design it (spec): `/architect screenshot pipeline` (shared with web feature 7 and core feature 3)
+
+### 3. Vision path · GA · needs a decision
+For an image, the model reads the screenshot directly, returns the text it sees plus evidence boxes, and then the normal rules pipeline runs on that text. No separate OCR service.
+**Done when:** a scam SMS screenshot returns flags whose image evidence boxes point at the right words; extracted text quotes are verified against the extracted text, and boxes are checked to be inside the image; an unreadable image gives low confidence and says so; an AI failure on an image degrades honestly; the screenshot fixtures reach their expected levels.
+- [ ] Design it (spec): `/architect screenshot pipeline` (shared with web feature 7 and core feature 4)
 
 ## Legend
 - **Next step** is the first unticked box. **needs a decision** means run `/architect` first.

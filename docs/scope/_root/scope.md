@@ -11,7 +11,8 @@ Work that spans workspaces: monorepo tooling, CI and deploy, and each phase's pr
 |---|---------|-------|--------|
 | A | Monorepo, CI and Vercel deploy | Foundation | existing |
 | B | Data catalog and region pack | Foundation | existing |
-| 1 | Phase 2 production demo | P2 | planned |
+| 1 | Phase 2 production demo | P2 | done |
+| 2 | Phase 3 production demo | P3 | planned |
 
 ## Existing
 
@@ -23,7 +24,15 @@ pnpm workspaces, CI (lint, typecheck, test, build, format), Vercel with screensh
 
 ## Phase 2: the check flow, end to end
 
-### 1. Phase 2 production demo · needs a decision
+### 1. Phase 2 production demo · done
 Prove the slice on production: the five demo samples, the performance budget and the rate limit, with an AI quota that can carry a demo.
 **Done when:** on the production URL the 5 samples in `data/eval/demo/` give their expected risk level with evidence; the checker meets the performance budget on throttled mobile; the 11th request in a minute is refused politely; the human has run the P2 demo script (`docs/plan.md`).
-- [ ] Decide the AI quota for production (spec): `/architect phase 2 production demo`
+- [x] Decide the AI quota for production: decided by the human in HQ on 2026-12-05 (stay on the Gemini free tier, `AI_MODEL` set to Flash-Lite in Vercel, prod key in its own Google Cloud project)
+- [x] Human ran the P2 demo script on production (HQ action item, 2026-12-05)
+
+## Phase 3: links and screenshots
+
+### 2. Phase 3 production demo
+Prove the slice on production: a scam SMS screenshot and a Safe Browsing listed link.
+**Done when:** on the production URL a screenshot of a scam SMS returns flags with boxes drawn in the right place; a Safe Browsing listed test URL is flagged with the correct attribution; `SAFE_BROWSING_API_KEY` is set in Vercel (dev key for Preview, prod key for Production); the human has run the P3 demo script (`docs/plan.md`).
+- [ ] Human ran the P3 demo script on production
