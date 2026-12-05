@@ -82,14 +82,22 @@ describe('force-poster session flag', () => {
 describe('monitorFrameRate', () => {
   let callbacks: Array<(t: number) => void>;
   let hidden: boolean;
+  let listeners: Set<() => void>;
+  const setHidden = (value: boolean) => {
+    hidden = value;
+    listeners.forEach((l) => l());
+  };
 
   beforeEach(() => {
     callbacks = [];
     hidden = false;
+    listeners = new Set();
     vi.stubGlobal('document', {
       get hidden() {
         return hidden;
       },
+      addEventListener: (_: string, l: () => void) => listeners.add(l),
+      removeEventListener: (_: string, l: () => void) => listeners.delete(l),
     });
     vi.stubGlobal('requestAnimationFrame', (cb: (t: number) => void) => {
       callbacks.push(cb);
@@ -137,6 +145,30 @@ describe('monitorFrameRate', () => {
     hidden = false;
     run(1000 / 60);
     expect(onDone.mock.calls[0]?.[1]).toBe(false);
+  });
+
+  it('discards the sample when the tab is hidden and restored without any callback in between', () => {
+    const onDone = vi.fn();
+    monitorFrameRate({ onDone });
+    run(1000 / 60, 60); // warm-up done, partway through the window
+    setHidden(true);
+    setHidden(false); // no rAF delivered while hidden
+    // First visible frame arrives after a 10 s gap: must not read as ~0.2 fps.
+    const cb = callbacks.shift();
+    cb?.(10_000);
+    expect(onDone).not.toHaveBeenCalled();
+    run(1000 / 60);
+    expect(onDone.mock.calls[0]?.[1]).toBe(false);
+  });
+
+  it('removes the visibility listener on completion and on cancel', () => {
+    monitorFrameRate({ onDone: vi.fn() });
+    run(1000 / 60);
+    expect(listeners.size).toBe(0);
+    const cancel = monitorFrameRate({ onDone: vi.fn() });
+    expect(listeners.size).toBe(1);
+    cancel();
+    expect(listeners.size).toBe(0);
   });
 
   it('restarts while the scene is paused (isActive false)', () => {

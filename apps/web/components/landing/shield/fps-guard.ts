@@ -72,6 +72,12 @@ export function monitorFrameRate(opts: FrameMonitorOptions): () => void {
     frames = 0;
   };
 
+  // rAF may not fire at all while hidden, so tick() can't be relied on to notice. Invalidate the
+  // sample on any visibility change so the hidden gap never counts as slow rendering.
+  const onVisibility = () => reset();
+  document.addEventListener('visibilitychange', onVisibility);
+  const stop = () => document.removeEventListener('visibilitychange', onVisibility);
+
   const tick = (now: number) => {
     if (cancelled) return;
     if (document.hidden || opts.isActive?.() === false) {
@@ -85,6 +91,7 @@ export function monitorFrameRate(opts: FrameMonitorOptions): () => void {
         const elapsedMs = now - windowStart;
         if (elapsedMs >= windowMs) {
           const sample = { frames, elapsedMs };
+          stop();
           opts.onDone(averageFps(sample), isTooSlow(sample, opts.minFps));
           return;
         }
@@ -96,6 +103,7 @@ export function monitorFrameRate(opts: FrameMonitorOptions): () => void {
   raf = requestAnimationFrame(tick);
   return () => {
     cancelled = true;
+    stop();
     cancelAnimationFrame(raf);
   };
 }
