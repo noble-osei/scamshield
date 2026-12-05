@@ -51,7 +51,20 @@ async function loadImage(path: string) {
 }
 /** Gemini free tier: roughly 8 requests a minute is safe (one every 7.5 s). */
 const DEFAULT_RPM = 8;
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** setTimeout sleep that stops (and clears its timer) when the item is cancelled. */
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 
 function fail(message: string, code = 2): never {
   console.error(message);

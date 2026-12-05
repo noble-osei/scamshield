@@ -35,7 +35,7 @@ export interface RunDeps {
    */
   loadImage?: (path: string) => Promise<{ mimeType: string; data: Uint8Array<ArrayBuffer> }>;
   /** Called after each item with its result (live mode uses it to note why an item degraded). */
-  afterItem?: (scored: ScoredItem) => void | Promise<void>;
+  afterItem?: (scored: Readonly<ScoredItem>) => void | Promise<void>;
 }
 
 /** An item plus the text a CLI may show for it (never printed for holdout). */
@@ -78,7 +78,8 @@ export async function runEval(
       degraded: result.engine.degraded,
     };
     scored.push(entry);
-    await deps.afterItem?.(entry);
+    // A frozen copy: the callback can read the result but not rewrite the authoritative score.
+    await deps.afterItem?.(Object.freeze({ ...entry }));
   }
   return { scored, degraded };
 }

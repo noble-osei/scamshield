@@ -108,7 +108,8 @@ export interface RetryOptions {
   maxDelayMs?: number;
   /** A server delay longer than this (a daily quota says hours) is not waited for. Default 120 s. */
   maxServerDelayMs?: number;
-  sleep: (ms: number) => Promise<void>;
+  /** Should stop early (rejecting) when `signal` aborts, so a cancelled item leaves no timer behind. */
+  sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   /** For the not-found message. */
   model: string;
   onRetry?: (event: RetryEvent) => void;
@@ -116,7 +117,11 @@ export interface RetryOptions {
 }
 
 /** Retries `fn` on 429/503. 404 throws `ModelNotFoundError` at once; other errors pass through. */
-export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions): Promise<T> {
+export async function withRetry<T>(
+  fn: () => Promise<T>,
+  options: RetryOptions,
+  signal?: AbortSignal,
+): Promise<T> {
   const maxRetries = options.maxRetries ?? 3;
   const base = options.baseDelayMs ?? 4_000;
   const cap = options.maxDelayMs ?? 60_000;
@@ -138,7 +143,8 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions):
       }
       const delayMs = failure.retryDelayMs ?? Math.min(base * 2 ** attempt, cap);
       options.onRetry?.({ attempt: attempt + 1, delayMs, failure });
-      await options.sleep(delayMs);
+      await options.sleep(delayMs, signal);
+      signal?.throwIfAborted();
     }
   }
 }
@@ -150,17 +156,20 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions):
 export function createThrottle(options: {
   rpm: number;
   now: () => number;
-  sleep: (ms: number) => Promise<void>;
-}): () => Promise<void> {
+  sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
+}): (signal?: AbortSignal) => Promise<void> {
   if (!Number.isFinite(options.rpm) || !(options.rpm > 0))
     throw new RangeError('rpm must be a finite number greater than 0');
   const interval = 60_000 / options.rpm;
   let nextAt = 0;
   let queue: Promise<void> = Promise.resolve();
-  return () => {
+  return (signal) => {
     const turn = queue.then(async () => {
+      // A cancelled caller gives up its turn without moving the schedule for the others.
+      signal?.throwIfAborted();
       const wait = nextAt - options.now();
-      if (wait > 0) await options.sleep(wait);
+      if (wait > 0) await options.sleep(wait, signal);
+      signal?.throwIfAborted();
       nextAt = options.now() + interval;
     });
     queue = turn.catch(() => undefined);
@@ -177,8 +186,12 @@ export interface FreeTierOptions extends RetryOptions {
 export function withFreeTierLimits(generate: GenerateFn, options: FreeTierOptions): GenerateFn {
   const wait = createThrottle({ rpm: options.rpm, now: options.now, sleep: options.sleep });
   return (args) =>
-    withRetry(async () => {
-      await wait();
-      return generate(args);
-    }, options);
+    withRetry(
+      async () => {
+        await wait(args.abortSignal);
+        return generate(args);
+      },
+      options,
+      args.abortSignal,
+    );
 }

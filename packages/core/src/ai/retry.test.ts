@@ -239,6 +239,36 @@ describe('createThrottle', () => {
   });
 });
 
+describe('cancellation', () => {
+  it('a cancelled item stops after backoff and never calls generate again', async () => {
+    const controller = new AbortController();
+    let calls = 0;
+    const generate: GenerateFn = async () => {
+      calls += 1;
+      throw httpError(503);
+    };
+    const limited = withFreeTierLimits(generate, {
+      model: 'm',
+      rpm: 600,
+      now: () => 0,
+      sleep: async () => controller.abort(), // the item times out during the backoff
+    });
+    const args = { abortSignal: controller.signal } as Parameters<GenerateFn>[0];
+    await expect(limited(args)).rejects.toBeDefined();
+    expect(calls).toBe(1);
+  });
+  it('a cancelled caller does not consume or move the throttle schedule', async () => {
+    const clock = fakeClock();
+    const wait = createThrottle({ rpm: 8, now: clock.now, sleep: clock.sleep });
+    await wait();
+    const controller = new AbortController();
+    controller.abort();
+    await expect(wait(controller.signal)).rejects.toBeDefined();
+    await wait(); // still the first wait after the first call: 7.5 s
+    expect(clock.sleeps).toEqual([7_500]);
+  });
+});
+
 describe('withFreeTierLimits', () => {
   it('paces every attempt, retries included', async () => {
     const clock = fakeClock();
