@@ -16,6 +16,7 @@ export function CheckerBox() {
       <Textarea
         id="hero-check"
         rows={4}
+        data-lenis-prevent
         placeholder="Paste a message, link or email you're unsure about"
         className="min-h-28 resize-none border-0 bg-transparent shadow-none hover:border-transparent focus-visible:border-transparent"
       />
