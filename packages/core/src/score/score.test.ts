@@ -425,6 +425,20 @@ describe("rejectionIsSupported: a rejection must quote the hit's own words", () 
   it('takes a rejection at face value with no text (image only)', () => {
     expect(rejectionIsSupported('Looks innocent.', undefined, profile)).toBe(true);
   });
+  it('a mixed text and link hit is not supported by a quote of the link alone', () => {
+    const t = 'Restore access: https://paypa1-account.help/login now';
+    const mixed: RuleHit = {
+      ...hit('m', 'high'),
+      evidence: [
+        { kind: 'text', quote: 'Restore access', start: 0, end: 14 },
+        { kind: 'url', url: 'https://paypa1-account.help/login', part: 'domain', detail: 'd' },
+      ],
+    };
+    expect(rejectionIsSupported('A known site: "paypa1-account.help/login".', t, mixed)).toBe(
+      false,
+    );
+    expect(rejectionIsSupported('Polite: "Restore access" is routine.', t, mixed)).toBe(true);
+  });
   it('a link only hit needs a quote that is part of the link', () => {
     const urlOnly: RuleHit = {
       ...hit('u', 'high'),

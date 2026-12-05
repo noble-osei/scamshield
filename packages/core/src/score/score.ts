@@ -89,8 +89,10 @@ export function rejectionIsSupported(
     if (!quote || !at) continue;
     if (spans.some((e) => at.start < e.end && e.start < at.end)) return true;
     // Link intel evidence has no text offsets: the quote must be (part of) the link itself.
-    const q = at.text.toLowerCase();
-    if (urls.some((u) => u.includes(q) || q.includes(u))) return true;
+    if (spans.length === 0) {
+      const q = at.text.toLowerCase();
+      if (urls.some((u) => u.includes(q) || q.includes(u))) return true;
+    }
   }
   return false;
 }
