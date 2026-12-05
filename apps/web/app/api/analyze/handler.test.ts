@@ -50,6 +50,7 @@ interface SetupOptions {
   /** What the stubbed Arcjet guard decides. Defaults to allow. */
   guard?: GuardOutcome;
   ai?: AiAssessor;
+  urlIntel?: AnalyzeHandlerDeps['urlIntel'];
   analyze?: AnalyzeHandlerDeps['analyze'];
   now?: () => number;
 }
@@ -61,6 +62,7 @@ function setup(opts: SetupOptions = {}) {
   const handle = createAnalyzeHandler({
     guard,
     getAssessor: () => opts.ai,
+    urlIntel: opts.urlIntel,
     catalog,
     regions,
     log,
@@ -313,6 +315,22 @@ describe('Arcjet (AC-4, AC-5, AC-10)', () => {
     expect(log.mock.calls[0]![0]).toMatchObject({ arcjet: 'error', arcjetError: 'transient' });
   });
 
+  it('fails closed with 503 on any other Arcjet setup error, analyze not called', async () => {
+    const { handle, log, analyzeSpy } = setup({ guard: { kind: 'config' } });
+    const res = await handle(post({ text: 'hi' }));
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toEqual({
+      code: 'unavailable',
+      message: ERROR_MESSAGE.unavailable,
+    });
+    expect(analyzeSpy).not.toHaveBeenCalled();
+    expect(log.mock.calls[0]![0]).toMatchObject({
+      status: 503,
+      arcjet: 'error',
+      arcjetError: 'config',
+    });
+  });
+
   it('fails closed with 503 when Arcjet rejects the key, analyze not called', async () => {
     const { handle, log, analyzeSpy } = setup({ guard: { kind: 'key_rejected' } });
     const res = await handle(post({ text: 'hi' }));
@@ -443,6 +461,8 @@ describe('log line (AC-8)', () => {
         'degraded',
         'inputType',
         'latencyMs',
+        'linkCount',
+        'linkIntelMs',
         'region',
         'risk',
         'route',
@@ -480,5 +500,74 @@ describe('never fetches a submitted URL (AC-11)', () => {
     await handle(post({ url: 'https://evil.example/login', text: 'click https://bit.ly/abc' }));
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
+  });
+});
+
+describe('link intel injection (AC-12)', () => {
+  const LINK_TEXT =
+    'Verify your account at https://paypa1-account-restore.help/login/SECRET-PATH-42 now';
+
+  it('passes the links to the injected client, and logs only counts and timing', async () => {
+    const inspect = vi.fn(async (urls: string[]) =>
+      urls.map((input) => ({ input, hops: 0, safeBrowsing: 'unavailable' as const })),
+    );
+    let t = 0;
+    const { handle, log } = setup({ urlIntel: { inspect }, now: () => (t += 40) });
+    const res = await handle(post({ text: LINK_TEXT }));
+    expect(res.status).toBe(200);
+    expect(inspect).toHaveBeenCalledTimes(1);
+    expect(inspect.mock.calls[0]![0]).toHaveLength(1);
+    const line = log.mock.calls[0]![0] as Record<string, unknown>;
+    expect(line).toMatchObject({ linkCount: 1, urlCount: 1 });
+    expect(typeof line.linkIntelMs).toBe('number');
+    expect(JSON.stringify(line)).not.toContain('paypa1');
+    expect(JSON.stringify(line)).not.toContain('SECRET-PATH');
+  });
+
+  it('logs zero links and zero time when the text has no link', async () => {
+    const inspect = vi.fn(async () => []);
+    const { handle, log } = setup({ urlIntel: { inspect } });
+    await handle(post({ text: 'no links in this one' }));
+    expect(inspect).not.toHaveBeenCalled();
+    expect(log.mock.calls[0]![0]).toMatchObject({ linkCount: 0, linkIntelMs: 0 });
+  });
+
+  it('adds no new error response: a throwing client still gives a 200 with the offline result', async () => {
+    const urlIntel = {
+      inspect: vi.fn(async () => {
+        throw new Error(`network down for ${LINK_TEXT}`);
+      }),
+    };
+    const { handle, log } = setup({ urlIntel });
+    const res = await handle(post({ text: LINK_TEXT }));
+    expect(res.status).toBe(200);
+    const body = AssessmentSchema.parse(await res.json());
+    expect(body.links).toHaveLength(1);
+    expect(body.links[0]!.shortener).toBe(false);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('SECRET-PATH');
+    expect(log.mock.calls[0]![0]).toMatchObject({ status: 200, linkCount: 1 });
+  });
+
+  it('carries the network facts into the Assessment links', async () => {
+    const urlIntel = {
+      inspect: vi.fn(async (urls: string[]) =>
+        urls.map((input) => ({
+          input,
+          finalUrl: 'https://landing.example.org/page',
+          hops: 2,
+          domainAgeDays: 6,
+          safeBrowsing: 'unavailable' as const,
+        })),
+      ),
+    };
+    const { handle } = setup({ urlIntel });
+    const body = AssessmentSchema.parse(
+      await (await handle(post({ text: 'See https://short.example.com/x' }))).json(),
+    );
+    expect(body.links[0]).toMatchObject({
+      finalUrl: 'https://landing.example.org/page',
+      hops: 2,
+      domainAgeDays: 6,
+    });
   });
 });
