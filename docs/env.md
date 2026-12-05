@@ -35,6 +35,10 @@ The lead (Michael) needs none.
 1. aistudio.google.com → **Get API key** → Create API key. Make two: `scamshield-dev` and `scamshield-prod`.
 2. In AI Studio's model list, copy the exact id of the current Flash model into `AI_MODEL`. Don't guess it: model ids change and old ones are shut down.
 3. Free tier: requests can be used to improve Google's products. That's acceptable for synthetic/dev data; recheck before real users.
+4. **The free tier is rate-limited per model, and the limits are small:** requests per minute (RPM) and requests per **day** (RPD), counted per project and per model. Exceeding either returns HTTP 429 with the message "You exceeded your current quota", which reads like "out of money" but usually means "slow down" (RPM, the response carries a short `retryDelay`) or "used today's allowance" (RPD, `retryDelay` of hours). A wrong model id returns 404. A 503 means the model is overloaded; retry.
+   - `pnpm eval:dev --live` therefore paces itself (default 8 requests/minute, change with `--rpm`), retries 429/503 up to 3 times honouring the server's `retryDelay`, gives up on delays over 2 minutes (a daily cap), and fails fast on 404 naming the `AI_MODEL` value. Items it could not review are reported as degraded with the reason.
+   - The daily cap can be too small for a full dev + demo run (41 requests) on one model. Use a paid key, or a model that still has quota today.
+   - **The P2 `/api/analyze` route must handle 429/503 gracefully:** `analyze()` already turns any AI failure into a degraded result (rules only, `confidence: low`, `engine.degraded: true`), so the route should return that with HTTP 200, never a 500, and must not retry in a loop inside the 10 s request budget. Rate limiting (Arcjet) stays in front of it.
 
 ### Arcjet (P2)
 1. app.arcjet.com → create two sites: `scamshield-dev` and `scamshield-prod`. Each site has its own key (`ajkey_…`).
