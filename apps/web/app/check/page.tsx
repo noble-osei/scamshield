@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { CheckForm } from '../../components/check/check-form';
-import { FALLBACK_REGIONS } from '../../lib/check/constants';
+import { regionOptions } from '../../lib/check/regions';
+import { regions } from '../../lib/engine/catalog';
 
 export const metadata: Metadata = {
   title: 'Check a message or link',
@@ -15,7 +16,7 @@ export default function CheckPage() {
       <p className="mb-8 mt-3 max-w-[52ch] text-body text-text-muted">
         Paste it below. ScamShield shows the warning signs it finds and what to do next.
       </p>
-      <CheckForm regions={FALLBACK_REGIONS} />
+      <CheckForm regions={regionOptions(regions)} />
     </main>
   );
 }

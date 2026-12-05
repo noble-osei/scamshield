@@ -52,8 +52,8 @@ spec [0001](../../specs/web/0001-analyze-api-route.md) · code in `apps/web/app/
   - [x] Category chips and region picker with detection
   - [x] Scan line, timed steps, 429 cooldown, reduced motion
   - [x] Landing hero hand off (auto start), screenshot button hidden until P3
-- [ ] Verify it: `/check verify check flow ui`
-- [ ] Test it: `/test check flow ui`
+- [x] Verify it: `/check verify check flow ui`
+- [x] Test it: `/test check flow ui`
 spec [0002](../../specs/web/0002-check-flow-ui.md)
 code in `apps/web/app/check/`, `apps/web/app/result/`, `apps/web/components/check/`, `apps/web/components/result/`, `apps/web/lib/check/`
 
@@ -66,8 +66,8 @@ The verdict screen: risk band, confidence, red flags with the evidence highlight
   - [x] Evidence highlights with the offset check
   - [x] Link report, couldn't verify, what to do now, report channels, feedback
   - [x] Metadata, accessibility pass, Lighthouse proof (numbers in the PR)
-- [ ] Verify it: `/check verify check flow ui`
-- [ ] Test it: `/test check flow ui`
+- [x] Verify it: `/check verify check flow ui`
+- [x] Test it: `/test check flow ui`
 spec [0002](../../specs/web/0002-check-flow-ui.md)
 code in `apps/web/app/check/`, `apps/web/app/result/`, `apps/web/components/check/`, `apps/web/components/result/`, `apps/web/lib/check/`
 
