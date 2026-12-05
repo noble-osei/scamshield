@@ -15,7 +15,7 @@
   --border-strong: rgba(255, 255, 255, 0.14);
   --text: #edeef0;
   --text-muted: #8a8f98;
-  --text-faint: #5b606a;
+  --text-faint: #5b606a; /* <4.5:1 everywhere. ONLY for disabled controls, decorative glyphs/dividers, or text >=24px on --bg alone (3.15:1; fails 3:1 on --surface-1/-2). Small readable text uses --text-muted. */
   --accent: #7ce7f2;
   --accent-ink: #04171a;
   --risk-low: #3ddc97;
