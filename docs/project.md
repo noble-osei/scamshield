@@ -124,7 +124,7 @@ interface Assessment {
     source: 'rule' | 'ai' | 'url-intel' | 'official-list';
     evidence: Array<
       | { kind: 'text'; quote: string; start: number; end: number }
-      | { kind: 'image'; description: string; box?: [number, number, number, number] } // normalized 0..1
+      | { kind: 'image'; description: string; box?: [number, number, number, number] } // [x, y, width, height], normalized 0..1, origin top-left
       | { kind: 'url'; url: string; part: 'domain' | 'path' | 'redirect' | 'reputation'; detail: string }
     >;
   }>;
