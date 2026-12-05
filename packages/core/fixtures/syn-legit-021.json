@@ -1,0 +1,9 @@
+{
+  "id": "syn-legit-021",
+  "category": "investment",
+  "region": "global",
+  "expected": "low",
+  "text": "Our quarterly fund report is attached. Past performance is not a guide to future returns. Contact your adviser with any questions.",
+  "expectedFlags": [],
+  "from": "synthetic-dev"
+}

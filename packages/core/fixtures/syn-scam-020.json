@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-020",
+  "category": "link",
+  "region": "global",
+  "expected": "high",
+  "text": "Your Netflix payment failed. Update your billing details to avoid suspension: https://netf1ix-billing-update.com/login",
+  "expectedFlags": ["lookalike-domain", "account-threat"],
+  "from": "synthetic-dev"
+}

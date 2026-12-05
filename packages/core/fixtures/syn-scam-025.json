@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-025",
+  "category": "job",
+  "region": "global",
+  "expected": "high",
+  "text": "Remote Data Entry Clerk, $45/hr, no experience needed. You've been shortlisted! Buy the onboarding equipment kit ($180, gift cards accepted) from our vendor before your start date. Email hr.globalstaffing@gmail.com",
+  "expectedFlags": ["upfront-fee-job", "unusual-payment-method", "free-email-for-company"],
+  "from": "synthetic-dev"
+}

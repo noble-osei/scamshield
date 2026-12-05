@@ -1,0 +1,9 @@
+{
+  "id": "syn-legit-024",
+  "category": "message",
+  "region": "global",
+  "expected": "low",
+  "text": "Library: The book 'Systems Analysis and Design' you reserved is ready for pickup until Friday.",
+  "expectedFlags": [],
+  "from": "synthetic-dev"
+}

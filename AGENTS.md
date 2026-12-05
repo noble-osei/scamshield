@@ -38,7 +38,7 @@ See `docs/project.md` §7. Nested `AGENTS.md` files add area-specific notes and 
 ## Code conventions
 - Functional, small modules; named exports; no default exports except Next.js pages/layouts.
 - Validate all external input with Zod at the boundary. Types come from schemas (`z.infer`).
-- `packages/core` must not import from Next.js, React, or any network client directly. Inject the AI client and URL-intel client so tests run offline.
+- `packages/core` must not import from Next.js, React, or any network client directly. Inject the AI client and URL-intel client so tests run offline. Single exception: `packages/core/src/ai/` may import the AI SDK (`ai` + the provider package), building the provider only from explicit arguments (API key, model). Core never reads `process.env`; `apps/web` reads the env and injects the assessor.
 - Errors: return typed results; API routes respond `{ error: { code, message } }` with correct status codes.
 - No `any`. No `// @ts-ignore` without a comment explaining why.
 - Tests sit next to code (`*.test.ts`). Every rule, extractor and scoring path has tests. Bugs get a failing test first.

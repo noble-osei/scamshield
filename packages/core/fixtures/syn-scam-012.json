@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-012",
+  "category": "message",
+  "region": "gh",
+  "expected": "high",
+  "text": "Hi, I sent you a 6 digit code by mistake, it was meant for my WhatsApp. Please can you forward it to me? Urgent.",
+  "expectedFlags": ["gh-whatsapp-code", "credential-request"],
+  "from": "synthetic-dev"
+}

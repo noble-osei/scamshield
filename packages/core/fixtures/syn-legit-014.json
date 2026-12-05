@@ -1,0 +1,9 @@
+{
+  "id": "syn-legit-014",
+  "category": "message",
+  "region": "global",
+  "expected": "low",
+  "text": "Hi Sam, your order #4821 has shipped and should arrive Thursday. Track it any time in the app under Orders.",
+  "expectedFlags": [],
+  "from": "synthetic-dev"
+}

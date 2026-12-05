@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-017",
+  "category": "job",
+  "region": "gh",
+  "expected": "high",
+  "text": "Earn GHS 300 daily working from home! Just like TikTok videos and rate products. Recharge GHS 200 to activate your account. Contact HR on WhatsApp.",
+  "expectedFlags": ["task-based-earning", "move-to-private-chat"],
+  "from": "synthetic-dev"
+}
