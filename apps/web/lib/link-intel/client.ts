@@ -82,13 +82,15 @@ export function createLinkIntelClient(deps: LinkIntelDeps = {}): LinkIntelClient
       }
     }
 
-    const finalDomain = registrableDomain(hostOf(link.chain.finalUrl) ?? '');
-    if (finalDomain && finalDomain !== inputDomain) {
-      // The age of the page a person lands on, not of the shortener or the first hop.
-      link.ageDays = await rdap.ageDays(finalDomain);
-    } else {
+    if (!link.chain.finalUrl) {
       link.ageDays = await inputAge;
+      return;
     }
+    // The age of the page a person lands on, not of the shortener or an earlier hop. A final host
+    // that is an IP address or has no registrable domain (localhost, a bare suffix) has no age.
+    const finalDomain = registrableDomain(hostOf(link.chain.finalUrl) ?? '');
+    if (!finalDomain) return;
+    link.ageDays = finalDomain === inputDomain ? await inputAge : await rdap.ageDays(finalDomain);
   }
 
   return {

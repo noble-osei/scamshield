@@ -102,13 +102,29 @@ describe('resolveChain, requests (AC-8)', () => {
     expect(state).toEqual({ hops: 0, failed: true });
   });
 
-  it('keeps the last good URL when a later hop fails', async () => {
+  it('keeps the last URL learned from a Location header when that target fails', async () => {
     const { state } = await run('https://a.test/', ({ url }) => {
       if (url === 'https://a.test/') return redirect('https://b.test/');
       if (url === 'https://b.test/') return redirect('https://c.test/');
       throw new Error('ECONNRESET');
     });
-    expect(state).toEqual({ hops: 1, finalUrl: 'https://b.test/', failed: true });
+    expect(state).toEqual({ hops: 2, finalUrl: 'https://c.test/', failed: true });
+  });
+
+  it('a shortener pointing to a dead host gives hops 1 and finalUrl = Location', async () => {
+    const { calls, state } = await run('http://short.test/x', ({ url }) => {
+      if (url === 'http://short.test/x') return redirect('https://dead.example.com/landing');
+      throw new Error('ENOTFOUND');
+    });
+    expect(state).toEqual({
+      hops: 1,
+      finalUrl: 'https://dead.example.com/landing',
+      failed: true,
+    });
+    expect(calls.map((c) => c.url)).toEqual([
+      'http://short.test/x',
+      'https://dead.example.com/landing',
+    ]);
   });
 
   it('stops on a redirect with no Location', async () => {
@@ -140,7 +156,7 @@ describe('resolveChain, requests (AC-8)', () => {
     await vi.advanceTimersByTimeAsync(CHAIN_BUDGET_MS);
     await done;
     expect(CHAIN_BUDGET_MS).toBe(3000);
-    expect(state).toEqual({ hops: 1, finalUrl: 'https://b.test/', failed: true });
+    expect(state).toEqual({ hops: 2, finalUrl: 'https://slow.test/', failed: true });
   });
 });
 
@@ -162,13 +178,21 @@ describe('resolveChain, refused targets (AC-9)', () => {
     ['username only', 'http://user@example.org/'],
   ] as const;
 
-  it.each(refusedTargets)('does not follow a redirect to %s', async (_label, target) => {
-    const { calls, state } = await run('https://a.test/', ({ url }) =>
-      url === 'https://a.test/' ? redirect(target) : ok,
-    );
-    expect(calls.map((c) => c.url)).toEqual(['https://a.test/']);
-    expect(state).toEqual({ hops: 0 });
-  });
+  it.each(refusedTargets)(
+    'records a redirect to %s as finalUrl but never connects to it',
+    async (_label, target) => {
+      const { calls, state } = await run('https://a.test/', ({ url }) =>
+        url === 'https://a.test/' ? redirect(target) : ok,
+      );
+      expect(calls.map((c) => c.url)).toEqual(['https://a.test/']);
+      // Web targets are reported as where the link leads; other schemes are never shown as a destination.
+      if (/^https?:/.test(target)) {
+        expect(state).toEqual({ hops: 1, finalUrl: new URL(target).href });
+      } else {
+        expect(state).toEqual({ hops: 0 });
+      }
+    },
+  );
 
   it.each(refusedTargets)(
     'does not fetch a submitted URL pointing at %s',
@@ -179,13 +203,13 @@ describe('resolveChain, refused targets (AC-9)', () => {
     },
   );
 
-  it('stops the chain at the refused hop and keeps the hops before it', async () => {
+  it('stops the chain at the refused hop, counting the Location that named it', async () => {
     const { calls, state } = await run('https://a.test/', ({ url }) => {
       if (url === 'https://a.test/') return redirect('https://b.test/');
       return redirect('http://169.254.169.254/');
     });
     expect(calls.map((c) => c.url)).toEqual(['https://a.test/', 'https://b.test/']);
-    expect(state).toEqual({ hops: 1, finalUrl: 'https://b.test/' });
+    expect(state).toEqual({ hops: 2, finalUrl: 'http://169.254.169.254/' });
   });
 
   it('allows ports 80 and 443 on either scheme', () => {

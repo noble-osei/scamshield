@@ -186,11 +186,53 @@ describe('createLinkIntelClient.inspect', () => {
     const [info] = await pending;
     expect(info).toEqual({
       input: 'https://a.example.com/',
-      finalUrl: 'https://b.example.org/',
-      hops: 1,
+      finalUrl: 'https://c.example.net/',
+      hops: 2,
       safeBrowsing: 'unavailable',
     });
   });
+
+  it('a shortener pointing to a dead host gives hops 1, finalUrl = Location, and the age of that domain', async () => {
+    const { client, calls } = setup((call) => {
+      if (isRdap(call)) return registered(5);
+      if (call.url === 'http://short.test/x') return redirect('https://dead.example.com/landing');
+      throw new Error('ENOTFOUND');
+    });
+    const [info] = await client.inspect(['http://short.test/x']);
+    expect(info).toEqual({
+      input: 'http://short.test/x',
+      finalUrl: 'https://dead.example.com/landing',
+      hops: 1,
+      domainAgeDays: 5,
+      safeBrowsing: 'unavailable',
+    });
+    expect(calls.filter(isRdap).map((c) => c.url)).toEqual([
+      expect.stringContaining('/domain/example.com'),
+    ]);
+  });
+
+  it.each([
+    ['the metadata address', 'http://169.254.169.254/latest/meta-data/'],
+    ['an IPv6 loopback', 'http://[::1]/'],
+    ['a private address', 'http://10.0.0.5/admin'],
+    ['localhost', 'http://localhost/'],
+  ])(
+    'a redirect to %s sets finalUrl, makes no connection and no RDAP request',
+    async (_label, target) => {
+      const { client, calls } = setup((call) => {
+        if (isRdap(call)) return registered(5);
+        return call.url === 'http://short.test/x' ? redirect(target) : ok;
+      });
+      const [info] = await client.inspect(['http://short.test/x']);
+      expect(info).toEqual({
+        input: 'http://short.test/x',
+        finalUrl: new URL(target).href,
+        hops: 1,
+        safeBrowsing: 'unavailable',
+      });
+      expect(calls.map((c) => c.url)).toEqual(['http://short.test/x']);
+    },
+  );
 
   it('does not cache a chain that ended on a failed request, so a blip is not served for 10 minutes', async () => {
     let failing = true;

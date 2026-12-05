@@ -11,9 +11,12 @@ const HEAD_NOT_SUPPORTED = new Set([405, 501]);
 
 /** What the chain has established so far. Updated as hops resolve, so a timeout keeps partial facts. */
 export interface ChainState {
-  /** Set only when at least one redirect was followed. The last URL that answered without error. */
+  /**
+   * The last URL learned from a `Location` header (http or https only), whether or not that target
+   * answers. A URL we were told about is a fact; we still never connect where AC-9 forbids.
+   */
   finalUrl?: string;
-  /** Redirects followed to reach `finalUrl`. */
+  /** `Location` headers received, at most `MAX_HOPS`. */
   hops: number;
   /** True when a request threw (timeout, DNS, network). Such a chain may be a blip, so it is not cached. */
   failed?: boolean;
@@ -33,6 +36,9 @@ export function isFetchableUrl(url: URL): boolean {
   // IP literals. This relies on WHATWG URL having normalised odd forms already (2130706433 and 0x7f.1
   // both arrive here as 127.0.0.1).
   if (/^[\d.]+$/.test(bare) || bare.includes(':')) return isPublicAddress(bare);
+  // Names that only ever mean this machine. Other names are checked at connect time.
+  const name = bare.replace(/\.$/, '').toLowerCase();
+  if (name === 'localhost' || name.endsWith('.localhost')) return false;
   return true;
 }
 
@@ -78,21 +84,27 @@ export async function resolveChain(
     return;
   }
   for (let hop = 0; ; hop++) {
+    // A target we may not connect to (private address, odd port, credentials) is still recorded as
+    // the place the link leads, but the chain stops there and nothing is fetched.
     if (!isFetchableUrl(current)) return;
     const res = await requestHop(options.fetch, current.href, signal);
     if (!res) {
       state.failed = true;
       return;
     }
-    state.hops = hop;
-    if (hop > 0) state.finalUrl = current.href;
     if (!REDIRECT_STATUSES.has(res.status) || hop >= MAX_HOPS) return;
     const location = res.headers.get('location');
     if (!location) return;
+    let next: URL;
     try {
-      current = new URL(location, current);
+      next = new URL(location, current);
     } catch {
       return;
     }
+    // Only web links are reported: a `javascript:` or `file:` target is never shown as a destination.
+    if (next.protocol !== 'http:' && next.protocol !== 'https:') return;
+    state.hops = hop + 1;
+    state.finalUrl = next.href;
+    current = next;
   }
 }
