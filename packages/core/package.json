@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "tsc --noEmit",
-    "fixtures": "node --import ./scripts/register.mjs scripts/fixtures.ts"
+    "fixtures": "node --import ./scripts/register.mjs scripts/fixtures.ts",
+    "eval": "node --import ./scripts/register.mjs scripts/eval.ts"
   },
   "devDependencies": {
     "@types/node": "^24",

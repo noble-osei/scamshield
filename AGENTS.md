@@ -19,6 +19,7 @@ pnpm lint           # eslint
 pnpm typecheck      # tsc --noEmit across workspace
 pnpm test           # vitest across workspace
 pnpm eval           # (P7) run evaluation set
+pnpm eval:dev       # (P2) dev-split accuracy
 ```
 A PR is not ready until `lint`, `typecheck`, `test` and `build` pass locally and in CI.
 
