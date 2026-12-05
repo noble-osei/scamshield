@@ -1,7 +1,7 @@
 // Eval runner. Usage (from the repo root): pnpm eval:dev [--demo | --holdout] [--live] [--json]
 // Offline by default: no key, no network. Never tune against --holdout (aggregates only).
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { extname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import {
@@ -28,6 +28,22 @@ const root = join(fileURLToPath(new URL('..', import.meta.url)), '..', '..');
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
 const pct = (r: Rate) => (r.accuracy === null ? 'n/a' : `${(r.accuracy * 100).toFixed(1)}%`);
 const rateText = (r: Rate) => `${pct(r)} (${r.correct}/${r.total})`;
+const IMAGE_MIME: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+};
+const evalDir = join(root, 'data/eval');
+/** Reads an eval image (path relative to data/eval/) in memory only; refuses paths outside it. */
+async function loadImage(path: string) {
+  const full = resolve(evalDir, path);
+  const rel = relative(evalDir, full);
+  const mimeType = IMAGE_MIME[extname(full).toLowerCase()];
+  if (rel.startsWith('..') || resolve(rel) === rel || !mimeType)
+    throw new Error(`bad eval image path: ${path}`);
+  return { mimeType, data: new Uint8Array(readFileSync(full)) };
+}
 const THROTTLE_MS = 1000;
 
 function fail(message: string, code = 2): never {
@@ -63,7 +79,15 @@ let items;
 try {
   items = parseEvalJsonl(readFileSync(join(root, target.file), 'utf8'), target.file);
 } catch (err) {
-  fail(err instanceof Error ? err.message : String(err), 1);
+  // Holdout: no item ids or content in errors (a duplicate-id message would leak an id).
+  fail(
+    target.aggregateOnly
+      ? `${target.file}: the holdout file failed validation (details withheld by design).`
+      : err instanceof Error
+        ? err.message
+        : String(err),
+    1,
+  );
 }
 
 // Live mode: this script (not core src/) reads the env and injects the assessor.
@@ -84,6 +108,7 @@ const { scored, degraded } = await runEval(items, {
   regions: { gh: gh.data },
   ai,
   urlIntel: quietUrlIntel,
+  loadImage,
   afterItem: values.live ? () => new Promise((r) => setTimeout(r, THROTTLE_MS)) : undefined,
 });
 const metrics: EvalMetrics = computeMetrics(scored);

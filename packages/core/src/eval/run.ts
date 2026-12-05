@@ -29,6 +29,11 @@ export interface RunDeps {
   regions: Readonly<Record<string, RegionPack>>;
   ai: AiAssessor;
   urlIntel: UrlIntelClient;
+  /**
+   * Reads an item's `image` (path relative to data/eval/) into bytes. Injected so core does no
+   * file I/O. Required if any item has an image: we never silently score an image sample as text.
+   */
+  loadImage?: (path: string) => Promise<{ mimeType: string; data: Uint8Array<ArrayBuffer> }>;
   /** Called after each item (live mode uses it to throttle). */
   afterItem?: () => Promise<void>;
 }
@@ -45,8 +50,13 @@ export async function runEval(
   const scored: ScoredItem[] = [];
   let degraded = 0;
   for (const item of items) {
+    let image: { mimeType: string; data: Uint8Array<ArrayBuffer> } | undefined;
+    if (item.image !== undefined) {
+      if (!deps.loadImage) throw new Error(`${item.id}: has an image but no loadImage was given`);
+      image = await deps.loadImage(item.image);
+    }
     const result = await analyze(
-      { text: item.text, category: item.category },
+      { text: item.text, category: item.category, ...(image ? { image } : {}) },
       {
         catalog: deps.catalog,
         region: deps.regions[item.region],

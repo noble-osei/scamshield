@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { loadCoreCatalog } from '../catalog/loaders';
+import { readFileSync } from 'node:fs';
 import {
   accuracy,
   accuracyByCategory,
@@ -11,7 +13,10 @@ import {
   HOLDOUT_REFUSAL,
   misclassified,
   parseEvalJsonl,
+  quietUrlIntel,
   resolveEvalTarget,
+  runEval,
+  unavailableAi,
   type EvalOutcome,
 } from './index';
 
@@ -131,5 +136,41 @@ describe('holdout guard', () => {
     expect(() =>
       resolveEvalTarget({ ...none, holdout: true, file: 'data/eval/synthetic-dev.jsonl' }),
     ).toThrow(EvalUsageError);
+  });
+});
+
+describe('runEval images', () => {
+  const core = loadCoreCatalog(
+    JSON.parse(
+      readFileSync(new URL('../../../../data/indicators/core.json', import.meta.url), 'utf8'),
+    ),
+  );
+  const item = {
+    id: 'img-1',
+    category: 'message' as const,
+    region: 'global',
+    expected: 'low' as const,
+    text: 'see screenshot',
+    image: 'real/images/x.png',
+  };
+  const base = { regions: {}, ai: unavailableAi, urlIntel: quietUrlIntel };
+
+  it('loads the image and passes it to analyze', async () => {
+    if (!core.ok) throw new Error('catalog');
+    const seen: string[] = [];
+    const { scored } = await runEval([item], {
+      ...base,
+      catalog: core.data,
+      loadImage: async (p) => {
+        seen.push(p);
+        return { mimeType: 'image/png', data: new Uint8Array([1]) };
+      },
+    });
+    expect(seen).toEqual(['real/images/x.png']);
+    expect(scored).toHaveLength(1);
+  });
+  it('refuses to score an image item as text-only', async () => {
+    if (!core.ok) throw new Error('catalog');
+    await expect(runEval([item], { ...base, catalog: core.data })).rejects.toThrow('no loadImage');
   });
 });
