@@ -1,0 +1,61 @@
+import arcjet, { detectBot, shield, slidingWindow } from '@arcjet/next';
+
+export type GuardOutcome =
+  | { kind: 'allow' }
+  /** Arcjet itself failed. The route fails open (spec web/0001). */
+  | { kind: 'error' }
+  /** No ARCJET_KEY: the route answers 503 and never serves unprotected. */
+  | { kind: 'unconfigured' }
+  | { kind: 'deny'; cause: 'rate'; window: 'minute' | 'day'; retryAfterSeconds: number }
+  | { kind: 'deny'; cause: 'bot' | 'shield' };
+
+export type Guard = (request: Request) => Promise<GuardOutcome>;
+
+function buildClient(key: string) {
+  return arcjet({
+    key,
+    rules: [
+      shield({ mode: 'LIVE' }),
+      // Deny every automated client. Manual tests must go through a browser.
+      detectBot({ mode: 'LIVE', allow: [] }),
+      slidingWindow({ mode: 'LIVE', interval: '60s', max: 10 }),
+      slidingWindow({ mode: 'LIVE', interval: '24h', max: 60 }),
+    ],
+  });
+}
+
+/** A window of an hour or less is the per minute rule; the other is the per day rule. */
+const MINUTE_RULE_MAX_WINDOW_SECONDS = 3600;
+
+/** Reads the key per call so a missing key is reported on every request. The client is built once. */
+export function createArcjetGuard(getKey: () => string | undefined): Guard {
+  let client: ReturnType<typeof buildClient> | undefined;
+  let clientKey: string | undefined;
+  return async (request) => {
+    const key = getKey()?.trim();
+    if (!key) return { kind: 'unconfigured' };
+    try {
+      if (!client || clientKey !== key) {
+        client = buildClient(key);
+        clientKey = key;
+      }
+      const decision = await client.protect(request);
+      if (decision.isErrored()) return { kind: 'error' };
+      if (!decision.isDenied()) return { kind: 'allow' };
+      const { reason } = decision;
+      if (reason.isRateLimit()) {
+        return {
+          kind: 'deny',
+          cause: 'rate',
+          window: reason.window <= MINUTE_RULE_MAX_WINDOW_SECONDS ? 'minute' : 'day',
+          retryAfterSeconds: Math.max(1, Math.ceil(reason.reset)),
+        };
+      }
+      if (reason.isBot()) return { kind: 'deny', cause: 'bot' };
+      // Shield, and any other denial, is a plain 403.
+      return { kind: 'deny', cause: 'shield' };
+    } catch {
+      return { kind: 'error' };
+    }
+  };
+}

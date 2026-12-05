@@ -1,0 +1,76 @@
+import { AiAssessError, type AiAssessor, type AiRequest } from '@scamshield/core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AI_TIMEOUT_MS, getAssessor, resetAssessorCache, trackAssessor } from './assessor';
+
+const REQ = { text: 'hello', ruleHits: [] } as unknown as AiRequest;
+const REVIEW = { hitReviews: [], extraFlags: [], claims: [], summary: 'ok' };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  resetAssessorCache();
+});
+
+describe('getAssessor', () => {
+  it('is undefined when AI_PROVIDER is not google', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(
+      getAssessor({ AI_PROVIDER: 'other', AI_MODEL: 'm', GOOGLE_GENERATIVE_AI_API_KEY: 'k' }),
+    ).toBeUndefined();
+  });
+
+  it.each([
+    ['no model', { AI_PROVIDER: 'google', GOOGLE_GENERATIVE_AI_API_KEY: 'k' }],
+    ['no key', { AI_PROVIDER: 'google', AI_MODEL: 'm' }],
+    ['blank key', { AI_PROVIDER: 'google', AI_MODEL: 'm', GOOGLE_GENERATIVE_AI_API_KEY: '  ' }],
+    ['empty env', {}],
+  ])('is undefined with %s', (_label, env) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(getAssessor(env)).toBeUndefined();
+  });
+
+  it('warns once per cold start, without content', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    getAssessor({});
+    getAssessor({});
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('builds an assessor when provider, model and key are set', () => {
+    const a = getAssessor({
+      AI_PROVIDER: 'google',
+      AI_MODEL: 'm',
+      GOOGLE_GENERATIVE_AI_API_KEY: 'k',
+    });
+    expect(typeof a?.assess).toBe('function');
+  });
+
+  it('caps the AI at 6 seconds', () => {
+    expect(AI_TIMEOUT_MS).toBe(6000);
+  });
+});
+
+describe('trackAssessor', () => {
+  it('reports off when no assessor is configured', () => {
+    expect(trackAssessor(undefined).outcome()).toBe('off');
+  });
+
+  it('reports none when the AI answers', async () => {
+    const base: AiAssessor = { assess: vi.fn().mockResolvedValue(REVIEW) };
+    const t = trackAssessor(base);
+    await expect(t.ai?.assess(REQ)).resolves.toEqual(REVIEW);
+    expect(t.outcome()).toBe('none');
+  });
+
+  it.each(['timeout', 'schema', 'provider'] as const)('records %s and rethrows', async (code) => {
+    const err = new AiAssessError({ code, message: 'x' });
+    const t = trackAssessor({ assess: vi.fn().mockRejectedValue(err) });
+    await expect(t.ai?.assess(REQ)).rejects.toBe(err);
+    expect(t.outcome()).toBe(code);
+  });
+
+  it('records a non core error as provider', async () => {
+    const t = trackAssessor({ assess: vi.fn().mockRejectedValue(new Error('boom')) });
+    await expect(t.ai?.assess(REQ)).rejects.toThrow('boom');
+    expect(t.outcome()).toBe('provider');
+  });
+});

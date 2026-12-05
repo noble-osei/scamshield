@@ -1,7 +1,7 @@
 # 0001. The analyze API route (`POST /api/analyze`)
 
 **Date**: 2026-12-05
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
