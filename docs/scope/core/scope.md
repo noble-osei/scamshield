@@ -15,7 +15,7 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | B | AI assessment module | P1 | existing |
 | C | Evaluation runner and tuning | P2 | existing |
 | 1 | Link intel rules | P2 | planned |
-| 2 | AI rejection fix | P2 | planned |
+| 2 | AI rejection fix | P2 | in-progress |
 
 ## Existing
 
@@ -38,7 +38,7 @@ The pure side of link checks: known shorteners and lookalike detection (edit dis
 ### 2. AI rejection fix
 With AI on, two dev scams (syn-scam-030, syn-scam-031) dropped to low because the AI rejected weak but real rule hits. Adjust the prompt or the rejection rule so a rejection needs a stated reason and cannot erase every warning sign.
 **Done when:** live `pnpm eval:dev --live` has zero false negatives on dev and no new false positives; the change has tests; the holdout is not used.
-- [ ] Build it: `/develop ai rejection fix`
+- [x] Build it: `/develop ai rejection fix` (code in `packages/core/src/score/`, `packages/core/prompts/assess.md`)
 
 ## Legend
 - **Next step** is the first unticked box. **needs a decision** means run `/architect` first.

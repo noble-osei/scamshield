@@ -193,6 +193,7 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
     hits,
     {
       aiReview: verified.review,
+      text: text || undefined,
       textLength: text ? text.length : undefined,
       degraded,
       supersedes: buildSupersedesMap(region),
