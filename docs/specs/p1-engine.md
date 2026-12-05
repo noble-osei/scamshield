@@ -57,6 +57,7 @@ Per project.md §7.1, using `core.json` `scoring` (no hard-coded numbers):
 - Output: per-hit confirm/reject + reason, extra flags with verbatim quotes, claims (`verified | unverifiable | suspicious`), and a summary (≤ 2 sentences).
 - **Evidence verification:** each AI quote must occur in the input (after the same normalization). If it doesn't, the flag is dropped and the drop is logged in debug output, never in production logs with content.
 - **Images (P3):** the vision path first returns the text it read from the screenshot. Quotes are verified against that extracted text. An image-only flag (`kind: 'image'` evidence, no quotable text) is shown, but it can't raise the band. P1 is text-only.
+  - Known limit, to be revisited in the P3 spec: extracted text is itself model output, so a quote check can't prove the words are in the pixels. Mitigation: for image input, AI-only flags never raise the band and confidence is capped at `medium`.
 - Failure (network, timeout 10 s, schema fail) → degraded, never throws.
 - Live smoke test: `*.live.test.ts`, skipped unless `AI_LIVE_TEST=1` and the key is present. Not run in CI.
 
