@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 // Deep import on purpose: the drei index (and its Environment/Float helpers) pulls in
 // loaders and utilities we don't use, which blew the 250 KB gzip budget.
@@ -18,14 +18,30 @@ import {
   type Texture,
   type WebGLRenderer,
 } from 'three';
+import { isShieldDebug } from './fps-guard';
+import {
+  DPR_WINDOW_MS,
+  IDLE_DEG_PER_S,
+  MAX_PARALLAX,
+  MAX_TILT_DEG,
+  POINTER_LAMBDA,
+  createReadyGate,
+  initialDpr,
+  motionRamp,
+  nextDpr,
+  normalizePointer,
+} from './motion';
 import { createShieldGeometry } from './shield-geometry';
 
 const DEG = Math.PI / 180;
-const IDLE_SPEED = 6 * DEG; // rad/s, design.md §7.2
-const MAX_TILT = 8 * DEG;
+const IDLE_SPEED = IDLE_DEG_PER_S * DEG; // rad/s, design.md §7.2
+const MAX_TILT = MAX_TILT_DEG * DEG;
 const EXIT_ROTATION = 30 * DEG;
 const EXIT_PUSH_BACK = 1.4;
-/** Fixed pose used when capturing the static poster. */
+/**
+ * Pose of the static poster. The live scene starts from exactly this pose (rotation, position,
+ * camera, material) so the poster → 3D handoff has no visible jump.
+ */
 const POSTER_POSE = { y: -0.42, x: 0.1 };
 
 type SceneProps = {
@@ -33,9 +49,17 @@ type SceneProps = {
   active: boolean;
   /** Render one fixed, non-animated frame (poster capture). */
   poster: boolean;
-  /** Called once the first frames have been drawn. */
-  onReady: () => void;
+  /** True from the moment the canvas starts fading in; the idle spin and pointer ramp start here. */
+  revealed: boolean;
+  /** Called once shaders are compiled and frame times are stable. The canvas is still hidden. */
+  onReady: (info: ReadyInfo) => void;
 };
+
+export type ReadyInfo = { dpr: number };
+
+function debugLog(detail: Record<string, unknown>) {
+  if (isShieldDebug(window.location.search)) console.info('[shield]', detail);
+}
 
 function readAccent(): string {
   const v = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
@@ -63,35 +87,78 @@ function Inclusions({ accent }: { accent: string }) {
 
 function Shield({
   poster,
+  revealed,
   onReady,
   accent,
-}: Pick<SceneProps, 'poster' | 'onReady'> & { accent: string }) {
+}: Pick<SceneProps, 'poster' | 'revealed'> & { onReady: () => void; accent: string }) {
   const group = useRef<Group>(null);
   const geometry = useMemo(() => createShieldGeometry(), []);
-  const pointer = useRef({ x: 0, y: 0 });
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+  // Raw client coordinates; mapped to the hero rect once per frame (one layout read).
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+  const hero = useRef<HTMLElement | null>(null);
   const scroll = useRef(0);
   const tilt = useRef({ x: 0, y: 0 });
+  const parallax = useRef({ x: 0, y: 0 });
   const idle = useRef(POSTER_POSE.y); // start where the poster is posed so the handoff does not jump
-  const frames = useRef(0);
+  const revealAt = useRef<number | undefined>(undefined);
+  const revealedRef = useRef(revealed);
+  const compiled = useRef(false);
+  const readyDone = useRef(false);
+  // Poster capture is scripted (software GL): only wait for compile + a few frames, not stability.
+  const gate = useMemo(() => (poster ? createReadyGate(3, Infinity) : createReadyGate()), [poster]);
+
+  useEffect(() => {
+    revealedRef.current = revealed;
+  }, [revealed]);
+
+  // Pre-compile every shader before the first visible frame, so the stutter happens while the
+  // canvas is still at opacity 0. compileAsync uses KHR_parallel_shader_compile when present.
+  useEffect(() => {
+    let cancelled = false;
+    const t0 = performance.now();
+    const done = () => {
+      if (cancelled) return;
+      compiled.current = true;
+      debugLog({ shaderWarmupMs: Math.round(performance.now() - t0) });
+    };
+    const job =
+      typeof gl.compileAsync === 'function'
+        ? gl.compileAsync(scene, camera)
+        : Promise.resolve(gl.compile(scene, camera));
+    job.then(done, done);
+    return () => {
+      cancelled = true;
+    };
+  }, [gl, scene, camera]);
 
   useEffect(() => () => geometry.dispose(), [geometry]);
 
   useEffect(() => {
     if (poster) return;
+    hero.current = document.querySelector<HTMLElement>('[data-hero]');
     const onMove = (e: PointerEvent) => {
-      pointer.current.x = (e.clientX / window.innerWidth) * 2 - 1;
-      pointer.current.y = (e.clientY / window.innerHeight) * 2 - 1;
+      pointer.current = { x: e.clientX, y: e.clientY };
     };
-    const hero = document.querySelector<HTMLElement>('[data-hero]');
+    const onLeave = () => {
+      pointer.current = null;
+    };
     const onScroll = () => {
-      const span = (hero?.offsetHeight ?? window.innerHeight) * 0.6;
+      const span = (hero.current?.offsetHeight ?? window.innerHeight) * 0.6;
       scroll.current = MathUtils.clamp(window.scrollY / span, 0, 1);
     };
     onScroll();
+    const root = document.documentElement;
     window.addEventListener('pointermove', onMove, { passive: true });
+    root.addEventListener('pointerleave', onLeave);
+    window.addEventListener('blur', onLeave);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       window.removeEventListener('pointermove', onMove);
+      root.removeEventListener('pointerleave', onLeave);
+      window.removeEventListener('blur', onLeave);
       window.removeEventListener('scroll', onScroll);
     };
   }, [poster]);
@@ -102,15 +169,50 @@ function Shield({
     if (poster) {
       g.rotation.set(POSTER_POSE.x, POSTER_POSE.y, 0);
     } else {
-      idle.current += IDLE_SPEED * delta;
-      tilt.current.x = MathUtils.damp(tilt.current.x, pointer.current.y * MAX_TILT, 3, delta);
-      tilt.current.y = MathUtils.damp(tilt.current.y, pointer.current.x * MAX_TILT, 3, delta);
+      if (revealedRef.current && revealAt.current === undefined) {
+        revealAt.current = state.clock.elapsedTime;
+      }
+      const sinceReveal =
+        revealAt.current === undefined ? 0 : (state.clock.elapsedTime - revealAt.current) * 1000;
+      const ramp = motionRamp(sinceReveal);
+
+      // Pointer relative to the hero section; outside it (or off the window) eases to neutral.
+      let target: { x: number; y: number } | null = null;
+      if (ramp > 0 && pointer.current) {
+        const rect = hero.current?.getBoundingClientRect() ?? {
+          left: 0,
+          top: 0,
+          width: window.innerWidth,
+          height: window.innerHeight,
+        };
+        target = normalizePointer(pointer.current.x, pointer.current.y, rect);
+      }
+      const tx = (target?.x ?? 0) * ramp;
+      const ty = (target?.y ?? 0) * ramp;
+
+      idle.current += IDLE_SPEED * ramp * delta;
+      tilt.current.x = MathUtils.damp(tilt.current.x, ty * MAX_TILT, POINTER_LAMBDA, delta);
+      tilt.current.y = MathUtils.damp(tilt.current.y, tx * MAX_TILT, POINTER_LAMBDA, delta);
+      parallax.current.x = MathUtils.damp(parallax.current.x, tx * MAX_PARALLAX, POINTER_LAMBDA, delta);
+      parallax.current.y = MathUtils.damp(parallax.current.y, ty * MAX_PARALLAX, POINTER_LAMBDA, delta);
+
+      // Scroll is never ramped: if the scene becomes ready mid-scroll it starts at the current pose.
       const s = scroll.current;
-      g.rotation.set(tilt.current.x, idle.current + tilt.current.y + s * EXIT_ROTATION, 0);
+      g.rotation.set(
+        POSTER_POSE.x + tilt.current.x,
+        idle.current + tilt.current.y + s * EXIT_ROTATION,
+        0,
+      );
+      g.position.x = parallax.current.x;
+      // Float starts at 0 at the reveal (sin 0), matching the poster's offset.
+      g.position.y =
+        -parallax.current.y + Math.sin((sinceReveal / 1000) * 1.1) * 0.07 * ramp;
       g.position.z = -s * EXIT_PUSH_BACK;
-      g.position.y = Math.sin(state.clock.elapsedTime * 1.1) * 0.07; // gentle float
     }
-    if (frames.current < 3 && ++frames.current === 3) onReady();
+    if (!readyDone.current && compiled.current && gate.push(delta * 1000)) {
+      readyDone.current = true;
+      onReady();
+    }
   });
 
   const body = (
@@ -127,14 +229,15 @@ function Shield({
           distortion={0.08}
           distortionScale={0.4}
           temporalDistortion={0}
-          samples={6}
-          resolution={poster ? 1024 : 512}
+          samples={4}
+          resolution={320}
           clearcoat={1}
           clearcoatRoughness={0.1}
           envMapIntensity={1.8}
           emissive={accent}
           emissiveIntensity={0.015}
           backside
+          backsideResolution={160}
           backsideThickness={0.3}
         />
       </mesh>
@@ -210,11 +313,47 @@ function Studio({ accent }: { accent: string }) {
   );
 }
 
-export default function ShieldScene({ active, poster, onReady }: SceneProps) {
+/**
+ * Drops the render scale to 1 once, if the average fps over one second is under 55.
+ * Frames after a long gap (tab hidden, scene paused) restart the window.
+ */
+function DprGovernor({
+  enabled,
+  current,
+  onStepDown,
+}: {
+  enabled: boolean;
+  current: number;
+  onStepDown: (dpr: number, fps: number) => void;
+}) {
+  const win = useRef({ frames: 0, ms: 0 });
+  useFrame((_, delta) => {
+    if (!enabled) return;
+    const w = win.current;
+    if (delta > 0.25) {
+      w.frames = 0;
+      w.ms = 0;
+      return;
+    }
+    w.frames += 1;
+    w.ms += delta * 1000;
+    if (w.ms < DPR_WINDOW_MS) return;
+    const fps = (w.frames * 1000) / w.ms;
+    w.frames = 0;
+    w.ms = 0;
+    const next = nextDpr(current, fps);
+    if (next < current) onStepDown(next, fps);
+  });
+  return null;
+}
+
+export default function ShieldScene({ active, poster, revealed, onReady }: SceneProps) {
   const accent = useMemo(() => readAccent(), []);
+  const [dpr, setDpr] = useState(() => initialDpr(window.devicePixelRatio));
+  const [governed, setGoverned] = useState(false);
   return (
     <Canvas
-      dpr={[1, 1.5]}
+      dpr={dpr}
       frameloop={poster || active ? 'always' : 'never'}
       camera={{ position: [0, 0, 6.3], fov: 32 }}
       gl={{
@@ -227,7 +366,25 @@ export default function ShieldScene({ active, poster, onReady }: SceneProps) {
       aria-hidden="true"
     >
       <Studio accent={accent} />
-      <Shield poster={poster} onReady={onReady} accent={accent} />
+      <Shield
+        poster={poster}
+        revealed={revealed}
+        accent={accent}
+        onReady={() => {
+          setGoverned(!poster);
+          onReady({ dpr });
+        }}
+      />
+      {poster ? null : (
+        <DprGovernor
+          enabled={governed}
+          current={dpr}
+          onStepDown={(next, fps) => {
+            debugLog({ dprStepDown: { from: dpr, to: next, fps: Math.round(fps) } });
+            setDpr(next);
+          }}
+        />
+      )}
     </Canvas>
   );
 }

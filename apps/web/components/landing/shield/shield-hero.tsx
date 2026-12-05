@@ -4,6 +4,14 @@ import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import { decideShield, detectShieldEnv } from './eligibility';
 import { isShieldDebug, monitorFrameRate, readForcePoster, writeForcePoster } from './fps-guard';
+import {
+  CROSSFADE_EASING,
+  CROSSFADE_MS,
+  revealMode,
+  startReadyDeadline,
+  type ReadyDeadline,
+} from './motion';
+import type { ReadyInfo } from './shield-scene';
 
 // Own chunk (three + R3F + drei). Imported nowhere but here, and this file is only
 // rendered by the landing hero, so no other route ever ships three.js.
@@ -37,13 +45,21 @@ function readMode(log = false): Mode {
 /**
  * Static poster first (always in the HTML, so it can be the LCP image and is all that
  * mobile / reduced-motion / low-power devices ever get). On capable desktops the live
- * scene mounts after load + idle, and the poster fades out once it has drawn.
+ * scene is imported right after `load`, compiles its shaders and warms up at opacity 0 over the
+ * poster (same pose, camera and size), then fades in over 400 ms and eases its motion in.
+ * If it is not ready 2.5 s after `load`, the poster stays for this page view.
  */
 export function ShieldHero({ className = '' }: { className?: string }) {
   const [mode, setMode] = useState<Mode>('poster');
   const [mounted, setMounted] = useState(false);
   const [ready, setReady] = useState(false);
+  // 'overlay': canvas fades in over an opaque poster; 'dissolve': both cross-fade (user scrolled).
+  const [fade, setFade] = useState<'overlay' | 'dissolve'>('overlay');
+  // The poster is removed from view only after the canvas has fully faded in.
+  const [posterGone, setPosterGone] = useState(false);
   const [visible, setVisible] = useState(true);
+  const loadAt = useRef(0);
+  const deadline = useRef<ReadyDeadline | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const visibleRef = useRef(true);
   useEffect(() => {
@@ -61,13 +77,24 @@ export function ShieldHero({ className = '' }: { className?: string }) {
       setMode(next);
       setMounted(true);
     };
+    const giveUp = () => {
+      debugLog({ mode: 'poster', rule: 'not-ready-in-2.5s-after-load' });
+      setMounted(false);
+      setReady(false);
+      setPosterGone(false);
+    };
     const w = window as unknown as IdleWindow;
     let idle: number | undefined;
     let timer: number | undefined;
     const afterLoad = () => {
-      if (next === 'capture') timer = window.setTimeout(start, 0);
-      else if (w.requestIdleCallback) idle = w.requestIdleCallback(start, { timeout: 3000 });
-      else timer = window.setTimeout(start, 1000);
+      loadAt.current = performance.now();
+      if (next === 'capture') {
+        timer = window.setTimeout(start, 0);
+        return;
+      }
+      deadline.current = startReadyDeadline(giveUp);
+      if (w.requestIdleCallback) idle = w.requestIdleCallback(start, { timeout: 500 });
+      else timer = window.setTimeout(start, 100);
     };
     if (document.readyState === 'complete') afterLoad();
     else window.addEventListener('load', afterLoad, { once: true });
@@ -75,6 +102,7 @@ export function ShieldHero({ className = '' }: { className?: string }) {
       window.removeEventListener('load', afterLoad);
       if (idle !== undefined) w.cancelIdleCallback?.(idle);
       if (timer !== undefined) clearTimeout(timer);
+      deadline.current?.cancel();
     };
   }, []);
 
@@ -95,6 +123,7 @@ export function ShieldHero({ className = '' }: { className?: string }) {
       if (readMode() === 'poster') {
         setMounted(false);
         setReady(false);
+        setPosterGone(false);
       }
     };
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -112,24 +141,42 @@ export function ShieldHero({ className = '' }: { className?: string }) {
     if (!mounted || !ready || mode !== '3d') return;
     return monitorFrameRate({
       isActive: () => visibleRef.current,
+      // The scene may drop its render scale in its first second; measure after that settles.
+      warmupMs: 1500,
       onDone: (fps, slow) => {
         debugLog({ measuredFps: Math.round(fps), slow });
         if (!slow) return;
         writeForcePoster();
         setMounted(false);
         setReady(false);
+        setPosterGone(false);
       },
     });
   }, [mounted, ready, mode]);
 
   const live = mounted && ready;
+  const handleReady = (info: ReadyInfo) => {
+    deadline.current?.markReady();
+    const scrolled = (() => {
+      const hero = document.querySelector<HTMLElement>('[data-hero]');
+      return Math.min(window.scrollY / ((hero?.offsetHeight ?? window.innerHeight) * 0.6), 1);
+    })();
+    setFade(revealMode(scrolled));
+    debugLog({
+      loadToRevealMs: Math.round(performance.now() - loadAt.current),
+      dpr: info.dpr,
+      reveal: revealMode(scrolled),
+    });
+    setReady(true);
+  };
+  const crossfade = `opacity ${CROSSFADE_MS}ms ${CROSSFADE_EASING}`;
 
   return (
     <div
       ref={box}
       aria-hidden="true"
       // The scene owns its own exit motion once it is live (design.md §7.2).
-      {...(live ? {} : { 'data-hero-forward': true })}
+      {...(live && posterGone ? {} : { 'data-hero-forward': true })}
       data-shield-ready={mode === 'capture' ? ready : undefined}
       className={`pointer-events-none relative mx-auto aspect-square w-full max-w-[420px] ${className}`}
     >
@@ -142,14 +189,26 @@ export function ShieldHero({ className = '' }: { className?: string }) {
         height={840}
         alt=""
         decoding="async"
-        className={`absolute inset-0 size-full object-contain transition-opacity duration-500 ${live ? 'opacity-0' : 'opacity-100'}`}
+        style={{ transition: fade === 'dissolve' ? crossfade : 'none' }}
+        className={`absolute inset-0 size-full object-contain ${live && (fade === 'dissolve' || posterGone) ? 'opacity-0' : 'opacity-100'}`}
       />
       {mounted ? (
-        <div className="absolute inset-0" data-shield-canvas>
+        <div
+          className="absolute inset-0"
+          data-shield-canvas
+          style={{
+            opacity: mode === 'capture' || live ? 1 : 0,
+            transition: mode === 'capture' ? 'none' : crossfade,
+          }}
+          onTransitionEnd={() => {
+            if (live) setPosterGone(true);
+          }}
+        >
           <ShieldScene
             active={visible}
             poster={mode === 'capture'}
-            onReady={() => setReady(true)}
+            revealed={live}
+            onReady={mode === 'capture' ? () => setReady(true) : handleReady}
           />
         </div>
       ) : null}
