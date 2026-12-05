@@ -184,6 +184,19 @@ describe('hero hand off (AC-14)', () => {
     expect(takeHandoff(s)).toBeNull();
   });
 
+  it('drops the earlier hand off when saving a new one fails', () => {
+    const s = fakeStore();
+    saveHandoff('text A', s, 1_000);
+    const full = {
+      ...s,
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+    };
+    saveHandoff('text B', full, 1_100);
+    expect(takeHandoff(s, 1_200)).toBeNull();
+  });
+
   it('an empty hero submit clears an earlier hand off', () => {
     const s = fakeStore();
     saveHandoff('earlier text', s, 1_000);

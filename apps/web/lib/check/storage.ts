@@ -111,7 +111,9 @@ export function saveHandoff(text: string, store: Store | null = session(), now =
   try {
     store?.setItem(STORAGE_KEYS.handoff, JSON.stringify({ text, at: now }));
   } catch {
-    // If storage is blocked the visitor just lands on an empty /check.
+    // A failed write leaves any earlier hand off in place; drop it so /check never submits the
+    // wrong text. The visitor just lands on an empty /check.
+    clearHandoff(store);
   }
 }
 
