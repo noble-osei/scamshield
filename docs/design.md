@@ -87,6 +87,9 @@ All three fonts load via `next/font` (Instrument Serif from Google Fonts; Geist 
 - Idle: very slow Y rotation (~6°/s); responds gently to pointer (≤ 8° tilt, damped).
 - Scroll: during the hero exit it rotates ~30° and moves back, handing off to the scroll story.
 - **Loading:** dynamic import with `ssr: false`, mounted after LCP via `requestIdleCallback`; until then (and forever on mobile / reduced-motion / low-power devices) show a static pre-rendered poster `public/hero/shield-poster.avif` (capture it from the R3F scene with Playwright, ≤ 80 KB).
+  - *Poster only* (never loads three.js) when any of: viewport < 1024 px, `prefers-reduced-motion`, `navigator.hardwareConcurrency <= 2` (**"low-power"**; 4-thread laptops such as the 2020 MacBook Air get the 3D scene), `saveData`, or no WebGL2.
+  - *Runtime frame-rate guard:* once the scene is drawing, the average frame rate is measured over ~1.5 s after a ~0.5 s warm-up (the measurement restarts while the tab is hidden or the hero is off-screen). Below ~40 fps the canvas unmounts and the poster stays for the rest of the session (`sessionStorage` key `shield-force-poster`, so navigation doesn't retry).
+  - *Debug:* `?shield=debug` logs the deciding rule and the measured fps to the console (no UI).
 - Budget: the 3D chunk ≤ 250 KB gzipped, 60 fps on a 2020 MacBook Air, `dpr` capped at 1.5.
 
 ### 7.3 "Anatomy of a scam" (pinned scroll story)
