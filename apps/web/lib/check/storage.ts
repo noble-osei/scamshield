@@ -103,23 +103,46 @@ export function clearResult(store: Store | null = session()): void {
   }
 }
 
-/** Hero Check hands its text over here. Never put it in a URL. */
-export function saveHandoff(text: string, store: Store | null = session()): void {
+/** A hand off older than this is ignored: the visitor didn't just ask for it. */
+export const HANDOFF_MAX_AGE_MS = 30_000;
+
+/** Hero Check hands its text over here, with the time it was stored. Never put it in a URL. */
+export function saveHandoff(text: string, store: Store | null = session(), now = Date.now()): void {
   try {
-    store?.setItem(STORAGE_KEYS.handoff, JSON.stringify({ text }));
+    store?.setItem(STORAGE_KEYS.handoff, JSON.stringify({ text, at: now }));
   } catch {
     // If storage is blocked the visitor just lands on an empty /check.
   }
 }
 
-/** Reads and clears the hand off so a refresh doesn't re-run the check. */
-export function takeHandoff(store: Store | null = session()): string | null {
+/** An empty hero submit clears any hand off left behind earlier. */
+export function clearHandoff(store: Store | null = session()): void {
   try {
-    const raw = store?.getItem(STORAGE_KEYS.handoff);
-    if (!raw) return null;
     store?.removeItem(STORAGE_KEYS.handoff);
-    const text = (JSON.parse(raw) as { text?: unknown }).text;
-    return typeof text === 'string' && text.trim() ? text : null;
+  } catch {
+    // Nothing to clear.
+  }
+}
+
+/**
+ * Reads the hand off and ALWAYS removes it, used or not, so it can never auto submit on a later
+ * visit. Returns the text only when it is fresh (under 30 s old) and not blank.
+ */
+export function takeHandoff(store: Store | null = session(), now = Date.now()): string | null {
+  let raw: string | null | undefined;
+  try {
+    raw = store?.getItem(STORAGE_KEYS.handoff);
+    if (raw) store?.removeItem(STORAGE_KEYS.handoff);
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw) as { text?: unknown; at?: unknown };
+    if (typeof v.text !== 'string' || !v.text.trim()) return null;
+    if (typeof v.at !== 'number') return null;
+    const age = now - v.at;
+    return age >= 0 && age < HANDOFF_MAX_AGE_MS ? v.text : null;
   } catch {
     return null;
   }

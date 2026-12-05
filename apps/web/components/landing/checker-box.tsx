@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { saveHandoff } from '../../lib/check/storage';
+import { clearHandoff, saveHandoff } from '../../lib/check/storage';
 import { Button } from '../ui/button';
 import { Textarea } from '../ui/textarea';
 
@@ -18,6 +18,7 @@ export function CheckerBox() {
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (value.trim()) saveHandoff(value);
+    else clearHandoff();
     router.push('/check');
   }
 

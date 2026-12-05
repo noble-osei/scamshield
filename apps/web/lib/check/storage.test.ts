@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { OTP_CONTENT, highAssessment } from './test-fixtures';
 import { validateStored } from './validate';
 import {
+  clearHandoff,
   clearResult,
   getResultSnapshot,
   loadResult,
@@ -146,15 +147,48 @@ describe('getResultSnapshot', () => {
 describe('hero hand off (AC-14)', () => {
   it('is read once and then cleared', () => {
     const s = fakeStore();
-    saveHandoff('Send your OTP', s);
-    expect(takeHandoff(s)).toBe('Send your OTP');
-    expect(takeHandoff(s)).toBeNull();
+    saveHandoff('Send your OTP', s, 1_000);
+    expect(takeHandoff(s, 2_000)).toBe('Send your OTP');
+    expect(takeHandoff(s, 2_000)).toBeNull();
   });
 
   it('ignores blank text', () => {
     const s = fakeStore();
-    saveHandoff('   ', s);
+    saveHandoff('   ', s, 1_000);
+    expect(takeHandoff(s, 1_500)).toBeNull();
+  });
+
+  it('discards a stale hand off (30 s or older) and still removes it', () => {
+    const s = fakeStore();
+    saveHandoff('old text', s, 1_000);
+    expect(takeHandoff(s, 1_000 + 30_000)).toBeNull();
+    expect(s.m.has('scamshield:handoff')).toBe(false);
+  });
+
+  it('uses a hand off just under 30 s old', () => {
+    const s = fakeStore();
+    saveHandoff('fresh', s, 1_000);
+    expect(takeHandoff(s, 1_000 + 29_999)).toBe('fresh');
+  });
+
+  it('removes an unused entry on read, so a later visit cannot submit it', () => {
+    const s = fakeStore();
+    s.setItem('scamshield:handoff', JSON.stringify({ text: 'x', at: 'never' }));
     expect(takeHandoff(s)).toBeNull();
+    expect(s.m.has('scamshield:handoff')).toBe(false);
+  });
+
+  it('ignores an old format entry without a timestamp', () => {
+    const s = fakeStore();
+    s.setItem('scamshield:handoff', JSON.stringify({ text: 'no time' }));
+    expect(takeHandoff(s)).toBeNull();
+  });
+
+  it('an empty hero submit clears an earlier hand off', () => {
+    const s = fakeStore();
+    saveHandoff('earlier text', s, 1_000);
+    clearHandoff(s);
+    expect(takeHandoff(s, 1_500)).toBeNull();
   });
 });
 
