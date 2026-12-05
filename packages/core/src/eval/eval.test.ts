@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import {
+  accuracy,
+  accuracyByCategory,
+  computeMetrics,
+  confusionMatrix,
+  EvalUsageError,
+  falseNegatives,
+  falsePositives,
+  flagRecall,
+  HOLDOUT_REFUSAL,
+  misclassified,
+  parseEvalJsonl,
+  resolveEvalTarget,
+  type EvalOutcome,
+} from './index';
+
+const o = (
+  id: string,
+  expected: EvalOutcome['expected'],
+  got: EvalOutcome['got'],
+  extra: Partial<EvalOutcome> = {},
+): EvalOutcome => ({
+  id,
+  category: 'message',
+  expected,
+  got,
+  expectedFlags: [],
+  firedFlags: [],
+  ...extra,
+});
+
+const sample: EvalOutcome[] = [
+  o('a', 'high', 'high', { expectedFlags: ['x', 'y'], firedFlags: ['x'] }),
+  o('b', 'high', 'low', { category: 'job', expectedFlags: ['z'] }),
+  o('c', 'high', 'suspicious'),
+  o('d', 'suspicious', 'low'),
+  o('e', 'suspicious', 'high'),
+  o('f', 'low', 'low'),
+  o('g', 'low', 'high', { category: 'job' }),
+  o('h', 'low', 'suspicious'),
+];
+
+describe('metrics', () => {
+  it('computes accuracy', () => {
+    expect(accuracy(sample)).toEqual({ correct: 2, total: 8, accuracy: 0.25 });
+    expect(accuracy([]).accuracy).toBeNull();
+  });
+  it('computes accuracy per category', () => {
+    const by = accuracyByCategory(sample);
+    expect(by.job).toEqual({ correct: 0, total: 2, accuracy: 0 });
+    expect(by.message?.total).toBe(6);
+  });
+  it('builds the confusion matrix as expected × got', () => {
+    const m = confusionMatrix(sample);
+    expect(m.high).toEqual({ low: 1, suspicious: 1, high: 1 });
+    expect(m.suspicious).toEqual({ low: 1, suspicious: 0, high: 1 });
+    expect(m.low).toEqual({ low: 1, suspicious: 1, high: 1 });
+  });
+  it('counts false negatives (scam scored low) and false positives separately', () => {
+    expect(falseNegatives(sample)).toBe(2); // b, d
+    expect(falsePositives(sample)).toBe(2); // g, h
+  });
+  it('computes expected-flag recall over items that list flags', () => {
+    expect(flagRecall(sample)).toEqual({ found: 1, expected: 3, recall: 1 / 3, itemsWithFlags: 2 });
+    expect(flagRecall([o('n', 'low', 'low')]).recall).toBeNull();
+  });
+  it('summarises everything and lists misclassified items', () => {
+    const m = computeMetrics(sample);
+    expect(m).toMatchObject({
+      total: 8,
+      falseNegatives: 2,
+      falsePositives: 2,
+      underWarned: 1,
+      overWarned: 1,
+    });
+    expect(misclassified(sample).map((x) => x.id)).toEqual(['b', 'c', 'd', 'e', 'g', 'h']);
+  });
+});
+
+describe('parseEvalJsonl', () => {
+  const line = JSON.stringify({
+    id: 'one',
+    category: 'message',
+    region: 'gh',
+    expected: 'high',
+    text: 'hello',
+  });
+  it('parses valid lines and skips blanks', () => {
+    expect(parseEvalJsonl(`${line}\n\n`)).toHaveLength(1);
+  });
+  it('fails loudly, naming the line, on bad JSON or a bad field', () => {
+    expect(() => parseEvalJsonl(`${line}\n{oops`, 'f.jsonl')).toThrow('f.jsonl:2: not valid JSON');
+    expect(() =>
+      parseEvalJsonl(
+        JSON.stringify({ id: 'x', category: 'message', region: 'gh', expected: 'safe', text: 't' }),
+        'f',
+      ),
+    ).toThrow(/f:1: expected/);
+  });
+  it('rejects duplicate ids and empty files', () => {
+    expect(() => parseEvalJsonl(`${line}\n${line}`)).toThrow('duplicate id');
+    expect(() => parseEvalJsonl('\n')).toThrow('no items');
+  });
+});
+
+describe('holdout guard', () => {
+  const none = { demo: false, holdout: false };
+  it('defaults to dev and supports demo', () => {
+    expect(resolveEvalTarget(none)).toMatchObject({ set: 'dev', aggregateOnly: false });
+    expect(resolveEvalTarget({ ...none, demo: true })).toMatchObject({
+      set: 'demo',
+      aggregateOnly: false,
+    });
+  });
+  it('refuses a holdout file without --holdout', () => {
+    expect(() => resolveEvalTarget({ ...none, file: 'data/eval/synthetic-holdout.jsonl' })).toThrow(
+      HOLDOUT_REFUSAL,
+    );
+    expect(() => resolveEvalTarget({ ...none, file: 'x/Holdout.jsonl' })).toThrow(EvalUsageError);
+  });
+  it('allows --holdout, aggregate-only', () => {
+    expect(resolveEvalTarget({ ...none, holdout: true })).toMatchObject({
+      set: 'holdout',
+      file: 'data/eval/synthetic-holdout.jsonl',
+      aggregateOnly: true,
+    });
+  });
+  it('rejects conflicting flags', () => {
+    expect(() => resolveEvalTarget({ demo: true, holdout: true })).toThrow(EvalUsageError);
+    expect(() =>
+      resolveEvalTarget({ ...none, holdout: true, file: 'data/eval/synthetic-dev.jsonl' }),
+    ).toThrow(EvalUsageError);
+  });
+});

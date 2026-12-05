@@ -1,0 +1,70 @@
+import { analyze } from '../analyze';
+import type { CoreCatalog, RegionPack } from '../schemas/catalog';
+import type { AiAssessor, UrlIntelClient } from '../types';
+import type { EvalOutcome } from './metrics';
+import type { EvalItem } from './schema';
+
+/** Offline AI stub: always "unavailable", so analyze() runs in degraded mode (rules + URL intel). */
+export const unavailableAi: AiAssessor = {
+  async assess() {
+    throw new Error('AI unavailable (offline eval)');
+  },
+};
+
+/** Offline URL intel: nothing flagged, age unknown. */
+export const quietUrlIntel: UrlIntelClient = {
+  async inspect(urls) {
+    return urls.map((input) => ({
+      input,
+      hops: 0,
+      domain: new URL(input).hostname.replace(/^www\./, ''),
+      shortener: false,
+      safeBrowsing: 'not-flagged' as const,
+    }));
+  },
+};
+
+export interface RunDeps {
+  catalog: CoreCatalog;
+  regions: Readonly<Record<string, RegionPack>>;
+  ai: AiAssessor;
+  urlIntel: UrlIntelClient;
+  /** Called after each item (live mode uses it to throttle). */
+  afterItem?: () => Promise<void>;
+}
+
+/** An item plus the text a CLI may show for it (never printed for holdout). */
+export interface ScoredItem extends EvalOutcome {
+  text: string;
+}
+
+export async function runEval(
+  items: readonly EvalItem[],
+  deps: RunDeps,
+): Promise<{ scored: ScoredItem[]; degraded: number }> {
+  const scored: ScoredItem[] = [];
+  let degraded = 0;
+  for (const item of items) {
+    const result = await analyze(
+      { text: item.text, category: item.category },
+      {
+        catalog: deps.catalog,
+        region: deps.regions[item.region],
+        ai: deps.ai,
+        urlIntel: deps.urlIntel,
+      },
+    );
+    if (result.engine.degraded) degraded += 1;
+    scored.push({
+      id: item.id,
+      category: item.category,
+      expected: item.expected,
+      got: result.risk,
+      expectedFlags: item.expectedFlags ?? [],
+      firedFlags: result.flags.map((f) => f.indicatorId),
+      text: item.text,
+    });
+    await deps.afterItem?.();
+  }
+  return { scored, degraded };
+}

@@ -10,6 +10,16 @@ We test ScamShield on three tiers of data and **report accuracy separately for e
 
 `demo/demo.jsonl` holds the 5 live-demo samples (not used for scoring).
 
+## Running it
+```
+pnpm eval:dev                 # synthetic-dev, offline (rules only, no key, no network)
+pnpm eval:dev --demo          # the 5 demo samples; exits non-zero if any misses its expected level
+pnpm eval:dev --json          # same numbers as JSON on stdout, for diffing runs
+pnpm eval:dev --live          # real AI assessor: needs GOOGLE_GENERATIVE_AI_API_KEY and AI_MODEL; sequential, 1 s apart, prints the model id
+pnpm eval:dev --holdout       # held-out split: aggregate numbers only (accuracy, confusion matrix); for reporting
+```
+It prints overall and per-category accuracy, the 3×3 confusion matrix (expected × got), false negatives (a scam scored `low`, the worst error) and false positives separately, expected-flag recall, and a table of misclassified items. Running `synthetic-holdout.jsonl` without `--holdout` is refused, and `--holdout` never prints item text or misclassified details. The logic lives in `packages/core/src/eval/`; the CLI is `packages/core/scripts/eval.ts`.
+
 ## Rules
 - **Tune prompts and weights only on `*-dev` files. Report on `*-holdout`.** Never look at holdout failures and then "fix" them.
 - Expected labels: `high` · `suspicious` · `low`. Legit messages are `low`.
