@@ -143,20 +143,28 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions):
   }
 }
 
-/** Spaces call starts at least 60000/rpm ms apart. Returns the function to await before a call. */
+/**
+ * Spaces call starts at least 60000/rpm ms apart. The next slot is measured from when the wait
+ * actually ended (timers can resume late), and concurrent callers are served one at a time.
+ */
 export function createThrottle(options: {
   rpm: number;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
 }): () => Promise<void> {
-  if (!(options.rpm > 0)) throw new RangeError('rpm must be greater than 0');
+  if (!Number.isFinite(options.rpm) || !(options.rpm > 0))
+    throw new RangeError('rpm must be a finite number greater than 0');
   const interval = 60_000 / options.rpm;
   let nextAt = 0;
-  return async () => {
-    const now = options.now();
-    const start = Math.max(now, nextAt);
-    nextAt = start + interval;
-    if (start > now) await options.sleep(start - now);
+  let queue: Promise<void> = Promise.resolve();
+  return () => {
+    const turn = queue.then(async () => {
+      const wait = nextAt - options.now();
+      if (wait > 0) await options.sleep(wait);
+      nextAt = options.now() + interval;
+    });
+    queue = turn.catch(() => undefined);
+    return turn;
   };
 }
 

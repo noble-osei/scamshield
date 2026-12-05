@@ -210,11 +210,32 @@ describe('createThrottle', () => {
     await wait();
     expect(clock.sleeps).toEqual([]);
   });
-  it('rejects a non-positive rpm', () => {
+  it('measures the next slot from when the wait actually ended (late timers)', async () => {
     const clock = fakeClock();
-    expect(() => createThrottle({ rpm: 0, now: clock.now, sleep: clock.sleep })).toThrow(
-      RangeError,
-    );
+    let late = 0;
+    const lateSleep = async (ms: number) => {
+      await clock.sleep(ms + late); // the timer resumes late
+    };
+    const wait = createThrottle({ rpm: 8, now: clock.now, sleep: lateSleep });
+    await wait();
+    late = 2_000;
+    await wait(); // waits 7.5 s, resumes 2 s late
+    late = 0;
+    clock.sleeps.length = 0;
+    await wait(); // still a full 7.5 s after the late start, not 5.5 s
+    expect(clock.sleeps).toEqual([7_500]);
+  });
+  it('serves concurrent callers one at a time', async () => {
+    const clock = fakeClock();
+    const wait = createThrottle({ rpm: 8, now: clock.now, sleep: clock.sleep });
+    await Promise.all([wait(), wait(), wait()]);
+    expect(clock.sleeps).toEqual([7_500, 7_500]);
+  });
+  it('rejects a non-positive or non-finite rpm', () => {
+    const clock = fakeClock();
+    for (const rpm of [0, -1, Number.NaN, Infinity]) {
+      expect(() => createThrottle({ rpm, now: clock.now, sleep: clock.sleep })).toThrow(RangeError);
+    }
   });
 });
 

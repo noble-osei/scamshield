@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   buildLlmHints,
   classifyProviderError,
+  AiAssessError,
   createAiAssessor,
   createGoogleGenerate,
   loadCoreCatalog,
@@ -99,7 +100,8 @@ try {
 
 // Live mode: this script (not core src/) reads the env and injects the assessor.
 const rpm = values.rpm === undefined ? DEFAULT_RPM : Number(values.rpm);
-if (!(rpm > 0)) fail('--rpm must be a number greater than 0.');
+// At least 1: with a lower rate the gap between requests would approach the per-item timeout.
+if (!Number.isFinite(rpm) || rpm < 1) fail('--rpm must be a finite number, at least 1.');
 interface LiveStats {
   requestsRetried: number;
   fatal?: ModelNotFoundError;
@@ -127,7 +129,7 @@ if (values.live) {
       );
     },
   });
-  ai = createAiAssessor({
+  const safe = createAiAssessor({
     generate: async (args) => {
       try {
         return await paced(args);
@@ -145,6 +147,18 @@ if (values.live) {
     hints: buildLlmHints(core.data, gh.data),
     timeoutMs: 15 * 60_000, // retries sleep inside the call; the 10 s production default would cut them off
   });
+  // Record the assessor's own failures too (a reply that fails schema validation never reaches the
+  // generate wrapper's catch), keeping any more specific HTTP detail that was already noted.
+  ai = {
+    async assess(req) {
+      const result = await safe.assessSafe(req);
+      if (!result.ok) {
+        live.lastError ??= `${result.error.code}: ${result.error.message}`;
+        throw new AiAssessError(result.error);
+      }
+      return result.review;
+    },
+  };
   mode = 'live';
   console.error(`Live eval: model ${model}, ${rpm} requests/minute (${items.length} items)`);
 }
