@@ -85,9 +85,20 @@ export function score(hits: readonly RuleHit[], ctx: ScoreContext, scoring: Scor
   // 3. Critical strength: strong, or explicitly confirmed by the AI → critical. Otherwise a weak
   //    critical hit counts at the `high` weight.
   const downgraded: string[] = [];
+  const criticalIds = new Set(
+    confirmedRaw.filter((h) => h.severity === 'critical').map((h) => h.indicatorId),
+  );
   const confirmed: RuleHit[] = merged.map((hit) => {
     if (hit.severity !== 'critical') return hit;
-    if (isStrongCritical(hit) || verdicts.get(hit.indicatorId) === 'confirm') return hit;
+    // The AI's confirmation also counts when it was given to a CRITICAL hit this one absorbed:
+    // folding must not lose it. Confirming a weaker absorbed hit says nothing about this one.
+    const aiConfirmed =
+      verdicts.get(hit.indicatorId) === 'confirm' ||
+      superseded.some(
+        (s) =>
+          s.by === hit.indicatorId && criticalIds.has(s.id) && verdicts.get(s.id) === 'confirm',
+      );
+    if (isStrongCritical(hit) || aiConfirmed) return hit;
     downgraded.push(hit.indicatorId);
     return { ...hit, severity: 'high', weight: scoring.weights.high };
   });

@@ -136,6 +136,16 @@ describe('score: critical override (strong critical)', () => {
 describe('score: weak critical hits (spec §5 "Critical strength")', () => {
   const verdict = (id: string, v: 'confirm' | 'reject') =>
     ok({ aiReview: review({ hitReviews: [{ indicatorId: id, verdict: v, reason: 'r' }] }) });
+  const verdictsFor = (
+    supersedes: Map<string, string[]>,
+    verdicts: Array<[string, 'confirm' | 'reject']>,
+  ) =>
+    ok({
+      supersedes,
+      aiReview: review({
+        hitReviews: verdicts.map(([indicatorId, v]) => ({ indicatorId, verdict: v, reason: 'r' })),
+      }),
+    });
 
   it('count at the high weight and do not force high on their own', () => {
     const r = run([weak('c')]);
@@ -181,6 +191,30 @@ describe('score: weak critical hits (spec §5 "Critical strength")', () => {
 
   it('stack with other hits at the high weight (4 + 4 = 8 → high)', () => {
     expect(run([weak('c'), hit('a', 'high')]).risk).toBe('high');
+  });
+
+  it('an AI confirmation of a superseded critical hit carries over to the surviving hit', () => {
+    const supersedes = new Map([['gh', ['core']]]);
+    const r = run([weak('core'), weak('gh')], verdictsFor(supersedes, [['core', 'confirm']]));
+    expect(r.confirmed.map((h) => h.indicatorId)).toEqual(['gh']);
+    expect(r.risk).toBe('high');
+    expect(r.downgraded).toEqual([]);
+  });
+
+  it('confirming a superseded NON-critical hit does not make the surviving critical hit regain strength', () => {
+    const supersedes = new Map([['gh', ['core']]]);
+    const r = run(
+      [hit('core', 'high'), weak('gh')],
+      verdictsFor(supersedes, [['core', 'confirm']]),
+    );
+    expect(r.risk).toBe('suspicious');
+    expect(r.downgraded).toEqual(['gh']);
+  });
+
+  it('a rejection of the superseded critical hit does not count as a confirmation', () => {
+    const supersedes = new Map([['gh', ['core']]]);
+    const r = run([weak('core'), weak('gh')], verdictsFor(supersedes, [['core', 'reject']]));
+    expect(r.risk).toBe('suspicious');
   });
 
   it('a superseding hit that absorbs a strong hit becomes strong', () => {
