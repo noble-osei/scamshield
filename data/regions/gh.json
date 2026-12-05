@@ -1,0 +1,568 @@
+{
+  "code": "gh",
+  "name": "Ghana",
+  "version": "0.1.0",
+  "lastReviewed": "2026-12-05",
+  "currency": "GHS",
+  "summary": "Common patterns: mobile-money (MoMo) social engineering (PIN/OTP requests, fake 'wrong transfer', fake blocking, fake promotions), fake recruitment into security services and companies with fees, fraudulent online investment schemes with frequently changing names promoted on social media and paid via MoMo, WhatsApp account takeovers via verification codes, and business impersonation through fake online listings.",
+  "indicators": [
+    {
+      "id": "gh-momo-pin-request",
+      "name": "Asks for your MoMo PIN or a code",
+      "category": "credentials",
+      "severity": "critical",
+      "weight": 10,
+      "why": "Mobile-money providers never ask for your PIN. Anyone with it can empty your wallet.",
+      "appliesTo": [
+        "message",
+        "link",
+        "image",
+        "job",
+        "investment",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "momo pin",
+          "mobile money pin",
+          "momo code",
+          "approve the prompt",
+          "dial *170#",
+          "enter your pin"
+        ],
+        "features": [
+          "requests_secret_code"
+        ]
+      },
+      "llmHint": "Flag requests for MoMo PIN, or instructions to approve/enter a PIN to 'receive' or 'reverse' money.",
+      "recommendations": [
+        "dont-share-codes",
+        "gh-momo-report"
+      ],
+      "sourceUrl": "https://help-center.mtn.com.gh/hc/en-us/articles/4405588071314-How-do-I-report-Mobile-Money-MoMo-fraud"
+    },
+    {
+      "id": "gh-momo-fake-reversal",
+      "name": "Fake MoMo 'wrong transfer' or reversal",
+      "category": "payment",
+      "severity": "high",
+      "weight": 4,
+      "why": "A fake 'cash-in' SMS, often sent from an ordinary phone number, is followed by a request to send the money back. Check your real balance first.",
+      "appliesTo": [
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "sent to your momo by mistake",
+          "wrong transfer",
+          "reversal",
+          "cash in",
+          "reverse the money",
+          "momo"
+        ],
+        "features": []
+      },
+      "llmHint": "Flag wrong-transfer/reversal requests involving mobile money.",
+      "recommendations": [
+        "check-real-balance",
+        "dont-pay",
+        "gh-momo-report"
+      ],
+      "sourceUrl": "https://help-center.mtn.com.gh/hc/en-us/articles/4405588071314-How-do-I-report-Mobile-Money-MoMo-fraud"
+    },
+    {
+      "id": "gh-momo-fake-block-or-promo",
+      "name": "Fake MoMo blocking notice or promotion",
+      "category": "impersonation",
+      "severity": "high",
+      "weight": 4,
+      "why": "Messages saying your MoMo wallet is blocked, or that you won a MoMo promotion, are known fraud types reported to MTN.",
+      "appliesTo": [
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "wallet blocked",
+          "momo account blocked",
+          "momo promo",
+          "you have won",
+          "mtn promotion"
+        ],
+        "features": []
+      },
+      "llmHint": "",
+      "recommendations": [
+        "verify-official-channel",
+        "gh-momo-report"
+      ],
+      "sourceUrl": "https://help-center.mtn.com.gh/hc/en-us/articles/4405588071314-How-do-I-report-Mobile-Money-MoMo-fraud"
+    },
+    {
+      "id": "gh-security-recruitment-fee",
+      "name": "Paid recruitment into the security services",
+      "category": "job",
+      "severity": "critical",
+      "weight": 10,
+      "why": "Ghana's security services don't charge for application forms, medicals, uniforms or training. The CSA says any payment request is fraud. The Armed Forces portal is apply.mil.gh.",
+      "appliesTo": [
+        "job",
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "recruitment",
+          "armed forces",
+          "gaf",
+          "police service",
+          "immigration service",
+          "fire service",
+          "prisons service",
+          "enlistment",
+          "shortlisted"
+        ],
+        "features": [
+          "job_context",
+          "payment_request"
+        ]
+      },
+      "llmHint": "Critical only when the recruitment claims to be for a Ghanaian security service AND asks for payment or ID documents.",
+      "recommendations": [
+        "never-pay-for-job",
+        "protect-identity",
+        "gh-verify-gaf",
+        "gh-csa-report"
+      ],
+      "sourceUrl": "https://csa.gov.gh/cert-gh-alert40.php"
+    },
+    {
+      "id": "gh-foreign-subsidiary-investment",
+      "name": "'Subsidiary of a famous foreign company' investment",
+      "category": "investment",
+      "severity": "high",
+      "weight": 4,
+      "why": "The CSA warns of schemes posing as subsidiaries of established foreign firms, promoted with social-media ads, paid via mobile money, and frequently renamed.",
+      "appliesTo": [
+        "investment",
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "subsidiary",
+          "crypto mining",
+          "mining machine",
+          "lease",
+          "online business tasks",
+          "whatsapp group"
+        ],
+        "features": []
+      },
+      "llmHint": "",
+      "recommendations": [
+        "dont-pay",
+        "gh-sec-verify",
+        "gh-csa-report"
+      ],
+      "sourceUrl": "https://csa.gov.gh/cert-gh-alert45.php"
+    },
+    {
+      "id": "gh-public-figure-endorsement",
+      "name": "Investment uses public figures or AI-faked videos",
+      "category": "investment",
+      "severity": "high",
+      "weight": 4,
+      "why": "Ghana's SEC warns that fraudulent schemes use the names, photos or AI-generated videos of public officials and celebrities without consent.",
+      "appliesTo": [
+        "investment",
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "president",
+          "minister",
+          "governor",
+          "endorsed by",
+          "as seen on tv"
+        ],
+        "features": []
+      },
+      "llmHint": "Flag investment content that leans on public figures' endorsement.",
+      "recommendations": [
+        "dont-pay",
+        "gh-sec-verify"
+      ],
+      "sourceUrl": "https://sec.gov.gh/investment-scam-alert-rise-of-fraudulent-investment-schemes-in-ghana/"
+    },
+    {
+      "id": "gh-faceless-entity",
+      "name": "Investment platform with no address, licence or contact person",
+      "category": "investment",
+      "severity": "medium",
+      "weight": 2,
+      "why": "The SEC says fraudulent schemes often operate anonymously, with no physical address, licence number or named contact.",
+      "appliesTo": [
+        "investment"
+      ],
+      "signals": {
+        "keywords": [],
+        "features": []
+      },
+      "llmHint": "",
+      "recommendations": [
+        "gh-sec-verify"
+      ],
+      "sourceUrl": "https://sec.gov.gh/investment-scam-alert-rise-of-fraudulent-investment-schemes-in-ghana/"
+    },
+    {
+      "id": "gh-whatsapp-code",
+      "name": "Asks for your WhatsApp verification code",
+      "category": "credentials",
+      "severity": "critical",
+      "weight": 10,
+      "why": "Sharing your WhatsApp code lets someone take over your account and scam your contacts. The CSA advises never sharing it and enabling two-step verification.",
+      "appliesTo": [
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "whatsapp code",
+          "6 digit code",
+          "verification code",
+          "sent you a code by mistake"
+        ],
+        "features": [
+          "requests_secret_code"
+        ]
+      },
+      "llmHint": "",
+      "recommendations": [
+        "dont-share-codes",
+        "change-passwords-2fa",
+        "gh-csa-report"
+      ],
+      "sourceUrl": "https://csa.gov.gh/cert-gh-alert27.php"
+    },
+    {
+      "id": "gh-fake-business-listing",
+      "name": "Payment details from an online listing that may be fake",
+      "category": "impersonation",
+      "severity": "medium",
+      "weight": 2,
+      "why": "The CSA warns of fake business listings on search engines and map services. Confirm payment details with the business using trusted contact details.",
+      "appliesTo": [
+        "message",
+        "link",
+        "image",
+        "job",
+        "investment",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "google maps",
+          "listing",
+          "pay to this number",
+          "booking deposit"
+        ],
+        "features": []
+      },
+      "llmHint": "",
+      "recommendations": [
+        "verify-official-channel",
+        "gh-csa-report"
+      ],
+      "sourceUrl": "https://csa.gov.gh/cert-gh-alert44.php"
+    }
+  ],
+  "officialLists": [
+    {
+      "id": "gh-sec-unlicensed",
+      "issuer": "Securities and Exchange Commission, Ghana",
+      "matchRule": "investment-context-only",
+      "note": "Match only when the submission is an investment/earning offer. Some names (e.g. 'Dallmayr', 'KUKA') are also legitimate foreign companies whose names are misused. Phrase as: 'A scheme using this name was named in an official warning by <issuer>', never 'this company is a scam'.",
+      "entries": [
+        {
+          "name": "Afri Hub",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "BG Wealth",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "BP Investment",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "Creative Walker Promotion Company",
+          "aliases": [
+            "CWPC"
+          ],
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "Dallmayr",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "Expert Option",
+          "aliases": [
+            "Expect Option"
+          ],
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "GAIP Securities Learning & Exchange Group",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "Ghana Vest",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "Harvest Fund",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "Infarms",
+          "aliases": [
+            "Secure Farm"
+          ],
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "YEPBIT Exchange",
+          "sourceUrl": "https://sec.gov.gh/public-notice-warning-against-yepbit-exchange-and-bonchat-platforms-suspected-fraudulent-investment-schemes/"
+        },
+        {
+          "name": "BonChat",
+          "sourceUrl": "https://sec.gov.gh/public-notice-warning-against-yepbit-exchange-and-bonchat-platforms-suspected-fraudulent-investment-schemes/"
+        },
+        {
+          "name": "Mekanism Marketing Ltd",
+          "aliases": [
+            "Mekanism"
+          ],
+          "sourceUrl": "https://sec.gov.gh/wp-content/uploads/uploads/Public-Notices/PUBLIC%20NOTICE_MEKANISM%20MARKETING%20LTD-SEC_PN_001_02_2026.pdf"
+        },
+        {
+          "name": "Gold AI Rise Platform",
+          "aliases": [
+            "News GH"
+          ],
+          "sourceUrl": "https://sec.gov.gh/public-notice-list-of-entities-operating-without-a-license/"
+        }
+      ],
+      "todo": "The SEC list of 23 entities is only partly captured here (first 10 + later notices). Integrations/engine task in P4: transcribe the full list from the SEC notice and re-check quarterly."
+    },
+    {
+      "id": "gh-csa-investment-aliases",
+      "issuer": "Cyber Security Authority, Ghana",
+      "matchRule": "investment-context-only",
+      "note": "Names the CSA says fraudulent online investment schemes have used (they change often).",
+      "entries": [
+        {
+          "name": "Darazz",
+          "sourceUrl": "https://csa.gov.gh/cert-gh-alert45.php"
+        },
+        {
+          "name": "Daily trade",
+          "sourceUrl": "https://csa.gov.gh/cert-gh-alert45.php"
+        },
+        {
+          "name": "Ghstore",
+          "sourceUrl": "https://csa.gov.gh/cert-gh-alert45.php"
+        },
+        {
+          "name": "KUKA",
+          "sourceUrl": "https://csa.gov.gh/cert-gh-alert45.php"
+        },
+        {
+          "name": "Edollar",
+          "sourceUrl": "https://csa.gov.gh/cert-gh-alert45.php"
+        }
+      ]
+    }
+  ],
+  "reportTo": [
+    {
+      "id": "gh-csa-report",
+      "name": "Cyber Security Authority (CSA): 24-hour reporting point",
+      "for": [
+        "all"
+      ],
+      "channels": [
+        {
+          "type": "phone",
+          "value": "292"
+        },
+        {
+          "type": "sms",
+          "value": "292"
+        },
+        {
+          "type": "whatsapp",
+          "value": "+233501603111"
+        },
+        {
+          "type": "email",
+          "value": "report@csa.gov.gh"
+        }
+      ],
+      "tip": "The CSA encourages calling 292 to check a suspicious transaction BEFORE sending money.",
+      "sourceUrl": "https://csa.gov.gh/cert-gh-alert32.php"
+    },
+    {
+      "id": "gh-sec-verify",
+      "name": "Securities and Exchange Commission (SEC): verify a firm or report a scheme",
+      "for": [
+        "investment"
+      ],
+      "channels": [
+        {
+          "type": "phone",
+          "value": "0800100065"
+        },
+        {
+          "type": "phone",
+          "value": "0302768970"
+        },
+        {
+          "type": "email",
+          "value": "info@sec.gov.gh"
+        },
+        {
+          "type": "web",
+          "value": "https://sec.gov.gh/complaint/"
+        }
+      ],
+      "sourceUrl": "https://sec.gov.gh/investment-scam-alert-rise-of-fraudulent-investment-schemes-in-ghana/"
+    },
+    {
+      "id": "gh-momo-report",
+      "name": "MTN MoMo: report fraud",
+      "for": [
+        "payment",
+        "credentials"
+      ],
+      "channels": [
+        {
+          "type": "ussd",
+          "value": "*170# → 6 (My Wallet) → 4 (Report Fraud)"
+        },
+        {
+          "type": "email",
+          "value": "mmfraudteam.GH@mtn.com"
+        }
+      ],
+      "note": "For Telecel Cash / AT Money users: TODO, add their official fraud channels once verified from official sources.",
+      "sourceUrl": "https://help-center.mtn.com.gh/hc/en-us/articles/10592692795026-How-do-I-report-Mobile-Money-fraud"
+    },
+    {
+      "id": "gh-verify-gaf",
+      "name": "Ghana Armed Forces: official recruitment portal",
+      "for": [
+        "job"
+      ],
+      "channels": [
+        {
+          "type": "web",
+          "value": "https://apply.mil.gh"
+        }
+      ],
+      "sourceUrl": "https://csa.gov.gh/cert-gh-alert40.php"
+    }
+  ],
+  "brands": [
+    {
+      "name": "MTN Ghana",
+      "domains": [
+        "mtn.com.gh"
+      ]
+    },
+    {
+      "name": "Cyber Security Authority",
+      "domains": [
+        "csa.gov.gh"
+      ]
+    },
+    {
+      "name": "SEC Ghana",
+      "domains": [
+        "sec.gov.gh"
+      ]
+    },
+    {
+      "name": "Ghana Armed Forces",
+      "domains": [
+        "mil.gh"
+      ]
+    }
+  ],
+  "brandsTodo": "Add official domains for Telecel, AT, major banks, GRA, Ghana Post etc., but only after verifying each one on an official source.",
+  "sources": [
+    {
+      "key": "csa_contact",
+      "url": "https://csa.gov.gh/cert-gh-alert32.php"
+    },
+    {
+      "key": "csa_recruit",
+      "url": "https://csa.gov.gh/cert-gh-alert40.php"
+    },
+    {
+      "key": "csa_invest",
+      "url": "https://csa.gov.gh/cert-gh-alert45.php"
+    },
+    {
+      "key": "csa_whatsapp",
+      "url": "https://csa.gov.gh/cert-gh-alert27.php"
+    },
+    {
+      "key": "csa_bizimp",
+      "url": "https://csa.gov.gh/cert-gh-alert44.php"
+    },
+    {
+      "key": "sec_alert",
+      "url": "https://sec.gov.gh/investment-scam-alert-rise-of-fraudulent-investment-schemes-in-ghana/"
+    },
+    {
+      "key": "sec_list23",
+      "url": "https://sec.gov.gh/?p=32549"
+    },
+    {
+      "key": "sec_yepbit",
+      "url": "https://sec.gov.gh/public-notice-warning-against-yepbit-exchange-and-bonchat-platforms-suspected-fraudulent-investment-schemes/"
+    },
+    {
+      "key": "sec_mekanism",
+      "url": "https://sec.gov.gh/wp-content/uploads/uploads/Public-Notices/PUBLIC%20NOTICE_MEKANISM%20MARKETING%20LTD-SEC_PN_001_02_2026.pdf"
+    },
+    {
+      "key": "sec_newsgh",
+      "url": "https://sec.gov.gh/public-notice-list-of-entities-operating-without-a-license/"
+    },
+    {
+      "key": "sec_2018",
+      "url": "https://sec.gov.gh/wp-content/uploads/Public-Notices/PUBLIC-NOTICE-ON-FINANCIAL-INVESTMENT-SCHEMES-AND-PRODUCTS-BY-UNLICENSED-ENTITIES.pdf"
+    },
+    {
+      "key": "mtn_fraud",
+      "url": "https://help-center.mtn.com.gh/hc/en-us/articles/10592692795026-How-do-I-report-Mobile-Money-fraud"
+    },
+    {
+      "key": "mtn_fraud_types",
+      "url": "https://help-center.mtn.com.gh/hc/en-us/articles/4405588071314-How-do-I-report-Mobile-Money-MoMo-fraud"
+    }
+  ]
+}

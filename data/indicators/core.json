@@ -1,0 +1,992 @@
+{
+  "version": "0.1.0",
+  "scoring": {
+    "weights": {
+      "critical": 10,
+      "high": 4,
+      "medium": 2,
+      "low": 1
+    },
+    "thresholds": {
+      "high": 7,
+      "suspicious": 3
+    },
+    "rules": [
+      "Any confirmed critical indicator => high",
+      "AI may raise by at most one band with evidence; never lowers a critical hit",
+      "Lowest level is 'low', never 'safe'"
+    ]
+  },
+  "indicators": [
+    {
+      "id": "credential-request",
+      "name": "Asks for a code, PIN or password",
+      "category": "credentials",
+      "severity": "critical",
+      "weight": 10,
+      "why": "Real banks, mobile-money providers and apps never ask you to share a one-time code, PIN or password. Whoever has it can take over your account or money.",
+      "appliesTo": [
+        "message",
+        "link",
+        "image",
+        "job",
+        "investment",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "otp",
+          "one-time",
+          "one time code",
+          "verification code",
+          "pin",
+          "password",
+          "passcode",
+          "6-digit code",
+          "security code",
+          "confirm your code"
+        ],
+        "features": [
+          "requests_secret_code"
+        ]
+      },
+      "llmHint": "Flag only when the sender asks the user to SEND/SHARE/ENTER a secret. A message that merely delivers a code with 'do not share' is legitimate behaviour.",
+      "recommendations": [
+        "dont-share-codes",
+        "contact-provider-now",
+        "change-passwords-2fa"
+      ]
+    },
+    {
+      "id": "remote-access-request",
+      "name": "Asks you to install a remote-control app",
+      "category": "credentials",
+      "severity": "critical",
+      "weight": 10,
+      "why": "Remote-access apps let a stranger control your phone or computer, including your banking apps.",
+      "appliesTo": [
+        "message",
+        "link",
+        "image",
+        "job",
+        "investment",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "anydesk",
+          "teamviewer",
+          "rustdesk",
+          "quick support",
+          "screen share",
+          "install this app"
+        ],
+        "features": []
+      },
+      "llmHint": "Flag requests to install or open remote-access/screen-sharing tools for 'support' or 'refund'.",
+      "recommendations": [
+        "dont-install-remote",
+        "contact-provider-now"
+      ]
+    },
+    {
+      "id": "safe-browsing-flagged",
+      "name": "Link is on Google's unsafe list",
+      "category": "link-reputation",
+      "severity": "critical",
+      "weight": 10,
+      "why": "Google Safe Browsing lists this link as a suspected phishing or malware site. Protection isn't perfect, but this is a strong warning.",
+      "appliesTo": [
+        "link",
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [],
+        "features": [
+          "safe_browsing_match"
+        ]
+      },
+      "llmHint": "Set by URL intel only. Never by the AI.",
+      "recommendations": [
+        "dont-click",
+        "report-local"
+      ],
+      "attribution": "Advisory provided by Google"
+    },
+    {
+      "id": "lookalike-domain",
+      "name": "Link imitates a known brand",
+      "category": "link-reputation",
+      "severity": "high",
+      "weight": 4,
+      "why": "The web address looks like a well-known company's but isn't theirs. Scammers copy names with small changes to trick you.",
+      "appliesTo": [
+        "link",
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [],
+        "features": [
+          "lookalike_of_brand"
+        ]
+      },
+      "llmHint": "Set by URL intel; AI may explain it.",
+      "recommendations": [
+        "dont-click",
+        "verify-official-channel"
+      ]
+    },
+    {
+      "id": "new-domain",
+      "name": "Website was created very recently",
+      "category": "link-reputation",
+      "severity": "medium",
+      "weight": 2,
+      "why": "Scam sites are usually brand new because they get shut down quickly. This site is less than 30 days old.",
+      "appliesTo": [
+        "link",
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [],
+        "features": [
+          "domain_age_days_lt_30"
+        ]
+      },
+      "llmHint": "Set by URL intel.",
+      "recommendations": [
+        "verify-official-channel"
+      ]
+    },
+    {
+      "id": "link-shortener",
+      "name": "Link hides its real destination",
+      "category": "link-reputation",
+      "severity": "low",
+      "weight": 1,
+      "why": "Shortened links hide where they really go. We followed it to see the real address.",
+      "appliesTo": [
+        "link",
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [],
+        "features": [
+          "is_shortener"
+        ]
+      },
+      "llmHint": "Set by URL intel.",
+      "recommendations": [
+        "dont-click"
+      ]
+    },
+    {
+      "id": "upfront-fee-job",
+      "name": "You must pay to get a job",
+      "category": "job",
+      "severity": "high",
+      "weight": 4,
+      "why": "Genuine employers don't charge for applications, forms, training, medicals or uniforms. Paying to get hired is the classic job-scam pattern.",
+      "appliesTo": [
+        "job",
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "registration fee",
+          "application fee",
+          "training fee",
+          "processing fee",
+          "medical fee",
+          "uniform fee",
+          "pay to start",
+          "form fee"
+        ],
+        "features": [
+          "job_context",
+          "payment_request"
+        ]
+      },
+      "llmHint": "Flag any payment requested from a job applicant before employment.",
+      "recommendations": [
+        "never-pay-for-job",
+        "verify-official-channel",
+        "report-local"
+      ]
+    },
+    {
+      "id": "guaranteed-high-returns",
+      "name": "Promises big guaranteed returns",
+      "category": "investment",
+      "severity": "high",
+      "weight": 4,
+      "why": "No legitimate investment guarantees high returns. Promises like 'double your money' or 20–40% a month are the main sign of a Ponzi scheme.",
+      "appliesTo": [
+        "investment",
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "guaranteed",
+          "double your money",
+          "risk-free",
+          "no risk",
+          "daily profit",
+          "% weekly",
+          "% monthly",
+          "% per day",
+          "returns guaranteed"
+        ],
+        "features": [
+          "high_return_percentage",
+          "short_timeframe"
+        ]
+      },
+      "llmHint": "Flag guaranteed or unrealistically high returns (roughly >5%/month or any 'guaranteed' profit).",
+      "recommendations": [
+        "dont-pay",
+        "check-regulator",
+        "report-local"
+      ]
+    },
+    {
+      "id": "recruitment-earnings",
+      "name": "Earnings come from recruiting others",
+      "category": "investment",
+      "severity": "high",
+      "weight": 4,
+      "why": "If you mainly earn by bringing in new people, the scheme pays old members with new members' money until it collapses.",
+      "appliesTo": [
+        "investment",
+        "job",
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "refer",
+          "referral bonus",
+          "invite friends",
+          "downline",
+          "level 1",
+          "team commission",
+          "recruit"
+        ],
+        "features": []
+      },
+      "llmHint": "Flag when income depends primarily on recruiting participants.",
+      "recommendations": [
+        "dont-pay",
+        "check-regulator"
+      ]
+    },
+    {
+      "id": "task-based-earning",
+      "name": "Paid for simple online 'tasks'",
+      "category": "job",
+      "severity": "high",
+      "weight": 4,
+      "why": "'Like videos, rate products, get paid' offers usually pay small amounts at first, then demand deposits to unlock bigger tasks.",
+      "appliesTo": [
+        "job",
+        "investment",
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "tasks",
+          "like and earn",
+          "rate products",
+          "daily tasks",
+          "optimize orders",
+          "recharge to unlock",
+          "vip level"
+        ],
+        "features": []
+      },
+      "llmHint": "Flag task/optimization job offers that require deposits or 'recharges'.",
+      "recommendations": [
+        "dont-pay",
+        "never-pay-for-job"
+      ]
+    },
+    {
+      "id": "unusual-payment-method",
+      "name": "Wants payment in a hard-to-trace way",
+      "category": "payment",
+      "severity": "high",
+      "weight": 4,
+      "why": "Gift cards, crypto, or transfers to a personal account or mobile-money number can't be reversed, which is why scammers ask for them.",
+      "appliesTo": [
+        "message",
+        "link",
+        "image",
+        "job",
+        "investment",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "gift card",
+          "itunes card",
+          "steam card",
+          "usdt",
+          "bitcoin",
+          "crypto wallet",
+          "send to this number",
+          "personal account",
+          "western union"
+        ],
+        "features": [
+          "payment_request"
+        ]
+      },
+      "llmHint": "Flag requests to pay by gift cards, crypto, or to a private individual's account for a supposed company/service.",
+      "recommendations": [
+        "dont-pay",
+        "contact-provider-now"
+      ]
+    },
+    {
+      "id": "authority-impersonation",
+      "name": "Claims to be a bank, government, police or service provider",
+      "category": "impersonation",
+      "severity": "high",
+      "weight": 4,
+      "why": "Scammers pretend to be organisations you trust so you'll obey without checking. Contact the organisation yourself through its official number or app.",
+      "appliesTo": [
+        "message",
+        "link",
+        "image",
+        "job",
+        "investment",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "customer care",
+          "security team",
+          "bank",
+          "police",
+          "tax",
+          "customs",
+          "government",
+          "support team",
+          "official"
+        ],
+        "features": [
+          "claims_institution"
+        ]
+      },
+      "llmHint": "Flag when the message claims to be from an institution AND makes a request (pay, share, click, call back). Don't flag mere mentions.",
+      "recommendations": [
+        "verify-official-channel",
+        "dont-share-codes"
+      ]
+    },
+    {
+      "id": "account-threat",
+      "name": "Threatens to block or close your account",
+      "category": "pressure",
+      "severity": "high",
+      "weight": 4,
+      "why": "'Your account will be suspended unless you act now' is designed to panic you into clicking or sharing details.",
+      "appliesTo": [
+        "message",
+        "link",
+        "image",
+        "job",
+        "investment",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "suspended",
+          "blocked",
+          "deactivated",
+          "locked",
+          "will be closed",
+          "unusual activity",
+          "verify your account"
+        ],
+        "features": []
+      },
+      "llmHint": "Flag threats of account loss tied to a demanded action.",
+      "recommendations": [
+        "verify-official-channel",
+        "dont-click"
+      ]
+    },
+    {
+      "id": "prize-or-refund-bait",
+      "name": "You 'won' something or are owed money, but must pay or click first",
+      "category": "bait",
+      "severity": "high",
+      "weight": 4,
+      "why": "Real prizes and refunds don't require a fee or your login details to release them.",
+      "appliesTo": [
+        "message",
+        "link",
+        "image",
+        "job",
+        "investment",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "you have won",
+          "winner",
+          "congratulations",
+          "claim your prize",
+          "refund",
+          "compensation",
+          "unclaimed",
+          "lottery",
+          "inheritance"
+        ],
+        "features": []
+      },
+      "llmHint": "Flag unexpected winnings/refunds/inheritances that require payment, details, or clicking.",
+      "recommendations": [
+        "dont-pay",
+        "dont-click"
+      ]
+    },
+    {
+      "id": "wrong-transfer-reversal",
+      "name": "'I sent money to you by mistake'",
+      "category": "payment",
+      "severity": "high",
+      "weight": 4,
+      "why": "A fake 'credit' message is followed by a plea to send the money back. Check your real balance in the official app; the money was never sent.",
+      "appliesTo": [
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "sent by mistake",
+          "wrong transfer",
+          "wrong number",
+          "reverse",
+          "send it back",
+          "mistakenly sent"
+        ],
+        "features": []
+      },
+      "llmHint": "Flag requests to return money supposedly sent in error.",
+      "recommendations": [
+        "check-real-balance",
+        "dont-pay"
+      ]
+    },
+    {
+      "id": "blackmail-threat",
+      "name": "Threatens to leak private images or information",
+      "category": "extortion",
+      "severity": "critical",
+      "weight": 10,
+      "why": "Paying a blackmailer rarely makes it stop. Stop replying, keep the evidence, and get help. You are not alone.",
+      "appliesTo": [
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "intimate",
+          "nude",
+          "video of you",
+          "leak",
+          "expose",
+          "pay or",
+          "release your"
+        ],
+        "features": []
+      },
+      "llmHint": "Flag sextortion/blackmail. Use a calm, supportive tone in explanations.",
+      "recommendations": [
+        "dont-pay",
+        "preserve-evidence",
+        "talk-to-someone",
+        "report-local"
+      ]
+    },
+    {
+      "id": "urgency-pressure",
+      "name": "Pushes you to act immediately",
+      "category": "pressure",
+      "severity": "medium",
+      "weight": 2,
+      "why": "Tight deadlines stop you from thinking or checking. Legitimate organisations give you time.",
+      "appliesTo": [
+        "message",
+        "link",
+        "image",
+        "job",
+        "investment",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "urgent",
+          "immediately",
+          "within 24 hours",
+          "within 2 hours",
+          "today only",
+          "act now",
+          "final notice",
+          "last chance",
+          "expires"
+        ],
+        "features": [
+          "deadline"
+        ]
+      },
+      "llmHint": "Flag artificial deadlines or pressure.",
+      "recommendations": [
+        "slow-down"
+      ]
+    },
+    {
+      "id": "secrecy-request",
+      "name": "Asks you to keep it secret",
+      "category": "pressure",
+      "severity": "medium",
+      "weight": 2,
+      "why": "Scammers ask for secrecy so nobody can warn you.",
+      "appliesTo": [
+        "message",
+        "link",
+        "image",
+        "job",
+        "investment",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "don't tell",
+          "do not tell",
+          "keep this confidential",
+          "between us",
+          "secret"
+        ],
+        "features": []
+      },
+      "llmHint": "",
+      "recommendations": [
+        "talk-to-someone"
+      ]
+    },
+    {
+      "id": "move-to-private-chat",
+      "name": "Moves you to WhatsApp/Telegram",
+      "category": "channel",
+      "severity": "medium",
+      "weight": 2,
+      "why": "Being moved off an official platform to a private chat removes protections and makes the scammer harder to trace.",
+      "appliesTo": [
+        "message",
+        "link",
+        "image",
+        "job",
+        "investment",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "whatsapp me",
+          "telegram",
+          "dm me",
+          "text me on",
+          "join our group",
+          "contact hr on whatsapp"
+        ],
+        "features": []
+      },
+      "llmHint": "",
+      "recommendations": [
+        "verify-official-channel"
+      ]
+    },
+    {
+      "id": "personal-documents-request",
+      "name": "Asks for ID documents or personal details",
+      "category": "identity",
+      "severity": "medium",
+      "weight": 2,
+      "why": "Copies of your ID, passport or certificates can be used for identity theft and to open accounts in your name.",
+      "appliesTo": [
+        "message",
+        "link",
+        "image",
+        "job",
+        "investment",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "id card",
+          "national id",
+          "passport",
+          "bvn",
+          "ssn",
+          "date of birth",
+          "selfie with id",
+          "scan of"
+        ],
+        "features": []
+      },
+      "llmHint": "Flag requests for identity documents from unverified parties.",
+      "recommendations": [
+        "protect-identity",
+        "verify-official-channel"
+      ]
+    },
+    {
+      "id": "too-good-to-be-true-offer",
+      "name": "Offer is far better than normal",
+      "category": "bait",
+      "severity": "medium",
+      "weight": 2,
+      "why": "Very high pay for little work, or huge discounts, are used to make you ignore warning signs.",
+      "appliesTo": [
+        "job",
+        "investment",
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "no experience needed",
+          "earn $",
+          "work from home",
+          "per day",
+          "huge discount",
+          "90% off"
+        ],
+        "features": []
+      },
+      "llmHint": "",
+      "recommendations": [
+        "verify-official-channel"
+      ]
+    },
+    {
+      "id": "unsolicited-offer",
+      "name": "Offer you didn't ask for",
+      "category": "channel",
+      "severity": "low",
+      "weight": 1,
+      "why": "Unexpected job or investment offers from strangers are a common starting point for scams.",
+      "appliesTo": [
+        "job",
+        "investment",
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "you have been selected",
+          "we found your cv",
+          "shortlisted"
+        ],
+        "features": []
+      },
+      "llmHint": "",
+      "recommendations": []
+    },
+    {
+      "id": "free-email-for-company",
+      "name": "Company contact uses a free email address",
+      "category": "identity",
+      "severity": "medium",
+      "weight": 2,
+      "why": "Real companies normally use their own email domain, not Gmail or Yahoo, for hiring or payments.",
+      "appliesTo": [
+        "job",
+        "investment",
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "@gmail.com",
+          "@yahoo.com",
+          "@outlook.com",
+          "@hotmail.com"
+        ],
+        "features": [
+          "claims_institution"
+        ]
+      },
+      "llmHint": "",
+      "recommendations": [
+        "verify-official-channel"
+      ]
+    },
+    {
+      "id": "unverifiable-entity",
+      "name": "No way to verify who they are",
+      "category": "identity",
+      "severity": "low",
+      "weight": 1,
+      "why": "No real address, registration or licence number, or named contact person was given, so the claims can't be checked.",
+      "appliesTo": [
+        "job",
+        "investment"
+      ],
+      "signals": {
+        "keywords": [],
+        "features": []
+      },
+      "llmHint": "Use for job/investment offers lacking verifiable details; describe exactly what is missing.",
+      "recommendations": [
+        "check-regulator",
+        "verify-official-channel"
+      ]
+    },
+    {
+      "id": "generic-greeting",
+      "name": "Generic greeting",
+      "category": "style",
+      "severity": "low",
+      "weight": 1,
+      "why": "'Dear customer' instead of your name suggests a mass message. Weak on its own.",
+      "appliesTo": [
+        "message",
+        "image",
+        "other"
+      ],
+      "signals": {
+        "keywords": [
+          "dear customer",
+          "dear user",
+          "dear sir/madam",
+          "dear valued"
+        ],
+        "features": []
+      },
+      "llmHint": "Weak signal; never the only reason for suspicious.",
+      "recommendations": []
+    }
+  ],
+  "recommendations": [
+    {
+      "id": "dont-share-codes",
+      "title": "Don't share any code, PIN or password",
+      "body": "No real company will ever ask for them. If you already shared one, act on the next step now.",
+      "urgency": "now"
+    },
+    {
+      "id": "contact-provider-now",
+      "title": "Call your bank or provider using the official number",
+      "body": "Use the number on your card, the official app or the official website, not any number in this message. Ask them to secure your account.",
+      "urgency": "now"
+    },
+    {
+      "id": "change-passwords-2fa",
+      "title": "Change your password and turn on two-step verification",
+      "body": "Start with the affected account, then any account that uses the same password.",
+      "urgency": "soon"
+    },
+    {
+      "id": "dont-install-remote",
+      "title": "Don't install the app they asked for",
+      "body": "If you already did, uninstall it, disconnect from the internet, and contact your bank.",
+      "urgency": "now"
+    },
+    {
+      "id": "dont-click",
+      "title": "Don't open the link",
+      "body": "If you already opened it, don't enter any details. If you did, change that password now.",
+      "urgency": "now"
+    },
+    {
+      "id": "dont-pay",
+      "title": "Don't send any money",
+      "body": "Payments to scammers are very hard to recover. If you already paid, contact your bank or mobile-money provider immediately.",
+      "urgency": "now"
+    },
+    {
+      "id": "never-pay-for-job",
+      "title": "Never pay to get a job",
+      "body": "Genuine employers don't charge applicants for forms, training, medicals or uniforms.",
+      "urgency": "now"
+    },
+    {
+      "id": "verify-official-channel",
+      "title": "Check with the organisation directly",
+      "body": "Find their official website or number yourself (not from this message) and ask if this is real.",
+      "urgency": "soon"
+    },
+    {
+      "id": "check-regulator",
+      "title": "Check the company with the financial regulator",
+      "body": "Licensed investment firms are listed by the regulator in your country. If it's not listed, don't invest.",
+      "urgency": "soon"
+    },
+    {
+      "id": "check-real-balance",
+      "title": "Check your real balance in the official app",
+      "body": "Fake 'credit' messages are often sent from ordinary phone numbers. Your real balance is the only proof.",
+      "urgency": "now"
+    },
+    {
+      "id": "preserve-evidence",
+      "title": "Keep the evidence",
+      "body": "Take screenshots of messages, numbers, links and payment receipts before blocking. Authorities will ask for them.",
+      "urgency": "soon"
+    },
+    {
+      "id": "talk-to-someone",
+      "title": "Talk to someone you trust",
+      "body": "Scams rely on isolation. A second opinion helps, and you don't have to handle this alone.",
+      "urgency": "soon"
+    },
+    {
+      "id": "protect-identity",
+      "title": "Don't send copies of your ID",
+      "body": "If you already did, watch for accounts opened in your name and tell your bank.",
+      "urgency": "soon"
+    },
+    {
+      "id": "slow-down",
+      "title": "Slow down",
+      "body": "Real deadlines rarely come by text. Take time to check before you act.",
+      "urgency": "info"
+    },
+    {
+      "id": "report-local",
+      "title": "Report it",
+      "body": "Reporting helps authorities warn others and may help recover funds. See the reporting channels for your region below.",
+      "urgency": "soon"
+    }
+  ],
+  "brands": [
+    {
+      "name": "PayPal",
+      "domains": [
+        "paypal.com"
+      ]
+    },
+    {
+      "name": "Apple",
+      "domains": [
+        "apple.com",
+        "icloud.com"
+      ]
+    },
+    {
+      "name": "Google",
+      "domains": [
+        "google.com",
+        "gmail.com"
+      ]
+    },
+    {
+      "name": "Microsoft",
+      "domains": [
+        "microsoft.com",
+        "live.com",
+        "outlook.com",
+        "office.com"
+      ]
+    },
+    {
+      "name": "Amazon",
+      "domains": [
+        "amazon.com"
+      ]
+    },
+    {
+      "name": "Netflix",
+      "domains": [
+        "netflix.com"
+      ]
+    },
+    {
+      "name": "Meta / Facebook",
+      "domains": [
+        "facebook.com",
+        "meta.com"
+      ]
+    },
+    {
+      "name": "Instagram",
+      "domains": [
+        "instagram.com"
+      ]
+    },
+    {
+      "name": "WhatsApp",
+      "domains": [
+        "whatsapp.com"
+      ]
+    },
+    {
+      "name": "DHL",
+      "domains": [
+        "dhl.com"
+      ]
+    },
+    {
+      "name": "FedEx",
+      "domains": [
+        "fedex.com"
+      ]
+    },
+    {
+      "name": "UPS",
+      "domains": [
+        "ups.com"
+      ]
+    },
+    {
+      "name": "Binance",
+      "domains": [
+        "binance.com"
+      ]
+    },
+    {
+      "name": "LinkedIn",
+      "domains": [
+        "linkedin.com"
+      ]
+    }
+  ],
+  "shorteners": [
+    "bit.ly",
+    "tinyurl.com",
+    "t.co",
+    "goo.gl",
+    "ow.ly",
+    "is.gd",
+    "buff.ly",
+    "cutt.ly",
+    "rb.gy",
+    "shorturl.at",
+    "t.ly",
+    "s.id",
+    "tiny.cc"
+  ]
+}
