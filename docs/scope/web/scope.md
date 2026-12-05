@@ -40,7 +40,7 @@ Hero with the checker box, 3D glass shield with a live poster, the "Anatomy of a
   - [ ] Preview proof (demo samples, 11th request refused)
 - [ ] Verify it: `/check verify analyze api route`
 - [ ] Review it: `/check review analyze api route`
-- [ ] Test it: `/test analyze api route`
+- [x] Test it: `/test analyze api route`
 spec [0001](../../specs/web/0001-analyze-api-route.md) · code in `apps/web/app/api/analyze/`, `apps/web/lib/engine/`
 
 ### 2. Check page

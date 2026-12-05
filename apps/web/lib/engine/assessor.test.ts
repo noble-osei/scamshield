@@ -10,7 +10,7 @@ afterEach(() => {
   resetAssessorCache();
 });
 
-describe('getAssessor', () => {
+describe('getAssessor (AC-6, AC-7)', () => {
   it('is undefined when AI_PROVIDER is not google', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(
@@ -49,7 +49,7 @@ describe('getAssessor', () => {
   });
 });
 
-describe('trackAssessor', () => {
+describe('trackAssessor (AC-6, AC-8)', () => {
   it('reports off when no assessor is configured', () => {
     expect(trackAssessor(undefined).outcome()).toBe('off');
   });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { catalog, regions } from './catalog';
 
-describe('engine catalog', () => {
+describe('engine catalog (AC-1, AC-2)', () => {
   it('loads and validates the core catalog once', () => {
     expect(catalog.indicators.length).toBeGreaterThan(0);
   });

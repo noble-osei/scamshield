@@ -34,7 +34,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe('createArcjetGuard', () => {
+describe('createArcjetGuard (AC-4, AC-5, AC-10)', () => {
   it('is unconfigured without a key, and never calls Arcjet', async () => {
     const guard = createArcjetGuard(() => undefined);
     expect(await guard(req)).toEqual({ kind: 'unconfigured' });
