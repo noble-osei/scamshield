@@ -1,0 +1,49 @@
+/*
+ * The DEFAULT state of everything here is the FINAL annotated state (highlights drawn,
+ * cards and result visible). No-JS and prefers-reduced-motion users see exactly that.
+ * GSAP only rewinds it to the "before" state inside the motion-allowed media queries.
+ */
+.mark {
+  /* Two background layers: [0] the tint, [1] a 2px underline. GSAP animates background-size. */
+  color: var(--text);
+  padding: 2px 4px 4px;
+  margin: 0 -2px;
+  border-radius: 4px;
+  background-repeat: no-repeat;
+  background-position:
+    left center,
+    left bottom;
+  background-size:
+    100% 100%,
+    100% 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.amber {
+  background-image:
+    linear-gradient(var(--evidence-bg-suspicious), var(--evidence-bg-suspicious)),
+    linear-gradient(var(--risk-suspicious), var(--risk-suspicious));
+}
+
+.red {
+  background-image:
+    linear-gradient(var(--evidence-bg), var(--evidence-bg)),
+    linear-gradient(var(--risk-high), var(--risk-high));
+}
+
+/* Desktop pin mode (set by JS): one viewport tall, cards and result share one grid cell. */
+.root[data-mode='pin'] {
+  display: flex;
+  align-items: center;
+  height: 100vh;
+  padding-block: 0;
+}
+
+.root[data-mode='pin'] .stack {
+  display: grid;
+}
+
+.root[data-mode='pin'] .stack > * {
+  grid-area: 1 / 1;
+}
