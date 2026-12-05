@@ -81,7 +81,7 @@ The network side of link checks, injected into the engine: safe redirect resolut
   - [ ] Injected into `/api/analyze`, preview proof
 - [ ] Verify it: `/check verify link intel client`
 - [ ] Review it: `/check review link intel client`
-- [ ] Test it: `/test link intel client`
+- [x] Test it: `/test link intel client`
 spec [_root/0001](../../specs/_root/0001-link-intel.md) · code in `apps/web/lib/link-intel/`
 
 ### 5. Regions API
