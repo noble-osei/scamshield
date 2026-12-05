@@ -9,7 +9,7 @@ export const COLOR_TOKENS = [
   ['--border-strong', 'Dividers, focus-adjacent'],
   ['--text', 'Primary text'],
   ['--text-muted', 'Secondary text'],
-  ['--text-faint', 'Disabled, decorative, ≥24px only'],
+  ['--text-faint', 'Disabled, decorative, or ≥24px on --bg only'],
   ['--accent', 'Brand accent, used sparingly'],
   ['--accent-ink', 'Text on accent buttons'],
   ['--risk-low', 'Low risk only'],
