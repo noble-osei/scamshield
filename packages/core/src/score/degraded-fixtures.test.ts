@@ -80,22 +80,34 @@ describe('degraded mode (rules only) on the shipped fixtures', () => {
     expect(degraded(fixture('syn-legit-004')).features.features).not.toContain('payment_request');
   });
 
-  it('"password" in a genuine reset notice is a weak critical hit, counted at the high weight', () => {
+  it('a genuine reset notice mentioning "password" is not a credential request (A7)', () => {
     const { result } = degraded(fixture('syn-legit-016'));
-    expect(result.downgraded).toEqual(['credential-request']);
-    expect(result.weightSum).toBe(catalog.scoring.weights.high);
+    expect(result.downgraded).toEqual([]);
+    expect(result.risk).toBe('low');
   });
 
-  it('no legitimate fixture is scored high except the known keyword-noise case (AI rejects it)', () => {
-    const highLegit = fixtures
-      .filter((f) => f.expected === 'low' && degraded(f).result.risk === 'high')
+  it('no legitimate fixture is scored suspicious or high in degraded mode (A7)', () => {
+    const wrong = fixtures
+      .filter((f) => f.expected === 'low' && degraded(f).result.risk !== 'low')
       .map((f) => f.id);
-    expect(highLegit).toEqual(['syn-legit-007']);
+    expect(wrong).toEqual([]);
   });
 
-  it('is never worse than the recorded baseline (27 of 41)', () => {
+  it('no scam fixture is scored low in degraded mode (A7: zero false negatives)', () => {
+    // demo-4's only signal is URL intel (look-alike domain), which degraded mode doesn't have.
+    const urlIntelOnly = ['demo-4'];
+    const missed = fixtures
+      .filter(
+        (f) =>
+          f.expected !== 'low' && !urlIntelOnly.includes(f.id) && degraded(f).result.risk === 'low',
+      )
+      .map((f) => f.id);
+    expect(missed).toEqual([]);
+  });
+
+  it('is never worse than the recorded baseline (37 of 41)', () => {
     const correct = fixtures.filter((f) => degraded(f).result.risk === f.expected).length;
     expect(fixtures).toHaveLength(41);
-    expect(correct).toBeGreaterThanOrEqual(27);
+    expect(correct).toBeGreaterThanOrEqual(37);
   });
 });
