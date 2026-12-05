@@ -32,7 +32,7 @@ The lead (Michael) needs none.
 ## 2. Step by step
 
 ### Gemini (P1)
-1. aistudio.google.com → **Get API key** → Create API key. Make two: `scamshield-dev` and `scamshield-prod`.
+1. aistudio.google.com → **Get API key** → Create API key. Make two, **each in its own Google Cloud project**: the dev key in project `scamshield`, the prod key in project `scamshield-prod` (done 2026-12-05). Free-tier limits are counted per project, not per key, so this keeps agents' eval runs from using up production's daily quota. On a demo day, don't run live evals.
 2. In AI Studio's model list, copy the exact id of the current Flash model into `AI_MODEL`. Don't guess it: model ids change and old ones are shut down.
 3. Free tier: requests can be used to improve Google's products. That's acceptable for synthetic/dev data; recheck before real users.
 4. **The free tier is rate-limited per model, and the limits are small:** requests per minute (RPM) and requests per **day** (RPD), counted per project and per model. Exceeding either returns HTTP 429 with the message "You exceeded your current quota", which reads like "out of money" but usually means "slow down" (RPM, the response carries a short `retryDelay`) or "used today's allowance" (RPD, `retryDelay` of hours). A wrong model id returns 404. A 503 means the model is overloaded; retry.
