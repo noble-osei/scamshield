@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { AiAssessError } from './ai/assessor';
 import { analyze, LOW_RISK_LINE, type AnalyzeInput } from './analyze';
 import { loadCoreCatalog, loadRegionPack } from './catalog/loaders';
-import { AssessmentSchema, type LinkInfo } from './schemas/assessment';
-import type { AiAssessor, AiReview, AnalyzeDeps, UrlIntelClient } from './types';
+import { AssessmentSchema } from './schemas/assessment';
+import type { AiAssessor, AiReview, AnalyzeDeps, LinkNetworkInfo, UrlIntelClient } from './types';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const read = (rel: string): unknown => JSON.parse(readFileSync(join(root, rel), 'utf8'));
@@ -53,13 +53,11 @@ const failingAi: AiAssessor = {
 /** Fake URL intel: flags the PayPal lookalike from demo-4; everything else is unremarkable. */
 const lookalikeIntel: UrlIntelClient = {
   async inspect(urls) {
-    return urls.map((input): LinkInfo => ({
+    return urls.map((input): LinkNetworkInfo => ({
       input,
       hops: 0,
-      domain: new URL(input).hostname,
-      shortener: false,
       safeBrowsing: 'not-flagged',
-      ...(input.includes('paypa1') ? { lookalikeOf: 'PayPal', domainAgeDays: 3 } : {}),
+      ...(input.includes('paypa1') ? { domainAgeDays: 3 } : {}),
     }));
   },
 };
@@ -96,7 +94,11 @@ describe('analyze: the 5 demo samples', () => {
 
   it('demo-4 (lookalike PayPal link) needs URL intel AND the AI to reach high', async () => {
     const d = fixture('demo-4');
-    expect((await run(d)).risk).toBe('low'); // no URL intel: only the link text is visible
+    // No URL intel: the address check alone still flags the lookalike (A10), but one high hit is 4.
+    const offline = await run(d);
+    expect(offline.links[0]?.lookalikeOf).toBe('PayPal');
+    expect(offline.flags.map((f) => f.indicatorId)).toContain('lookalike-domain');
+    expect(offline.risk).toBe('suspicious');
     // Lookalike (high) + 3-day-old domain (medium) = 6, below the high threshold of 7.
     const rulesOnly = await run(d, { urlIntel: lookalikeIntel });
     expect(rulesOnly.risk).toBe('suspicious');
@@ -129,8 +131,6 @@ describe('analyze: the 5 demo samples', () => {
         return urls.map((input) => ({
           input,
           hops: 0,
-          domain: 'paypa1-account-restore.help',
-          shortener: false,
           safeBrowsing: 'flagged' as const,
         }));
       },
@@ -557,5 +557,97 @@ describe('analyze: input and injected deps', () => {
   it('short text lowers confidence even with a clean AI review', async () => {
     const a = await analyze({ text: 'Hi, call me.' }, { catalog, ai: fakeAi(review()) });
     expect(a.confidence).toBe('medium');
+  });
+});
+
+describe('analyze: link facts merge address checks and network facts (AC-6)', () => {
+  const link = (text: string, urlIntel?: UrlIntelClient) =>
+    analyze({ text }, { catalog, urlIntel }).then((a) => a.links);
+
+  it('sets lookalikeOf and shortener with no client at all', async () => {
+    const [a, b] = await link(
+      'Go to https://paypa1-account-restore.help/login or https://bit.ly/abc123',
+    );
+    expect(a).toMatchObject({
+      domain: 'paypa1-account-restore.help',
+      lookalikeOf: 'PayPal',
+      shortener: false,
+      hops: 0,
+      safeBrowsing: 'unavailable',
+    });
+    expect(a?.domainAgeDays).toBeUndefined();
+    expect(b).toMatchObject({ domain: 'bit.ly', shortener: true });
+    expect(b?.lookalikeOf).toBeUndefined();
+  });
+
+  it('keeps the address checks when the client throws', async () => {
+    const broken: UrlIntelClient = {
+      async inspect() {
+        throw new Error('network down');
+      },
+    };
+    const [a] = await link('Restore: https://paypa1-account-restore.help/login', broken);
+    expect(a?.lookalikeOf).toBe('PayPal');
+    expect(a?.safeBrowsing).toBe('unavailable');
+  });
+
+  it('merges network facts with the checks on the input host', async () => {
+    const client: UrlIntelClient = {
+      async inspect(urls) {
+        return urls.map((input) => ({
+          input,
+          finalUrl: 'https://example.org/landing',
+          hops: 2,
+          domainAgeDays: 12,
+          safeBrowsing: 'not-flagged' as const,
+        }));
+      },
+    };
+    const [a] = await link('Open https://bit.ly/abc123', client);
+    expect(a).toMatchObject({
+      input: 'https://bit.ly/abc123',
+      finalUrl: 'https://example.org/landing',
+      hops: 2,
+      domain: 'bit.ly',
+      domainAgeDays: 12,
+      shortener: true,
+      safeBrowsing: 'not-flagged',
+    });
+  });
+
+  it('flags a lookalike found only on the final host, and the shortener from the input host', async () => {
+    const client: UrlIntelClient = {
+      async inspect(urls) {
+        return urls.map((input) => ({
+          input,
+          finalUrl: 'https://paypa1-account-restore.help/login',
+          hops: 1,
+          safeBrowsing: 'unavailable' as const,
+        }));
+      },
+    };
+    const [a] = await link('Open https://bit.ly/abc123', client);
+    expect(a).toMatchObject({ domain: 'bit.ly', shortener: true, lookalikeOf: 'PayPal' });
+  });
+
+  it('an unusable finalUrl does not break the merge', async () => {
+    const client: UrlIntelClient = {
+      async inspect(urls) {
+        return urls.map((input) => ({
+          input,
+          finalUrl: 'not a url',
+          hops: 1,
+          safeBrowsing: 'unavailable' as const,
+        }));
+      },
+    };
+    const [a] = await link('Open https://bit.ly/abc123', client);
+    expect(a?.shortener).toBe(true);
+  });
+
+  it('a link the client did not report still gets its address checks', async () => {
+    const empty: UrlIntelClient = { inspect: async () => [] };
+    const [a] = await link('Restore: https://paypa1-account-restore.help/login', empty);
+    expect(a?.lookalikeOf).toBe('PayPal');
   });
 });

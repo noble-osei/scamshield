@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { locateQuote } from './ai/quotes';
 import { extract } from './extract';
+import { checkDomain } from './links';
 import { recommend } from './recommend';
 import { matchRules, officialListWording } from './rules';
 import { buildSupersedesMap } from './rules/supersedes';
@@ -11,10 +12,10 @@ import {
   type Flag,
   type LinkInfo,
 } from './schemas/assessment';
-import type { CoreCatalog } from './schemas/catalog';
+import type { CoreCatalog, RegionPack } from './schemas/catalog';
 import { AssessmentCategorySchema, type InputType, type RiskLevel } from './schemas/common';
 import { score } from './score';
-import type { AiReview, AnalyzeDeps, RuleHit } from './types';
+import type { AiReview, AnalyzeDeps, LinkNetworkInfo, RuleHit } from './types';
 import { formatRulesVersion } from './version';
 
 /** Engine version reported in `engine.version`. */
@@ -42,15 +43,46 @@ function inputTypeOf(input: AnalyzeInput, text: string): InputType {
   return input.url?.trim() && !input.text?.trim() ? 'url' : 'text';
 }
 
-/** What we know about a link when URL intel is missing or failed: nothing about reputation or age. */
-function unavailableLinks(urls: readonly { href: string; host: string }[], catalog: CoreCatalog) {
-  return urls.map((u): LinkInfo => ({
-    input: u.href,
-    hops: 0,
-    domain: u.host,
-    shortener: catalog.shorteners.includes(u.host),
-    safeBrowsing: 'unavailable',
-  }));
+function hostOf(url: string): string | undefined {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '').toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * One LinkInfo per link: the pure address checks (`checkDomain`, always run, offline) on the input
+ * host and on the final host after redirects, merged with whatever the network told us. Without
+ * network facts the link has no age and Safe Browsing is `unavailable`.
+ */
+function buildLinks(
+  urls: readonly { href: string; host: string }[],
+  network: readonly LinkNetworkInfo[],
+  catalog: CoreCatalog,
+  region: RegionPack | undefined,
+): LinkInfo[] {
+  const brands = [...catalog.brands, ...(region?.brands ?? [])];
+  return urls.map((u): LinkInfo => {
+    const net = network.find((n) => n.input === u.href);
+    const input = checkDomain(u.host, brands, catalog.shorteners);
+    const finalHost = net?.finalUrl ? hostOf(net.finalUrl) : undefined;
+    const final =
+      finalHost && finalHost !== u.host
+        ? checkDomain(finalHost, brands, catalog.shorteners)
+        : undefined;
+    const lookalikeOf = input.lookalikeOf ?? final?.lookalikeOf;
+    return {
+      input: u.href,
+      ...(net?.finalUrl ? { finalUrl: net.finalUrl } : {}),
+      hops: net?.hops ?? 0,
+      domain: u.host,
+      ...(net?.domainAgeDays !== undefined ? { domainAgeDays: net.domainAgeDays } : {}),
+      ...(lookalikeOf ? { lookalikeOf } : {}),
+      shortener: input.shortener,
+      safeBrowsing: net?.safeBrowsing ?? 'unavailable',
+    };
+  });
 }
 
 const SEVERITY_RANK = { critical: 0, high: 1, medium: 2, low: 3 } as const;
@@ -153,14 +185,15 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
 
   const toInspect = features.urls.filter((u) => features.urlsToAnalyze.includes(u.href));
   const unique = [...new Map(toInspect.map((u) => [u.href, u])).values()];
-  let links: LinkInfo[] = unavailableLinks(unique, catalog);
+  let network: LinkNetworkInfo[] = [];
   if (deps.urlIntel && features.urlsToAnalyze.length > 0) {
     try {
-      links = await deps.urlIntel.inspect(features.urlsToAnalyze);
+      network = await deps.urlIntel.inspect(features.urlsToAnalyze);
     } catch {
-      /* keep the "unavailable" links */
+      /* keep the offline address checks */
     }
   }
+  const links = buildLinks(unique, network, catalog, region);
 
   const hits = matchRules(
     { text, inputType, category: input.category, links },

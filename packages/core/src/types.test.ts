@@ -147,13 +147,13 @@ describe('interfaces', () => {
           urls.map((input) => ({
             input,
             hops: 0,
-            domain: 'x.example',
-            shortener: false,
             safeBrowsing: 'unavailable' as const,
           })),
       },
     };
-    expect((await deps.urlIntel!.inspect(['https://x.example']))[0]?.domain).toBe('x.example');
+    expect((await deps.urlIntel!.inspect(['https://x.example']))[0]?.input).toBe(
+      'https://x.example',
+    );
     expect(
       (
         await deps.ai!.assess(
