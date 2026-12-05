@@ -102,10 +102,26 @@
   border-radius: 2px;
   background: var(--border-strong);
 }
-.btnMute { left: -3px; top: 14%; height: 4%; }
-.btnVolUp { left: -3px; top: 21%; height: 8%; }
-.btnVolDown { left: -3px; top: 31%; height: 8%; }
-.btnPower { right: -3px; top: 24%; height: 12%; }
+.btnMute {
+  left: -3px;
+  top: 14%;
+  height: 4%;
+}
+.btnVolUp {
+  left: -3px;
+  top: 21%;
+  height: 8%;
+}
+.btnVolDown {
+  left: -3px;
+  top: 31%;
+  height: 8%;
+}
+.btnPower {
+  right: -3px;
+  top: 24%;
+  height: 12%;
+}
 
 /* Incoming bubble with a tail (bottom-left). */
 .bubble {
