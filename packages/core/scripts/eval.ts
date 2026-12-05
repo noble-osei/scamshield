@@ -103,14 +103,28 @@ if (values.live) {
   mode = 'live';
 }
 
-const { scored, degraded } = await runEval(items, {
-  catalog: core.data,
-  regions: { gh: gh.data },
-  ai,
-  urlIntel: quietUrlIntel,
-  loadImage,
-  afterItem: values.live ? () => new Promise((r) => setTimeout(r, THROTTLE_MS)) : undefined,
-});
+let run;
+try {
+  run = await runEval(items, {
+    catalog: core.data,
+    regions: { gh: gh.data },
+    ai,
+    urlIntel: quietUrlIntel,
+    loadImage,
+    afterItem: values.live ? () => new Promise((r) => setTimeout(r, THROTTLE_MS)) : undefined,
+  });
+} catch (err) {
+  // Holdout: never surface item ids or paths (e.g. an unreadable image's filename).
+  fail(
+    target.aggregateOnly
+      ? 'Holdout run failed while scoring an item (details withheld by design).'
+      : err instanceof Error
+        ? err.message
+        : String(err),
+    1,
+  );
+}
+const { scored, degraded } = run;
 const metrics: EvalMetrics = computeMetrics(scored);
 const wrong = misclassified(scored);
 
