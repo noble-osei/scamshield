@@ -112,7 +112,7 @@ Let people add a screenshot on `/check` the way they actually have one: drag and
 
 ### 9. Screenshot evidence boxes and link report card · needs a decision
 On `/result`, draw each image flag's evidence box over the screenshot, and give each link its own report card: final destination as observed, domain age, look alike match, shortener and the Safe Browsing status with Google's attribution.
-**Done when:** boxes sit on the right part of the screenshot at every width, each one tied to its flag; the screenshot stays in the browser only and is gone when the tab closes; a Google sourced warning uses qualifying language ("suspected", "may be"), says protection isn't perfect and shows "Advisory provided by Google" with the advisory link, and no other warning shows that attribution.
+**Done when:** boxes sit on the right part of the screenshot at every width, each one tied to its flag; the copy shown on `/result` is held in the browser only (not saved by the server, which processes the upload in memory per feature 7) and is gone when the tab closes; a Google sourced warning uses qualifying language ("suspected", "may be"), says protection isn't perfect and shows "Advisory provided by Google" with the advisory link, and no other warning shows that attribution.
 - [ ] Design it (spec): `/architect screenshot upload and evidence ui` (shared with feature 8)
 
 ## Legend

@@ -51,7 +51,7 @@ With AI on, two dev scams (syn-scam-030, syn-scam-031) dropped to low because th
 ## Phase 3: links and screenshots
 
 ### 4. Screenshot fixtures · needs a decision
-Ten screenshot samples with their expected risk level, flags and evidence boxes, so the vision path can be measured the way text is. They hold no real personal data.
+Ten screenshot samples with their expected risk level, flags and evidence boxes, so the vision path can be measured the way text is. They are synthetic (decided by the human, 2026-12-05): realistic SMS and WhatsApp screenshots rendered from made up messages, so they hold no real personal data.
 **Done when:** ten samples (scams and normal messages, Ghana relevant) sit beside the existing eval data with expected results; they pass the data schema tests; the holdout rule applies to them too.
 - [ ] Design it (spec): `/architect screenshot pipeline` (shared with web feature 7 and core feature 3)
 
