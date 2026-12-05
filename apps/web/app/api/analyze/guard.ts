@@ -2,10 +2,12 @@ import arcjet, { detectBot, shield, slidingWindow } from '@arcjet/next';
 
 export type GuardOutcome =
   | { kind: 'allow' }
-  /** Arcjet itself failed in a way that may pass (timeout, network, 5xx). The route fails open. */
+  /** Arcjet failed in a way known to be transient (`unavailable`, `deadline_exceeded`, `internal`, a thrown error). The route fails open. */
   | { kind: 'error' }
   /** Arcjet rejected our key (invalid or unauthorised). A config fault, so the route answers 503. */
   | { kind: 'key_rejected' }
+  /** Any other Arcjet error (unknown code, missing client IP or fingerprint). A setup fault, so the route answers 503. */
+  | { kind: 'config' }
   /** No ARCJET_KEY: the route answers 503 and never serves unprotected. */
   | { kind: 'unconfigured' }
   | { kind: 'deny'; cause: 'rate'; window: 'minute' | 'day'; retryAfterSeconds: number }
@@ -28,6 +30,8 @@ function buildClient(key: string) {
 
 /** Connect error codes Arcjet puts in front of the message, e.g. "[unauthenticated] unauthorized". */
 const KEY_FAULT_CODES = new Set(['unauthenticated', 'permission_denied']);
+/** The only Arcjet errors the route fails open on. Everything else is a fault that will not fix itself. */
+const TRANSIENT_CODES = new Set(['unavailable', 'deadline_exceeded', 'internal']);
 
 function errorCode(message: string): string {
   return /^\[([a-z_]+)\]/.exec(message)?.[1] ?? 'unknown';
@@ -53,7 +57,8 @@ export function createArcjetGuard(getKey: () => string | undefined): Guard {
         const code = decision.reason.isError() ? errorCode(decision.reason.message) : 'unknown';
         // Arcjet's own error code only, never request content.
         console.error(JSON.stringify({ route: 'analyze', arcjetErrorCode: code }));
-        return KEY_FAULT_CODES.has(code) ? { kind: 'key_rejected' } : { kind: 'error' };
+        if (KEY_FAULT_CODES.has(code)) return { kind: 'key_rejected' };
+        return TRANSIENT_CODES.has(code) ? { kind: 'error' } : { kind: 'config' };
       }
       if (!decision.isDenied()) return { kind: 'allow' };
       const { reason } = decision;

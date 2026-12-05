@@ -42,6 +42,8 @@ The lead (Michael) needs none.
 
 ### Arcjet (P2)
 1. app.arcjet.com → create two sites: `scamshield-dev` and `scamshield-prod`. Each site has its own key (`ajkey_…`).
+2. **Local runs (`pnpm dev`, `next start` on localhost) need `ARCJET_ENV=development`** in `.env.local`. Without it Arcjet finds no client IP on localhost and errors; `/api/analyze` then fails closed with `503 unavailable` (it fails open only on known transient Arcjet errors). On Vercel the IP is always present, so set nothing there. With the variable, Arcjet uses 127.0.0.1.
+3. Arcjet denies automated clients by design (`curl`, scripts, headless browsers get `403`), so test the route from a normal browser.
 
 ### Google Safe Browsing (P3)
 1. console.cloud.google.com → create a project `scamshield` → APIs & Services → Library → enable **Safe Browsing API**.

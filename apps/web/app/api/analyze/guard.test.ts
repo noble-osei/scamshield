@@ -83,16 +83,29 @@ describe('createArcjetGuard (AC-4, AC-5, AC-10)', () => {
     },
   );
 
+  it.each(['[unavailable] upstream down', '[deadline_exceeded] timeout', '[internal] boom'])(
+    'fails open on a known transient error: %s',
+    async (message) => {
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      protect.mockResolvedValue(decision({ errored: true, message }));
+      expect(await createArcjetGuard(() => 'k')(req)).toEqual({ kind: 'error' });
+      expect(spy).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it.each([
-    '[unavailable] upstream down',
-    '[deadline_exceeded] timeout',
-    '[internal] boom',
-    'unable to generate fingerprint: error generating identifier',
+    '[invalid_argument] bad request',
+    '[failed_precondition] not ready',
+    '[not_found] no such site',
+    '[resource_exhausted] quota',
+    '[cancelled] cancelled',
+    '[something_new] a code we have never seen',
+    'unable to generate fingerprint: error generating identifier - requested `ip` characteristic but the `ip` value was empty',
     undefined,
-  ])('fails open on a transient or unknown error: %s', async (message) => {
+  ])('fails closed on any other Arcjet error: %s', async (message) => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     protect.mockResolvedValue(decision({ errored: true, message }));
-    expect(await createArcjetGuard(() => 'k')(req)).toEqual({ kind: 'error' });
+    expect(await createArcjetGuard(() => 'k')(req)).toEqual({ kind: 'config' });
     expect(spy).toHaveBeenCalledTimes(1);
   });
 

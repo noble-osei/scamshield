@@ -313,6 +313,22 @@ describe('Arcjet (AC-4, AC-5, AC-10)', () => {
     expect(log.mock.calls[0]![0]).toMatchObject({ arcjet: 'error', arcjetError: 'transient' });
   });
 
+  it('fails closed with 503 on any other Arcjet setup error, analyze not called', async () => {
+    const { handle, log, analyzeSpy } = setup({ guard: { kind: 'config' } });
+    const res = await handle(post({ text: 'hi' }));
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toEqual({
+      code: 'unavailable',
+      message: ERROR_MESSAGE.unavailable,
+    });
+    expect(analyzeSpy).not.toHaveBeenCalled();
+    expect(log.mock.calls[0]![0]).toMatchObject({
+      status: 503,
+      arcjet: 'error',
+      arcjetError: 'config',
+    });
+  });
+
   it('fails closed with 503 when Arcjet rejects the key, analyze not called', async () => {
     const { handle, log, analyzeSpy } = setup({ guard: { kind: 'key_rejected' } });
     const res = await handle(post({ text: 'hi' }));

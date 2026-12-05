@@ -37,7 +37,7 @@ interface LogMeta {
   confidence?: string;
   degraded?: boolean;
   aiFailure?: AiOutcome;
-  arcjetError?: 'key_rejected' | 'transient';
+  arcjetError?: 'key_rejected' | 'config' | 'transient';
   errorName?: string;
 }
 
@@ -99,9 +99,9 @@ export function createAnalyzeHandler(deps: AnalyzeHandlerDeps) {
 
   async function run(request: Request, meta: LogMeta): Promise<Response> {
     const guard = await deps.guard(request);
-    if (guard.kind === 'unconfigured' || guard.kind === 'key_rejected') {
+    if (guard.kind === 'unconfigured' || guard.kind === 'key_rejected' || guard.kind === 'config') {
       meta.arcjet = 'error';
-      if (guard.kind === 'key_rejected') meta.arcjetError = 'key_rejected';
+      if (guard.kind !== 'unconfigured') meta.arcjetError = guard.kind;
       return errorResponse('unavailable', ERROR_MESSAGE.unavailable);
     }
     if (guard.kind === 'error') {
