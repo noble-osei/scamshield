@@ -160,4 +160,4 @@ Steps 1 and 3 can run in parallel. Step 2 follows 1. Step 4 follows 1 and 3.
 - `docs/project.md` §8 and §9: describe the multipart body, the 4 MB server cap and the two new error codes (step 2's PR).
 - `data/eval/README.md`: document `--images` and the screenshot files (step 3 and step 4 PRs).
 - If image checks drain the quota on demo day, consider counting an image check as 2 in Arcjet (lead decision then).
-- AC-8 and AC-9 (errors instead of a verdict for image only failures) are the lead's recommendation. They're in the human's P3 action item for confirmation.
+- AC-8 and AC-9 (errors instead of a verdict for image only failures) were confirmed by the human on 2026-12-06 (option A).
