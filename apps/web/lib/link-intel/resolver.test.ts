@@ -1,3 +1,4 @@
+import { BlockedAddressError } from './address';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CHAIN_BUDGET_MS,
@@ -127,6 +128,20 @@ describe('resolveChain, requests (AC-8)', () => {
     ]);
   });
 
+  it.each([
+    ['directly', () => new BlockedAddressError()],
+    [
+      'as the cause of a fetch failure',
+      () => new TypeError('fetch failed', { cause: new BlockedAddressError() }),
+    ],
+  ])('a connect time block %s marks the target refused, not failed', async (_label, make) => {
+    const { state } = await run('https://a.test/', ({ url }) => {
+      if (url === 'https://a.test/') return redirect('https://internal.test/');
+      throw make();
+    });
+    expect(state).toEqual({ hops: 1, finalUrl: 'https://internal.test/', refused: true });
+  });
+
   it('stops on a redirect with no Location', async () => {
     const { state } = await run('https://a.test/', () => ({ status: 302 }));
     expect(state).toEqual({ hops: 0 });
@@ -187,7 +202,7 @@ describe('resolveChain, refused targets (AC-9)', () => {
       expect(calls.map((c) => c.url)).toEqual(['https://a.test/']);
       // Web targets are reported as where the link leads; other schemes are never shown as a destination.
       if (/^https?:/.test(target)) {
-        expect(state).toEqual({ hops: 1, finalUrl: new URL(target).href });
+        expect(state).toEqual({ hops: 1, finalUrl: new URL(target).href, refused: true });
       } else {
         expect(state).toEqual({ hops: 0 });
       }
@@ -199,7 +214,7 @@ describe('resolveChain, refused targets (AC-9)', () => {
     async (_label, target) => {
       const { calls, state } = await run(target, () => ok);
       expect(calls).toHaveLength(0);
-      expect(state).toEqual({ hops: 0 });
+      expect(state).toEqual({ hops: 0, refused: true });
     },
   );
 
@@ -209,7 +224,7 @@ describe('resolveChain, refused targets (AC-9)', () => {
       return redirect('http://169.254.169.254/');
     });
     expect(calls.map((c) => c.url)).toEqual(['https://a.test/', 'https://b.test/']);
-    expect(state).toEqual({ hops: 2, finalUrl: 'http://169.254.169.254/' });
+    expect(state).toEqual({ hops: 2, finalUrl: 'http://169.254.169.254/', refused: true });
   });
 
   it('allows ports 80 and 443 on either scheme', () => {
