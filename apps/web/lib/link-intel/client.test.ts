@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BlockedAddressError } from './address';
 import snapshot from './rdap-bootstrap.json';
 import { CHAIN_CACHE_MS, INSPECT_BUDGET_MS, createLinkIntelClient } from './client';
 import {
@@ -290,5 +291,159 @@ describe('createLinkIntelClient.inspect', () => {
     expect(submitted.length).toBeGreaterThan(0);
     expect(submitted.every((c) => !c.jsonRead() && c.cancelled())).toBe(true);
     expect(calls.filter(isRdap).every((c) => c.jsonRead())).toBe(true);
+  });
+  describe('shared in-flight work', () => {
+    it('makes one RDAP request for concurrent lookups of one domain, across links and inspects', async () => {
+      let release: () => void = () => {};
+      const gate = new Promise<void>((r) => (release = r));
+      const { client, calls } = setup(async (call) => {
+        if (!isRdap(call)) return ok;
+        await gate;
+        return registered(7);
+      });
+      const first = client.inspect(['https://a.example.com/', 'https://b.example.com/']);
+      const second = client.inspect(['https://c.example.com/']);
+      await vi.waitFor(() => expect(calls.filter(isRdap)).toHaveLength(1));
+      release();
+      const infos = [...(await first), ...(await second)];
+      expect(infos.map((i) => i.domainAgeDays)).toEqual([7, 7, 7]);
+      expect(calls.filter(isRdap)).toHaveLength(1);
+    });
+
+    it('makes one chain request for concurrent cache misses on one URL', async () => {
+      let release: () => void = () => {};
+      const gate = new Promise<void>((r) => (release = r));
+      const { client, calls } = setup(async (call) => {
+        if (isRdap(call)) return { status: 404 };
+        await gate;
+        return call.url === 'https://a.example.com/' ? redirect('https://b.example.org/') : ok;
+      });
+      const one = client.inspect(['https://a.example.com/']);
+      const two = client.inspect(['https://a.example.com/']);
+      await vi.waitFor(() => expect(calls.filter((c) => !isRdap(c))).toHaveLength(1));
+      release();
+      const [a] = await one;
+      const [b] = await two;
+      expect(a).toEqual(b);
+      expect(a).toMatchObject({ finalUrl: 'https://b.example.org/', hops: 1 });
+      expect(calls.filter((c) => c.url === 'https://a.example.com/')).toHaveLength(1);
+    });
+  });
+
+  describe('deadline abort', () => {
+    // The chain (3 s) and RDAP (1.5 s) have their own timeouts, so the deadline only matters for work
+    // that starts late: here the final domain's RDAP starts when a slow chain ends at 2.5 s.
+    const slowChain = (rdapSignals: Record<string, AbortSignal | undefined>) =>
+      setup(async (call, init) => {
+        if (isRdap(call)) {
+          rdapSignals[call.url] = init.signal;
+          return hangUntilAborted(init);
+        }
+        if (call.url === 'https://a.example.com/') {
+          await new Promise((r) => setTimeout(r, 2500));
+          return redirect('https://b.example.org/');
+        }
+        return ok;
+      });
+    const finalRdap = (signals: Record<string, AbortSignal | undefined>) =>
+      Object.entries(signals).find(([url]) => url.includes('example.org'))?.[1];
+
+    it('aborts outstanding RDAP work when inspect hits its deadline, before its own timeout', async () => {
+      vi.useFakeTimers();
+      const signals: Record<string, AbortSignal | undefined> = {};
+      const { client } = slowChain(signals);
+      const pending = client.inspect(['https://a.example.com/']);
+      await vi.advanceTimersByTimeAsync(2600);
+      expect(finalRdap(signals)).toBeDefined();
+      expect(finalRdap(signals)?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(INSPECT_BUDGET_MS - 2600);
+      // 3.5 s: the 1.5 s RDAP timeout would only fire at 4 s.
+      expect(finalRdap(signals)?.aborted).toBe(true);
+      expect(await pending).toEqual([
+        {
+          input: 'https://a.example.com/',
+          finalUrl: 'https://b.example.org/',
+          hops: 1,
+          safeBrowsing: 'unavailable',
+        },
+      ]);
+    });
+
+    it('does not abort work another inspect still waits on', async () => {
+      vi.useFakeTimers();
+      const signals: Record<string, AbortSignal | undefined> = {};
+      const { client } = slowChain(signals);
+      const first = client.inspect(['https://a.example.com/']);
+      await vi.advanceTimersByTimeAsync(2000);
+      // Joins the first inspect's chain, so its final RDAP request is shared too.
+      const second = client.inspect(['https://a.example.com/']);
+      await vi.advanceTimersByTimeAsync(INSPECT_BUDGET_MS - 2000);
+      await first;
+      // The first inspect hit its deadline at 3.5 s, but the second still waits on the shared request.
+      expect(finalRdap(signals)?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(600);
+      // Its own 1.5 s timeout (started at 2.5 s) has now passed.
+      expect(finalRdap(signals)?.aborted).toBe(true);
+      await second;
+    });
+  });
+
+  describe('RDAP is gated on the final host being reachable by us (AC-8, AC-9)', () => {
+    it.each([
+      ['a port other than 80 or 443', 'https://evil.example.com:8080/'],
+      ['credentials in the URL', 'https://user:pw@evil.example.com/'],
+    ])(
+      'a redirect to %s sets finalUrl and makes no connection or RDAP request',
+      async (_l, target) => {
+        const { client, calls } = setup((call) => {
+          if (isRdap(call)) return registered(5);
+          return call.url === 'http://short.test/x' ? redirect(target) : ok;
+        });
+        const [info] = await client.inspect(['http://short.test/x']);
+        expect(info).toEqual({
+          input: 'http://short.test/x',
+          finalUrl: new URL(target).href,
+          hops: 1,
+          safeBrowsing: 'unavailable',
+        });
+        expect(calls.map((c) => c.url)).toEqual(['http://short.test/x']);
+      },
+    );
+
+    it('a name the connect guard refuses (resolves to a private address) gets no RDAP', async () => {
+      const { client, calls } = setup((call) => {
+        if (isRdap(call)) return registered(5);
+        if (call.url === 'http://short.test/x') return redirect('https://internal.example.com/');
+        throw new TypeError('fetch failed', { cause: new BlockedAddressError() });
+      });
+      const [info] = await client.inspect(['http://short.test/x']);
+      expect(info).toEqual({
+        input: 'http://short.test/x',
+        finalUrl: 'https://internal.example.com/',
+        hops: 1,
+        safeBrowsing: 'unavailable',
+      });
+      expect(calls.filter(isRdap)).toHaveLength(0);
+    });
+
+    it('a refused target on the input domain does not borrow the input domain age', async () => {
+      const { client } = setup((call) => {
+        if (isRdap(call)) return registered(5);
+        return call.url === 'https://example.com/' ? redirect('https://example.com:8080/') : ok;
+      });
+      const [info] = await client.inspect(['https://example.com/']);
+      expect(info).toMatchObject({ finalUrl: 'https://example.com:8080/', hops: 1 });
+      expect(info).not.toHaveProperty('domainAgeDays');
+    });
+
+    it('a dead host (no answer, not refused) still gets its age', async () => {
+      const { client } = setup((call) => {
+        if (isRdap(call)) return registered(5);
+        if (call.url === 'http://short.test/x') return redirect('https://dead.example.com/');
+        throw new Error('ENOTFOUND');
+      });
+      const [info] = await client.inspect(['http://short.test/x']);
+      expect(info).toMatchObject({ finalUrl: 'https://dead.example.com/', domainAgeDays: 5 });
+    });
   });
 });
