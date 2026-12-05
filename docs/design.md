@@ -60,7 +60,7 @@ Rules:
 | Small / labels | Geist Medium | 13 px, tracking +0.01em | Uppercase only for tiny eyebrow labels |
 | Quoted message text, URLs, codes | **Geist Mono** | 14–15 px | All user-submitted content and evidence quotes render in mono |
 
-All three fonts load via `next/font` (Instrument Serif from Google Fonts; Geist and Geist Mono from the `geist` package), with `display: swap`.
+All three fonts load through `next/font/google` (`apps/web/app/fonts.ts`): self hosted at build time, subset to Latin, `display: swap`, with next/font's size adjusted fallbacks so the swap does not shift layout. Only Geist Sans is preloaded; Geist Mono and Instrument Serif use `preload: false` and load when first used.
 
 ## 6. Layout and shape
 

@@ -1,7 +1,7 @@
 # 0001. The analyze API route (`POST /api/analyze`)
 
 **Date**: 2026-12-05
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
@@ -85,7 +85,7 @@ The route has one public job and a strict order of concerns: refuse abuse before
 
 A 6 s AI cap is chosen from the latency budget, not the AI's needs. Rules and extraction take milliseconds, so 6 s for the AI leaves about 2 s for cold start, Arcjet and network inside the 8 s p95. The free tier's 429 answers come back fast, so a degraded answer usually arrives in well under a second. Retrying inside the request would only trade a fast degraded answer for a slow one (`docs/env.md` already says the route must not retry in a loop).
 
-Failing closed on a missing `ARCJET_KEY` follows the rule that rate limiting ships with any route that calls the AI. Failing open on an Arcjet *error* (their service unreachable) follows Arcjet's guidance and keeps the product usable. A short Arcjet outage is less harmful than taking the checker down, and the AI quota itself is a final cap on damage.
+Failing closed on a missing `ARCJET_KEY` follows the rule that rate limiting ships with any route that calls the AI. Failing open on a transient Arcjet *error* (their service unreachable, timeout, 5xx) follows Arcjet's guidance and keeps the product usable. A key Arcjet *rejects* (error code `unauthenticated` or `permission_denied`) is a config fault that will not fix itself, so it fails closed with `503 unavailable` and logs `arcjetError: "key_rejected"`. A short Arcjet outage is less harmful than taking the checker down, and the AI quota itself is a final cap on damage.
 
 ## Feature design
 
@@ -127,7 +127,7 @@ Error messages (plain, shown to visitors by the check page):
 `invalid_input` may add `issues: [{ path, message }]` (field paths and Zod messages only, never the submitted values).
 
 **Request pipeline** (in this order):
-1. Arcjet `protect()`: shield (LIVE), bot detection (LIVE, deny all automated clients), rate limits (LIVE): sliding window 10 per 60 s and 60 per 24 h, both keyed by client IP. A deny maps to 403 or 429. An Arcjet error is logged and the request continues (fail open). Missing key → 503 before anything else.
+1. Arcjet `protect()`: shield (LIVE), bot detection (LIVE, deny all automated clients), rate limits (LIVE): sliding window 10 per 60 s and 60 per 24 h, both keyed by client IP. A deny maps to 403 or 429. A transient Arcjet error is logged and the request continues (fail open); a rejected key is a 503. Missing key → 503 before anything else.
 2. Content type and size: reject non JSON (415), read the body with a 64 KB cap (413), parse (400 `invalid_json`).
 3. Zod validation (400 `invalid_input`), region lookup (400 `invalid_region`).
 4. `analyze(input, { catalog, region, ai, urlIntel })`, with `ai` from `getAssessor()` (may be undefined) and `urlIntel` undefined until web feature 4 lands.
@@ -141,7 +141,7 @@ Error messages (plain, shown to visitors by the check page):
 | analyze | `Retry-After` seconds | Arcjet rate limit decision `reason.reset` (seconds until the window resets) |
 | analyze | catalog | `data/indicators/core.json` imported statically into `apps/web/lib/engine/catalog.ts`, validated once with `loadCoreCatalog` at module load |
 | analyze | region pack | `data/regions/*.json` imported statically (P2: `gh.json`), validated once with `loadRegionPack`, kept in a map by `code` |
-| analyze | AI assessor | `getAssessor()` in `apps/web/lib/engine/assessor.ts`: when `AI_PROVIDER` is `google` and both `AI_MODEL` and `GOOGLE_GENERATIVE_AI_API_KEY` are set, `createGoogleAssessor({ apiKey, model, hints: buildLlmHints(catalog), timeoutMs: 6000 })`. Otherwise `undefined` plus one warning log per cold start |
+| analyze | AI assessor | `getAssessor()` in `apps/web/lib/engine/assessor.ts`: when `AI_PROVIDER` is `google` and both `AI_MODEL` and `GOOGLE_GENERATIVE_AI_API_KEY` are set, `createAiAssessor({ generate: createGoogleGenerate({ apiKey, model, maxRetries: 0 }), hints: buildLlmHints(catalog), timeoutMs: 6000 })`. Built from core's lower level pieces, not `createGoogleAssessor`, because `createGoogleAssessor` does not forward `maxRetries` and the AI SDK would then retry 429 and 503 up to twice, breaking "exactly one AI call, never retry" (AC-6). Otherwise `undefined` plus one warning log per cold start |
 | analyze | `id`, `createdAt` | core defaults (`crypto.randomUUID`, current time) |
 | analyze | `engine.degraded`, `confidence`, the `unverified` notice | core `analyze()` (already sets them when the AI is missing or fails) |
 | analyze | `engine.model` | core, from the assessor's model |
@@ -209,4 +209,5 @@ Tracer Bullet: the first slice is the thinnest real path from HTTP to the engine
 - [ ] Web feature 4 (link intel client) injects `urlIntel` into this route.
 - [ ] P3 extends the request schema with `guided` and multipart `image` (5 MB, type sniffing, in memory, EXIF stripped).
 - [ ] Revisit the per IP limits after the P2 demo, and the shared NAT concern before real users.
+- [ ] Core's `createGoogleAssessor` should forward `maxRetries` (default 0 for the route), so web can use it again instead of `createAiAssessor` + `createGoogleGenerate`.
 - [ ] Gemini billing decision before the P2 production demo (asked in HQ, action item aimxakb6jk16).

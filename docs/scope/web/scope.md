@@ -13,9 +13,9 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 |---|---------|-------|--------|
 | A | Design system and styleguide | Foundation | existing |
 | B | Landing page | P1 | existing |
-| 1 | Analyze API route | P2 | planned |
-| 2 | Check page | P2 | planned |
-| 3 | Result view | P2 | planned |
+| 1 | Analyze API route | P2 | in-progress |
+| 2 | Check page | P2 | in-progress |
+| 3 | Result view | P2 | in-progress |
 | 4 | Link intel client | P2 | planned |
 | 5 | Regions API | P2 | planned |
 
@@ -34,40 +34,42 @@ Hero with the checker box, 3D glass shield with a live poster, the "Anatomy of a
 **Done when:** valid input returns an `Assessment`; bad input returns `{ error: { code, message } }` with the right status; the 11th request in a minute from one IP is refused politely; an AI rate limit or outage returns a rules only result with low confidence and a notice (a 200, never a 500).
 - [x] Design it (spec): [0001](../../specs/web/0001-analyze-api-route.md)
 - [ ] Build it: `/develop analyze api route`
-  - [ ] Engine wiring in web (catalog, region map, assessor from env)
-  - [ ] Thin route with Arcjet, validation and errors
-  - [ ] Degraded path, 6 s AI cap, structured log line
+  - [x] Engine wiring in web (catalog, region map, assessor from env)
+  - [x] Thin route with Arcjet, validation and errors
+  - [x] Degraded path, 6 s AI cap, structured log line
   - [ ] Preview proof (demo samples, 11th request refused)
 - [ ] Verify it: `/check verify analyze api route`
-- [ ] Review it: `/check review analyze api route`
-- [ ] Test it: `/test analyze api route`
-spec [0001](../../specs/web/0001-analyze-api-route.md)
+- [x] Review it: `/check review analyze api route`
+- [x] Test it: `/test analyze api route`
+spec [0001](../../specs/web/0001-analyze-api-route.md) · code in `apps/web/app/api/analyze/`, `apps/web/lib/engine/`
 
 ### 2. Check page
 `/check`: one input for a message or link, category chips, a region picker, and an honest loading state. The landing hero's checker box leads here.
 **Done when:** a visitor on a phone can paste text or a link, pick a category and region, and submit; the scan animation shows under 1 s of motion before content; the hero checker box opens `/check` with its text carried over.
 - [x] Design it (spec): [0002](../../specs/web/0002-check-flow-ui.md) (shared with feature 3)
-- [ ] Build it: `/develop check flow ui` (one build with feature 3)
-  - [ ] Thin thread: input, smart input, submit, errors, hand off to /result
-  - [ ] Category chips and region picker with detection
-  - [ ] Scan line, timed steps, 429 cooldown, reduced motion
-  - [ ] Landing hero hand off (auto start), screenshot button hidden until P3
-- [ ] Verify it: `/check verify check flow ui`
-- [ ] Test it: `/test check flow ui`
+- [x] Build it: `/develop check flow ui` (one build with feature 3)
+  - [x] Thin thread: input, smart input, submit, errors, hand off to /result
+  - [x] Category chips and region picker with detection
+  - [x] Scan line, timed steps, 429 cooldown, reduced motion
+  - [x] Landing hero hand off (auto start), screenshot button hidden until P3
+- [x] Verify it: `/check verify check flow ui`
+- [x] Test it: `/test check flow ui`
 spec [0002](../../specs/web/0002-check-flow-ui.md)
+code in `apps/web/app/check/`, `apps/web/app/result/`, `apps/web/components/check/`, `apps/web/components/result/`, `apps/web/lib/check/`
 
 ### 3. Result view
 The verdict screen: risk band, confidence, red flags with the evidence highlighted in the original text, "couldn't verify", the link report, what to do now, where to report, and "Was this right?".
 **Done when:** every flag shows at least one piece of evidence highlighted in the original text; the copy never says "safe"; a rules only result shows its notice; "Was this right?" logs to the console only (persistence is P5); it passes the performance budget on throttled mobile.
 - [x] Design it (spec): [0002](../../specs/web/0002-check-flow-ui.md) (shared with feature 2)
-- [ ] Build it: `/develop check flow ui` (one build with feature 2)
-  - [ ] Risk band, summary, flag cards, empty state
-  - [ ] Evidence highlights with the offset check
-  - [ ] Link report, couldn't verify, what to do now, report channels, feedback
-  - [ ] Metadata, accessibility pass, Lighthouse proof
-- [ ] Verify it: `/check verify check flow ui`
-- [ ] Test it: `/test check flow ui`
+- [x] Build it: `/develop check flow ui` (one build with feature 2)
+  - [x] Risk band, summary, flag cards, empty state
+  - [x] Evidence highlights with the offset check
+  - [x] Link report, couldn't verify, what to do now, report channels, feedback
+  - [x] Metadata, accessibility pass, Lighthouse proof (numbers in the PR)
+- [x] Verify it: `/check verify check flow ui`
+- [x] Test it: `/test check flow ui`
 spec [0002](../../specs/web/0002-check-flow-ui.md)
+code in `apps/web/app/check/`, `apps/web/app/result/`, `apps/web/components/check/`, `apps/web/components/result/`, `apps/web/lib/check/`
 
 ### 4. Link intel client · GA
 The network side of link checks, injected into the engine: safe redirect resolution and domain age lookup.
