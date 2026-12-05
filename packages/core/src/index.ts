@@ -13,3 +13,5 @@ export * from './catalog/loaders';
 export * from './catalog/integrity';
 export * from './types';
 export * from './extract';
+export * from './rules';
+export * from './score';
