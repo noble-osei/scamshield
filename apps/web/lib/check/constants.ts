@@ -19,15 +19,6 @@ export const CATEGORIES: ReadonlyArray<{ value: AssessmentCategory; label: strin
 
 export type RegionOption = { code: string; name: string };
 
-/**
- * Stand-in for the region list until `lib/engine/catalog.ts` (PTC-T06, spec 0001) lands; the
- * /check server page then builds `[{ code: 'global', name: 'Global' }, ...packs]` from the catalog.
- */
-export const FALLBACK_REGIONS: RegionOption[] = [
-  { code: 'global', name: 'Global' },
-  { code: 'gh', name: 'Ghana' },
-];
-
 /** Used when a 429 arrives without a usable Retry-After header. */
 export const DEFAULT_COOLDOWN_SECONDS = 60;
 export const STEP_MS = 1_200;
