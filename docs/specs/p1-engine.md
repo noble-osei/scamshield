@@ -1,6 +1,6 @@
 # Spec: P1 engine decisions
 
-Status: **decided by lead, 2026-12-05** (human away; approved to proceed). Applies to P1 tasks A2–A5. Extends `docs/project.md` §7.1.
+Status: **Accepted** (standalone decision spec, 2026-12-05; decided by the lead while the human was away, as they approved). Applies to P1 tasks A2–A5. Extends `docs/project.md` §7.1.
 
 ## 1. Module layout (`packages/core/src`)
 
@@ -8,7 +8,7 @@ Status: **decided by lead, 2026-12-05** (human away; approved to proceed). Appli
 |---|---|---|
 | `extract/` | `extract(text) → Features` (URLs, phones, emails, money amounts, percentages, deadlines/time pressure, org names) + the `FEATURES` flags | A2 |
 | `rules/` | `matchRules(input, features, catalog, region) → RuleHit[]` with evidence spans | A3 |
-| `score/` | `score(hits, aiReview?) → { risk, confidence }` | A3 |
+| `score/` | `score(hits, ctx: { aiReview?, textLength, imageUnreadable?, degraded }) → { risk, confidence }` | A3 |
 | `recommend/` | `recommend(confirmed, category, catalog, region) → { recommendations, reportTo }` | A4 |
 | `analyze.ts` | `analyze(input, deps) → Assessment` orchestrator | A4 |
 | `ai/` + `../prompts/assess.md` | AI assessment module behind the `AiAssessor` interface | A5 |
@@ -46,9 +46,10 @@ Missing `ai` → degraded result (rules + URL intel, `confidence: 'low'`, `engin
 ## 5. Scoring
 Per project.md §7.1, using `core.json` `scoring` (no hard-coded numbers):
 - Any confirmed critical → `high`. Otherwise sum the weights of confirmed hits: ≥ `thresholds.high` → `high`, ≥ `thresholds.suspicious` → `suspicious`, else `low`.
-- A hit is "confirmed" when the rule matched and the AI didn't reject it. **The AI can never reject a critical hit**: it's kept even if the AI disagrees, and confidence drops.
-- The AI can add flags and raise the band by at most one, and only with a verified evidence quote. It never lowers a band.
-- Confidence starts `high`, and drops one step for each of: text < 60 chars; image unreadable; AI and rules disagree on any hit; degraded mode (always forces `low`).
+- A hit is "confirmed" when the rule matched and the AI didn't reject it. The AI **may reject non-critical hits** (e.g. "bank" in a genuine bank notice), and the band is then computed without them. That can lower the result; this is intended (project.md §7.1 (a)).
+- **The AI can never reject a critical hit**: it's kept even if the AI disagrees, and confidence drops.
+- The AI never sets the band directly. Beyond rejections, it can only **raise** the computed band, by at most one step, and only with a verified evidence quote.
+- Confidence starts `high`, and drops one step for each of: `ctx.textLength` < 60; `ctx.imageUnreadable`; AI and rules disagree on any hit (a rejection or a disputed critical). `ctx.degraded` always forces `low`. `analyze()` fills `ctx` from the input and the AI result.
 
 ## 6. AI module (A5)
 - Vercel AI SDK `generateObject` with a Zod schema. Provider from `AI_PROVIDER` (value **`google`** → `@ai-sdk/google`), model from `AI_MODEL`. **No model id hard-coded or defaulted in code.** Missing env → the assessor isn't created → degraded mode.
