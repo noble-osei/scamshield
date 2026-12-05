@@ -62,6 +62,20 @@ describe('shipped data files', () => {
     expect(checkCatalogIntegrity(core, regions)).toEqual([]);
   });
 
+  it('gh supersedes pairs and official-list severities match spec §3/§4', () => {
+    const gh = mustLoadRegion('gh.json');
+    const sup = Object.fromEntries(
+      gh.indicators.filter((i) => i.supersedes).map((i) => [i.id, i.supersedes]),
+    );
+    expect(sup).toEqual({
+      'gh-momo-fake-reversal': ['wrong-transfer-reversal'],
+      'gh-momo-fake-block-or-promo': ['prize-or-refund-bait'],
+      'gh-whatsapp-code': ['credential-request'],
+    });
+    const sev = Object.fromEntries(gh.officialLists.map((l) => [l.id, l.severity]));
+    expect(sev).toEqual({ 'gh-sec-unlicensed': 'critical', 'gh-csa-investment-aliases': 'high' });
+  });
+
   it('indicator ids are unique across core + regions', () => {
     const core = mustLoadCore();
     const ids = [

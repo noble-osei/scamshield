@@ -1,7 +1,7 @@
 {
   "code": "gh",
   "name": "Ghana",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "lastReviewed": "2026-12-05",
   "currency": "GHS",
   "summary": "Common patterns: mobile-money (MoMo) social engineering (PIN/OTP requests, fake 'wrong transfer', fake blocking, fake promotions), fake recruitment into security services and companies with fees, fraudulent online investment schemes with frequently changing names promoted on social media and paid via MoMo, WhatsApp account takeovers via verification codes, and business impersonation through fake online listings.",
@@ -70,6 +70,9 @@
         "dont-pay",
         "gh-momo-report"
       ],
+      "supersedes": [
+        "wrong-transfer-reversal"
+      ],
       "sourceUrl": "https://help-center.mtn.com.gh/hc/en-us/articles/4405588071314-How-do-I-report-Mobile-Money-MoMo-fraud"
     },
     {
@@ -98,6 +101,9 @@
       "recommendations": [
         "verify-official-channel",
         "gh-momo-report"
+      ],
+      "supersedes": [
+        "prize-or-refund-bait"
       ],
       "sourceUrl": "https://help-center.mtn.com.gh/hc/en-us/articles/4405588071314-How-do-I-report-Mobile-Money-MoMo-fraud"
     },
@@ -251,6 +257,9 @@
         "change-passwords-2fa",
         "gh-csa-report"
       ],
+      "supersedes": [
+        "credential-request"
+      ],
       "sourceUrl": "https://csa.gov.gh/cert-gh-alert27.php"
     },
     {
@@ -290,6 +299,7 @@
       "id": "gh-sec-unlicensed",
       "issuer": "Securities and Exchange Commission, Ghana",
       "matchRule": "investment-context-only",
+      "severity": "critical",
       "note": "Match only when the submission is an investment/earning offer. Some names (e.g. 'Dallmayr', 'KUKA') are also legitimate foreign companies whose names are misused. Phrase as: 'A scheme using this name was named in an official warning by <issuer>', never 'this company is a scam'. Names like 'Mazzuma', 'NIO', 'Dallmayr', 'KUKA' and 'Smart Gain' are also used by unrelated legitimate businesses, so require investment context AND the exact scheme name.",
       "entries": [
         {
@@ -431,6 +441,7 @@
       "id": "gh-csa-investment-aliases",
       "issuer": "Cyber Security Authority, Ghana",
       "matchRule": "investment-context-only",
+      "severity": "high",
       "note": "Names the CSA says fraudulent online investment schemes have used (they change often).",
       "entries": [
         {

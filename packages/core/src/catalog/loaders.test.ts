@@ -155,6 +155,35 @@ describe('loadRegionPack', () => {
     }
   });
 
+  it('accepts supersedes on a region indicator but not an empty list', () => {
+    const ok = makeRegion();
+    (ok.indicators[0] as Json).supersedes = ['credential-request'];
+    expect(loadRegionPack(ok).ok).toBe(true);
+    const empty = makeRegion();
+    (empty.indicators[0] as Json).supersedes = [];
+    expect(loadRegionPack(empty).ok).toBe(false);
+  });
+
+  it('rejects supersedes on a core indicator', () => {
+    const c = makeCore();
+    (c.indicators[0] as Json).supersedes = ['x'];
+    expect(loadCoreCatalog(c).ok).toBe(false);
+  });
+
+  it('gives official lists a severity: default high, explicit critical, nothing else', () => {
+    const def = loadRegionPack(makeRegion());
+    expect(def.ok && def.data.officialLists[0]?.severity).toBe('high');
+
+    const crit = makeRegion();
+    (crit.officialLists[0] as Json).severity = 'critical';
+    const r = loadRegionPack(crit);
+    expect(r.ok && r.data.officialLists[0]?.severity).toBe('critical');
+
+    const bad = makeRegion();
+    (bad.officialLists[0] as Json).severity = 'extreme';
+    expect(loadRegionPack(bad).ok).toBe(false);
+  });
+
   it('rejects an unknown matchRule', () => {
     const p = makeRegion();
     (p.officialLists[0] as Json).matchRule = 'always';

@@ -4,8 +4,11 @@ import type { CoreCatalog, RegionPack } from '../schemas/catalog';
  * Cross-file checks between the core catalog and region packs.
  * Returns human-readable problems; an empty array means the data is consistent.
  */
+const SEVERITY_RANK = { low: 1, medium: 2, high: 3, critical: 4 } as const;
+
 export function checkCatalogIntegrity(core: CoreCatalog, regions: readonly RegionPack[]): string[] {
   const problems: string[] = [];
+  const coreById = new Map(core.indicators.map((i) => [i.id, i]));
   const indicatorIds = new Map<string, string>();
   const recSpace = new Map<string, string>();
 
@@ -41,6 +44,18 @@ export function checkCatalogIntegrity(core: CoreCatalog, regions: readonly Regio
       for (const r of i.recommendations) {
         if (!allowed.has(r))
           problems.push(`${pack.code}/${i.id}: unknown recommendation id "${r}"`);
+      }
+      for (const sid of i.supersedes ?? []) {
+        const target = coreById.get(sid);
+        if (sid === i.id) problems.push(`${pack.code}/${i.id}: supersedes itself`);
+        else if (!target) {
+          problems.push(`${pack.code}/${i.id}: supersedes unknown core indicator "${sid}"`);
+        } else if (SEVERITY_RANK[i.severity] < SEVERITY_RANK[target.severity]) {
+          // A critical hit must never be dropped by a weaker one (spec §3).
+          problems.push(
+            `${pack.code}/${i.id}: severity ${i.severity} is lower than superseded ${sid} (${target.severity})`,
+          );
+        }
       }
     }
   }

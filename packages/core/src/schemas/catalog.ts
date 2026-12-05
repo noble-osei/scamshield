@@ -54,10 +54,16 @@ export const CoreIndicatorSchema = z.strictObject({
 });
 export type CoreIndicator = z.infer<typeof CoreIndicatorSchema>;
 
-/** Region indicators must carry an https `sourceUrl`. */
+/**
+ * Region indicators must carry an https `sourceUrl`.
+ * `supersedes` lists CORE indicator ids this one replaces when both hit, so a single scam pattern
+ * is not counted twice (docs/specs/p1-engine.md §3). Integrity checks that the ids exist in core
+ * and that this indicator's severity is at least as high as each superseded one.
+ */
 export const RegionIndicatorSchema = z.strictObject({
   ...indicatorShape,
   sourceUrl: HttpsUrlSchema,
+  supersedes: z.array(Slug).min(1).optional(),
 });
 export type RegionIndicator = z.infer<typeof RegionIndicatorSchema>;
 
@@ -163,6 +169,11 @@ export const OfficialListSchema = z.strictObject({
   issuer: z.string().min(1),
   /** How the matcher may use this list. Only one rule exists today. */
   matchRule: z.enum(['investment-context-only']),
+  /**
+   * Severity of the flag a match raises (weights come from core `scoring`). `critical` forces
+   * `high`. Defaults to `high`, which does not force it (docs/specs/p1-engine.md §4).
+   */
+  severity: SeveritySchema.default('high'),
   note: z.string().min(1).optional(),
   entries: z.array(OfficialListEntrySchema).min(1),
   notices: z.array(OfficialListNoticeSchema).optional(),
