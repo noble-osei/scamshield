@@ -6,6 +6,8 @@ export interface GoogleGenerateConfig {
   apiKey: string;
   /** Model id from the AI_MODEL env var. Never defaulted in code. */
   model: string;
+  /** SDK-level retries. Unset keeps the SDK default (2); the eval sets 0 and retries itself. */
+  maxRetries?: number;
 }
 
 /** The real SDK call (AI SDK 7: `generateText` + `Output.object`). Kept out of assessor.ts so tests stay offline. */
@@ -29,6 +31,7 @@ export function createGoogleGenerate(config: GoogleGenerateConfig): GenerateFn {
         ],
         output: Output.object({ schema }),
         abortSignal,
+        ...(config.maxRetries !== undefined ? { maxRetries: config.maxRetries } : {}),
       });
       return output;
     } catch (err) {
