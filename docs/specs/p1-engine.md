@@ -26,7 +26,7 @@ Missing `ai` → degraded result (rules + URL intel, `confidence: 'low'`, `engin
 - Normalize NFKC and lower-case, and collapse whitespace. Match on **word boundaries** (so `pin` doesn't match `spinning`; `tax` doesn't match `taxi`).
 - Evidence spans are offsets into the **original** text, not the normalized text, so the UI can highlight them.
 - **Context features** (`job_context`, `claims_institution`; one exported const) describe a message but never make an indicator hit on their own. If an indicator lists a context feature, a feature-based hit needs all its listed features plus at least one non-context feature. Keyword hits are unaffected. (Added after A3: job context alone was pushing genuine job adverts to High.)
-- An indicator hits when ≥ 1 keyword or ≥ 1 feature from its signals matches, and its `appliesTo` includes the category (or `image` for image input; see §7.3). Category unknown → all indicators are eligible.
+- An indicator hits when ≥ 1 keyword matches, or when its feature condition is met (≥ 1 listed feature, subject to the context-feature rule above), and its `appliesTo` includes the category (or `image` for image input; see §7.3). Category unknown → all indicators are eligible.
 
 ## 3. Double counting: `supersedes`
 - Add optional `supersedes: string[]` to **region** indicators (schema change + data edit in A3). Initial pairs:
