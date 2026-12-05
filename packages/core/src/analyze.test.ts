@@ -676,3 +676,48 @@ describe('analyze: account-threat phrases about a limited or restricted account 
     expect(await hitIds(text)).not.toContain('account-threat');
   });
 });
+
+describe('analyze: the link host is the one a browser would open (A11)', () => {
+  const links = (text: string) => analyze({ text }, { catalog }).then((a) => a.links);
+
+  it('a backslash ends the authority: judged on the real host, domain reflects it', async () => {
+    const [l] = await links('Pay here https://paypa1-secure.help\\@evil.example/x');
+    expect(l?.domain).toBe('paypa1-secure.help');
+    expect(l?.lookalikeOf).toBe('PayPal');
+  });
+
+  it('userinfo cannot hide the real host', async () => {
+    const [l] = await links('Go to https://paypal.com@paypa1-secure.help/login');
+    expect(l?.domain).toBe('paypa1-secure.help');
+    expect(l?.lookalikeOf).toBe('PayPal');
+  });
+
+  it('a real brand host with userinfo pointing elsewhere is judged on where it goes', async () => {
+    const [l] = await links('Go to https://paypa1-secure.help@paypal.com/login');
+    expect(l?.domain).toBe('paypal.com');
+    expect(l?.lookalikeOf).toBeUndefined();
+  });
+
+  it('handles mixed case, a trailing dot and a scheme-less link', async () => {
+    const [a] = await links('Visit HTTPS://PayPa1-Secure.HELP./Login');
+    expect(a).toMatchObject({ domain: 'paypa1-secure.help', lookalikeOf: 'PayPal' });
+    const [b] = await links('Visit paypa1-secure.help/login now');
+    expect(b).toMatchObject({ domain: 'paypa1-secure.help', lookalikeOf: 'PayPal' });
+  });
+
+  it('an IDN host with a Cyrillic letter is caught', async () => {
+    const [l] = await links('Open https://pаypal.com/login');
+    expect(l?.lookalikeOf).toBe('PayPal');
+    expect(l?.domain).toBe('xn--pypal-4ve.com');
+  });
+
+  it('keeps evidence offsets on the original text', async () => {
+    const text = 'Pay here https://paypa1-secure.help/login today';
+    const a = await analyze({ text }, { catalog });
+    const ev = a.flags.flatMap((f) => f.evidence).find((e) => e.kind === 'url');
+    expect(ev && text.includes(ev.url.replace(/^https?:\/\//, ''))).toBe(true);
+    for (const f of a.flags)
+      for (const e of f.evidence)
+        if (e.kind === 'text') expect(text.slice(e.start, e.end)).toBe(e.quote);
+  });
+});
