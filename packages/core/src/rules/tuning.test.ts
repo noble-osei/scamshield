@@ -36,6 +36,10 @@ describe('keyword negation (spec §2)', () => {
       'guaranteed-high-returns',
     );
   });
+  it('a negator only reaches the keyword it directly precedes', () => {
+    expect(hitIds('You cannot lose with guaranteed returns.')).toContain('guaranteed-high-returns');
+    expect(hitIds('Returns are not really guaranteed.')).not.toContain('guaranteed-high-returns');
+  });
   it('does not look back across punctuation', () => {
     expect(hitIds("Don't worry, guaranteed profit awaits.")).toContain('guaranteed-high-returns');
   });
@@ -64,8 +68,8 @@ describe('keywords added or removed in A7', () => {
     ['prize-or-refund-bait', 'Claim your refund now.', 'I will refund you tomorrow, promise.', ''],
     [
       'guaranteed-high-returns',
-      'Buy this token before it hits 100x.',
-      'The 100 metre race starts at noon.',
+      'Buy this token before it 100x.',
+      'I have 100x more work today.',
       '',
     ],
     [
@@ -76,8 +80,8 @@ describe('keywords added or removed in A7', () => {
     ],
     [
       'too-good-to-be-true-offer',
-      'I can teach you my secret method.',
-      'The tutor can teach maths on Monday.',
+      'Start with $500 on my platform today.',
+      'I can teach you how to start a side business.',
       '',
     ],
   ];
@@ -89,6 +93,7 @@ describe('keywords added or removed in A7', () => {
   it('gh-momo-fake-reversal needs a MoMo phrase, not any mention of MoMo', () => {
     expect(hitIds('I sent GHS 50 to your MoMo by accident.')).toContain('gh-momo-fake-reversal');
     expect(hitIds('Pay your bill with MoMo at the till.')).not.toContain('gh-momo-fake-reversal');
+    expect(hitIds('Your MoMo balance is GHS 50.')).not.toContain('gh-momo-fake-reversal');
   });
 
   it('a plain mention of "password" is not a credential request; asking for it still is', () => {

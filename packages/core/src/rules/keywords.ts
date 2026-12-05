@@ -30,12 +30,16 @@ export function compilePhrase(phrase: string): RegExp | null {
 }
 
 /**
- * A negator right before a keyword ("not guaranteed", "never share your OTP") means the text is
- * warning about the thing, not doing it. Up to two words may sit between; punctuation ends the
- * look-back, so "don't worry, guaranteed" is not negated. Same shape as the extractor's NEGATION.
+ * A negator applies only to the keyword it directly precedes ("not guaranteed", "are not really
+ * guaranteed"), or to the thing a warning tells you not to hand over ("never share your OTP").
+ * Anything else between the negator and the keyword breaks it: "cannot lose with guaranteed
+ * returns" and "don't worry, guaranteed profit" still match.
  */
-const NEGATED_BEFORE =
-  /(?<![\p{L}\p{N}])(?:not|never|no need to|cannot|can['’‘]t|isn['’‘]t|aren['’‘]t|don['’‘]t|doesn['’‘]t|won['’‘]t|do not|does not|will not|would not)\s+(?:[\p{L}\p{N}]+\s+){0,2}$/u;
+const NEGATOR = String.raw`(?:not|never|no need to|cannot|can['’‘]t|isn['’‘]t|aren['’‘]t|don['’‘]t|doesn['’‘]t|won['’‘]t|do not|does not|will not|would not)`;
+const NEGATED_BEFORE = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])${NEGATOR}\s+(?:(?:be|been|always|really|necessarily|ever)\s+|(?:share|give|send|tell|reveal|disclose|provide)\s+(?:(?:your|the|this|any|a)\s+)?)?$`,
+  'u',
+);
 
 function negatedAt(text: string, index: number): boolean {
   return NEGATED_BEFORE.test(text.slice(Math.max(0, index - 40), index));
