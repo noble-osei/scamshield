@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hostForCheck, parseHost } from './host';
+import { hostForCheck, parseFinalHost, parseHost } from './host';
 
 describe('parseHost: the host a browser would open', () => {
   it.each([
@@ -29,5 +29,29 @@ describe('hostForCheck: falls back to the extractor host only when parsing fails
   });
   it('falls back for an unparsable link', () => {
     expect(hostForCheck('http://exa mple.com', 'exa mple.com')).toBe('exa mple.com');
+  });
+});
+
+describe('parseFinalHost: strict, no scheme inference', () => {
+  it('reads an absolute http(s) destination', () => {
+    expect(parseFinalHost('https://www.Evil.example./login')).toBe('evil.example');
+    expect(parseFinalHost('http://evil.example')).toBe('evil.example');
+  });
+  it('ignores a relative destination', () => {
+    expect(parseFinalHost('/login')).toBeUndefined();
+    expect(parseFinalHost('../login')).toBeUndefined();
+  });
+  it('ignores a scheme-less destination', () => {
+    expect(parseFinalHost('evil')).toBeUndefined();
+    expect(parseFinalHost('paypa1-login.help/x')).toBeUndefined();
+  });
+  it('ignores a non-http scheme', () => {
+    expect(parseFinalHost('ftp://evil.example/')).toBeUndefined();
+    expect(parseFinalHost('javascript:alert(1)')).toBeUndefined();
+    expect(parseFinalHost('mailto:a@evil.example')).toBeUndefined();
+  });
+  it('ignores an empty hostname', () => {
+    expect(parseFinalHost('https://')).toBeUndefined();
+    expect(parseFinalHost('')).toBeUndefined();
   });
 });

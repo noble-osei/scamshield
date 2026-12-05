@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { locateQuote } from './ai/quotes';
 import { extract } from './extract';
-import { checkDomain, hostForCheck, parseHost } from './links';
+import { checkDomain, hostForCheck, parseFinalHost } from './links';
 import { recommend } from './recommend';
 import { matchRules, officialListWording } from './rules';
 import { buildSupersedesMap } from './rules/supersedes';
@@ -61,7 +61,7 @@ function buildLinks(
     // when the link will not parse.
     const host = hostForCheck(u.href, u.host);
     const input = checkDomain(host, brands, catalog.shorteners);
-    const finalHost = net?.finalUrl ? parseHost(net.finalUrl) : undefined;
+    const finalHost = net?.finalUrl ? parseFinalHost(net.finalUrl) : undefined;
     const final =
       finalHost && finalHost !== host
         ? checkDomain(finalHost, brands, catalog.shorteners)

@@ -646,6 +646,25 @@ describe('analyze: link facts merge address checks and network facts (AC-6)', ()
     expect(a?.shortener).toBe(true);
   });
 
+  it.each(['/paypa1', 'paypa1-account-restore.help/login', 'ftp://paypa1-account-restore.help/'])(
+    'a relative, scheme-less or non-http finalUrl (%s) is ignored, not read as a host',
+    async (finalUrl) => {
+      const client: UrlIntelClient = {
+        async inspect(urls) {
+          return urls.map((input) => ({
+            input,
+            finalUrl,
+            hops: 1,
+            safeBrowsing: 'unavailable' as const,
+          }));
+        },
+      };
+      const [a] = await link('Open https://bit.ly/abc123', client);
+      expect(a?.lookalikeOf).toBeUndefined();
+      expect(a?.shortener).toBe(true);
+    },
+  );
+
   it('a link the client did not report still gets its address checks', async () => {
     const empty: UrlIntelClient = { inspect: async () => [] };
     const [a] = await link('Restore: https://paypa1-account-restore.help/login', empty);

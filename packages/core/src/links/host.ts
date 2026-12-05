@@ -10,8 +10,23 @@
 export function parseHost(link: string): string | undefined {
   const trimmed = link.trim();
   const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+  return normalisedHostname(withScheme);
+}
+
+/**
+ * The host of a redirect destination (`UrlIntelClient.finalUrl`). Strict: no scheme inference, so a
+ * relative or scheme-less value (`/login`, `evil`) is not read as a hostname. Only absolute
+ * `http:` / `https:` URLs with a non-empty hostname count; anything else is undefined.
+ */
+export function parseFinalHost(finalUrl: string): string | undefined {
+  return normalisedHostname(finalUrl, true);
+}
+
+function normalisedHostname(href: string, httpOnly = false): string | undefined {
   try {
-    const host = new URL(withScheme).hostname
+    const url = new URL(href);
+    if (httpOnly && url.protocol !== 'http:' && url.protocol !== 'https:') return undefined;
+    const host = url.hostname
       .toLowerCase()
       .replace(/^www\./, '')
       .replace(/\.$/, '');
