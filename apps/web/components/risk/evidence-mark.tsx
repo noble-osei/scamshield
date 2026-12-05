@@ -1,6 +1,6 @@
+import type { RiskLevel } from '@scamshield/core';
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/utils';
-import type { RiskLevel } from './risk-badge';
 
 const STYLE: Record<RiskLevel, string> = {
   low: 'bg-(--evidence-bg-low) decoration-risk-low',

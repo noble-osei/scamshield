@@ -1,7 +1,6 @@
 import { OctagonAlert, Shield, TriangleAlert, type LucideIcon } from 'lucide-react';
+import type { RiskLevel } from '@scamshield/core';
 import { cn } from '../../lib/utils';
-
-export type RiskLevel = 'low' | 'suspicious' | 'high';
 
 /** Exact user-facing labels (product rule: risk wording only, never a clean bill of health). */
 export const RISK_LABEL: Record<RiskLevel, string> = {

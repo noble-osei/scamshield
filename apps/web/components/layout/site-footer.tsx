@@ -21,7 +21,7 @@ export function SiteFooter() {
         </div>
 
         <nav aria-label="Footer">
-          <h2 className="mb-3 text-small font-medium uppercase tracking-[0.08em] text-text-faint">
+          <h2 className="mb-3 text-small font-medium uppercase tracking-[0.08em] text-text-muted">
             Product
           </h2>
           <ul className="flex flex-col gap-2">
@@ -36,7 +36,7 @@ export function SiteFooter() {
         </nav>
 
         <nav aria-label="Legal">
-          <h2 className="mb-3 text-small font-medium uppercase tracking-[0.08em] text-text-faint">
+          <h2 className="mb-3 text-small font-medium uppercase tracking-[0.08em] text-text-muted">
             Trust
           </h2>
           <ul className="flex flex-col gap-2">
@@ -53,7 +53,7 @@ export function SiteFooter() {
         <div>
           <label
             htmlFor="footer-region"
-            className="mb-3 block text-small font-medium uppercase tracking-[0.08em] text-text-faint"
+            className="mb-3 block text-small font-medium uppercase tracking-[0.08em] text-text-muted"
           >
             Region
           </label>
@@ -70,7 +70,7 @@ export function SiteFooter() {
       </div>
 
       <div className="border-t border-border">
-        <p className="mx-auto max-w-content px-(--gutter) py-6 text-small text-text-faint">
+        <p className="mx-auto max-w-content px-(--gutter) py-6 text-small text-text-muted">
           Not a substitute for official advice; report to your local authorities. ScamShield can
           miss things, so use your own judgment too.
         </p>
