@@ -13,7 +13,7 @@ vi.mock('@arcjet/next', () => ({
   slidingWindow: (o: unknown) => slidingWindow(o),
 }));
 
-import { createArcjetGuard } from './guard';
+import { createArcjetGuard, REGIONS_RULES } from './guard';
 
 const req = new Request('http://localhost/api/analyze', { method: 'POST' });
 
@@ -153,5 +153,23 @@ describe('createArcjetGuard (AC-4, AC-5, AC-10)', () => {
     expect(await createArcjetGuard(() => 'k')(req)).toEqual({ kind: 'deny', cause: 'shield' });
     protect.mockResolvedValue(decision({ denied: true }));
     expect(await createArcjetGuard(() => 'k')(req)).toEqual({ kind: 'deny', cause: 'shield' });
+  });
+
+  it('a route can pass its own rule set: regions has shield and 60/min, no bot rule', async () => {
+    protect.mockResolvedValue(decision({}));
+    await createArcjetGuard(() => 'k', REGIONS_RULES, 'regions')(req);
+    expect(detectBot).not.toHaveBeenCalled();
+    expect(shield).toHaveBeenCalledWith({ mode: 'LIVE' });
+    expect(slidingWindow).toHaveBeenCalledTimes(1);
+    expect(slidingWindow).toHaveBeenCalledWith({ mode: 'LIVE', interval: '60s', max: 60 });
+  });
+
+  it('logs the route name it was given when Arcjet errors', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    protect.mockResolvedValue(decision({ errored: true, message: '[unavailable] x' }));
+    await createArcjetGuard(() => 'k', REGIONS_RULES, 'regions')(req);
+    expect(spy).toHaveBeenCalledWith(
+      JSON.stringify({ route: 'regions', arcjetErrorCode: 'unavailable' }),
+    );
   });
 });
