@@ -6,6 +6,8 @@ export const COPY = {
   degraded:
     "Our AI review wasn't available, so only automatic checks ran. Treat this result with extra care.",
   low: "No strong warning signs found. That isn't a guarantee.",
+  loadFailed: "We couldn't open your result. Check your connection and try again.",
+  retry: 'Try again',
   emptyResult: "There's no check to show here.",
   thanks: 'Thanks, noted.',
   steps: ['Reading message', 'Checking links', 'Weighing evidence'],

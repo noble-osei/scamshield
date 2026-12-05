@@ -40,6 +40,7 @@ export async function submitCheck(
   region: string,
   category: AssessmentCategory | undefined,
   fetchImpl: FetchLike = (input, init) => fetch(input, init),
+  signal?: AbortSignal,
 ): Promise<SubmitResult> {
   const body = buildRequestBody(raw, region, category);
   const content = 'url' in body ? body.url! : body.text!;
@@ -49,6 +50,7 @@ export async function submitCheck(
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
+      ...(signal ? { signal } : {}),
     });
   } catch {
     return { ok: false, kind: 'network', message: COPY.networkError };

@@ -45,4 +45,30 @@ describe('buildSegments (AC-8)', () => {
     expect(segs.filter((s) => s.mark).map((s) => s.text)).toEqual(['aaa bbb']);
     expect(segs.map((s) => s.text).join('')).toBe(content);
   });
+
+  it('lets the higher severity win when two ranges start at the same place', () => {
+    const content = 'Send your OTP now';
+    const mk = (quote: string) => ({ kind: 'text' as const, quote, start: 0, end: quote.length });
+    const base = highAssessment().flags[0]!;
+    const low = {
+      ...base,
+      title: 'minor',
+      severity: 'low' as const,
+      evidence: [mk('Send your OTP now')],
+    };
+    const crit = {
+      ...base,
+      title: 'major',
+      severity: 'critical' as const,
+      evidence: [mk('Send your OTP')],
+    };
+    for (const flags of [
+      [low, crit],
+      [crit, low],
+    ]) {
+      const segs = buildSegments(content, flags);
+      expect(segs.filter((s) => s.mark).map((s) => s.mark!.title)).toEqual(['major']);
+      expect(segs.map((s) => s.text).join('')).toBe(content);
+    }
+  });
 });

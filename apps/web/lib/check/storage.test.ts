@@ -81,6 +81,56 @@ describe('result storage (AC-5, AC-13)', () => {
   });
 });
 
+describe('latest write wins when session storage fails (review)', () => {
+  const failing = (m: Map<string, string>) => ({
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: () => {
+      throw new Error('QuotaExceededError');
+    },
+    removeItem: (k: string) => void m.delete(k),
+  });
+
+  it('shows the new result B, not the older stored result A', () => {
+    const m = new Map<string, string>();
+    const good = {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+    };
+    clearResult(good);
+    const a = highAssessment({ summary: 'result A' });
+    saveResult('content A', a, good);
+    const b = highAssessment({ summary: 'result B' });
+    saveResult('content B', b, failing(m));
+    expect(loadResult(good)?.content).toBe('content B');
+    expect(getResultSnapshot(good)?.content).toBe('content B');
+    clearResult(good);
+  });
+
+  it('prefers the in memory copy even when the old one cannot be removed', () => {
+    const m = new Map<string, string>();
+    const stuck = {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: () => {
+        throw new Error('full');
+      },
+      removeItem: () => {
+        throw new Error('locked');
+      },
+    };
+    const ok = {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+    };
+    clearResult(ok);
+    saveResult('content A', highAssessment(), ok);
+    saveResult('content B', highAssessment(), stuck);
+    expect(loadResult(stuck)?.content).toBe('content B');
+    clearResult(ok);
+  });
+});
+
 describe('getResultSnapshot', () => {
   it('returns the same object until the stored string changes', () => {
     const s = fakeStore();

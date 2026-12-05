@@ -12,6 +12,7 @@ import {
   type RegionOption,
 } from '../../lib/check/constants';
 import { COPY, cooldownMessage } from '../../lib/check/copy';
+import { isSubmittable, secondsLeft, shouldAutoSubmit } from '../../lib/check/limits';
 import { guessRegion } from '../../lib/check/region';
 import { loadSavedRegion, saveRegion, saveResult, takeHandoff } from '../../lib/check/storage';
 import { submitCheck } from '../../lib/check/submit';
@@ -31,9 +32,11 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
   const [status, setStatus] = useState<Status>('idle');
   const [submitted, setSubmitted] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [cooldown, setCooldown] = useState(0);
+  const [cooldownUntil, setCooldownUntil] = useState(0);
+  const [now, setNow] = useState(0);
   const [step, setStep] = useState(0);
   const started = useRef(false);
+  const inflight = useRef<AbortController | null>(null);
 
   const run = useCallback(
     async (raw: string, regionCode: string, cat: AssessmentCategory | null) => {
@@ -41,7 +44,18 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
       setSubmitted(raw.trim());
       setStep(0);
       setStatus('submitting');
-      const result = await submitCheck(raw, regionCode, cat ?? undefined);
+      inflight.current?.abort();
+      const controller = new AbortController();
+      inflight.current = controller;
+      const result = await submitCheck(
+        raw,
+        regionCode,
+        cat ?? undefined,
+        undefined,
+        controller.signal,
+      );
+      // The visitor left /check (or started another check): drop this answer.
+      if (controller.signal.aborted) return;
       if (result.ok) {
         saveResult(result.content, result.assessment);
         router.push('/result');
@@ -49,7 +63,9 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
       }
       setStatus('idle');
       if (result.kind === 'http' && result.status === 429 && result.retryAfterSeconds) {
-        setCooldown(result.retryAfterSeconds);
+        const t = Date.now();
+        setNow(t);
+        setCooldownUntil(t + result.retryAfterSeconds * 1_000);
       }
       setError(result.message);
     },
@@ -73,7 +89,7 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
       const handoff = takeHandoff();
       if (handoff) {
         setValue(handoff);
-        void run(handoff, code, null);
+        if (shouldAutoSubmit(handoff)) void run(handoff, code, null);
       }
     }, 0);
     return () => clearTimeout(t);
@@ -85,11 +101,22 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
     return () => clearTimeout(t);
   }, []);
 
+  // Counts from the expiry time, not by decrementing, so a throttled background tab stays correct.
   useEffect(() => {
-    if (cooldown <= 0) return;
-    const t = setTimeout(() => setCooldown((c) => c - 1), 1_000);
-    return () => clearTimeout(t);
-  }, [cooldown]);
+    if (cooldownUntil <= 0) return;
+    const tick = () => setNow(Date.now());
+    const id = setInterval(tick, 1_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [cooldownUntil]);
+
+  // Leaving /check cancels a request still in flight.
+  useEffect(() => {
+    return () => inflight.current?.abort();
+  }, []);
 
   useEffect(() => {
     if (status !== 'submitting') return;
@@ -98,9 +125,9 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
   }, [status]);
 
   const length = value.length;
-  const empty = value.trim().length === 0;
   const tooLong = length > MAX_CHARS;
-  const blocked = empty || tooLong || cooldown > 0 || status === 'submitting';
+  const cooldown = secondsLeft(cooldownUntil, now);
+  const blocked = !isSubmittable(value) || cooldown > 0 || status === 'submitting';
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();

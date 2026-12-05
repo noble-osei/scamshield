@@ -40,21 +40,32 @@ export function saveResult(
   try {
     store?.setItem(STORAGE_KEYS.result, JSON.stringify(value));
   } catch {
-    // Blocked or full: the module level copy above still serves this navigation.
+    // Blocked or full: the module level copy above serves this navigation. Drop any older result
+    // so it can never be shown in place of this one.
+    try {
+      store?.removeItem(STORAGE_KEYS.result);
+    } catch {
+      // Readers prefer the newer in memory copy (see `latest`).
+    }
   }
+}
+
+/** The most recent write wins: the in memory copy beats a stored one that is older. */
+function latest(stored: RawStoredResult | null): RawStoredResult | null {
+  if (memoryResult && (!stored || memoryResult.createdAt >= stored.createdAt)) return memoryResult;
+  return stored;
 }
 
 /** Anything missing or not shaped like a stored result is treated as "no result" (AC-13). */
 export function loadResult(store: Store | null = session()): RawStoredResult | null {
+  let stored: RawStoredResult | null = null;
   try {
     const raw = store?.getItem(STORAGE_KEYS.result);
-    if (raw) {
-      return parseRaw(JSON.parse(raw));
-    }
+    if (raw) stored = parseRaw(JSON.parse(raw));
   } catch {
-    return null;
+    stored = null;
   }
-  return memoryResult;
+  return latest(stored);
 }
 
 let snapshotRaw: string | null | undefined;
@@ -71,7 +82,7 @@ export function getResultSnapshot(store: Store | null = session()): RawStoredRes
   } catch {
     raw = null;
   }
-  if (raw === null) return memoryResult;
+  if (raw === null) return latest(null);
   if (raw !== snapshotRaw) {
     snapshotRaw = raw;
     try {
@@ -80,7 +91,7 @@ export function getResultSnapshot(store: Store | null = session()): RawStoredRes
       snapshotValue = null;
     }
   }
-  return snapshotValue;
+  return latest(snapshotValue);
 }
 
 export function clearResult(store: Store | null = session()): void {

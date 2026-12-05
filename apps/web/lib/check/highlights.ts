@@ -9,6 +9,8 @@ export function severityToLevel(severity: Flag['severity']): RiskLevel {
   return severity === 'critical' || severity === 'high' ? 'high' : 'suspicious';
 }
 
+const SEVERITY_RANK: Record<Flag['severity'], number> = { critical: 3, high: 2, medium: 1, low: 0 };
+
 /** True when the quote really sits at its offsets (AC-8): the only case a highlight is drawn. */
 export function evidenceMatches(content: string, e: { quote: string; start: number; end: number }) {
   return e.end <= content.length && content.slice(e.start, e.end) === e.quote;
@@ -24,6 +26,7 @@ export function buildSegments(content: string, flags: Assessment['flags']): Segm
     end: number;
     flagIndex: number;
     severity: RiskLevel;
+    rank: number;
     title: string;
   }[] = [];
   flags.forEach((flag, flagIndex) => {
@@ -34,12 +37,14 @@ export function buildSegments(content: string, flags: Assessment['flags']): Segm
           end: e.end,
           flagIndex,
           severity: severityToLevel(flag.severity),
+          rank: SEVERITY_RANK[flag.severity],
           title: flag.title,
         });
       }
     }
   });
-  ranges.sort((a, b) => a.start - b.start || b.end - a.end);
+  // Same start: the more severe flag wins, then the longer range.
+  ranges.sort((a, b) => a.start - b.start || b.rank - a.rank || b.end - a.end);
 
   const out: Segment[] = [];
   let cursor = 0;
