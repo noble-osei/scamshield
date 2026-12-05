@@ -14,8 +14,8 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | A | Engine pipeline | P1 | existing |
 | B | AI assessment module | P1 | existing |
 | C | Evaluation runner and tuning | P2 | existing |
-| 1 | Link intel rules | P2 | in-progress |
-| 2 | AI rejection fix | P2 | in-progress |
+| 1 | Link intel rules | P2 | done |
+| 2 | AI rejection fix | P2 | done |
 
 ## Existing
 
@@ -37,8 +37,8 @@ The pure side of link checks: known shorteners and lookalike detection (edit dis
 - [x] Build it: `/develop link intel rules` (code in `packages/core/src/links/`, `packages/core/src/analyze.ts`)
   - [x] `checkDomain` with homoglyph folding and the public suffix list
   - [x] `UrlIntelClient` returns network facts; `analyze()` merges; eval rerun
-- [ ] Verify it: `/check verify link intel rules`
-- [ ] Test it: `/test link intel rules`
+- [x] Verify it: `/check verify link intel rules`
+- [x] Test it: `/test link intel rules`
 spec [_root/0001](../../specs/_root/0001-link-intel.md)
 
 ### 2. AI rejection fix
