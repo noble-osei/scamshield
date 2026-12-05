@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createAiAssessorFromEnv } from './env';
+import { createGoogleAssessor } from './google';
 
 // Live smoke test: never runs in CI. Needs AI_LIVE_TEST=1 plus the env from .env.example.
 const env = process.env;
@@ -11,10 +11,12 @@ const enabled =
 
 describe.skipIf(!enabled)('AI assessor (live)', () => {
   it('returns a schema-valid review for a PIN-phishing message', async () => {
-    const ai = createAiAssessorFromEnv(env);
-    expect(ai).toBeDefined();
+    const ai = createGoogleAssessor({
+      apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY ?? '',
+      model: env.AI_MODEL ?? '',
+    });
     const text = 'URGENT: your MoMo is blocked. Send your PIN to 0244000000 to unblock.';
-    const review = await ai!.assess({
+    const review = await ai.assess({
       text,
       inputType: 'text',
       category: 'message',

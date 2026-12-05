@@ -1,6 +1,6 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { generateText, NoObjectGeneratedError, Output } from 'ai';
-import { AiSchemaError, type GenerateFn } from './assessor';
+import { AiSchemaError, createAiAssessor, type GenerateFn, type SafeAiAssessor } from './assessor';
 
 export interface GoogleGenerateConfig {
   apiKey: string;
@@ -36,4 +36,26 @@ export function createGoogleGenerate(config: GoogleGenerateConfig): GenerateFn {
       throw err;
     }
   };
+}
+
+export interface CreateGoogleAssessorOptions extends GoogleGenerateConfig {
+  /** indicatorId -> catalog `llmHint` (see `buildLlmHints`). */
+  hints?: Readonly<Record<string, string>>;
+  /** Defaults to 10 s. */
+  timeoutMs?: number;
+}
+
+/**
+ * The only place core touches `ai` / `@ai-sdk/google`. Takes explicit arguments only: core never
+ * reads process.env. The caller (apps/web) reads AI_PROVIDER / AI_MODEL / the key and decides
+ * whether to create an assessor at all (no assessor => degraded mode).
+ */
+export function createGoogleAssessor(options: CreateGoogleAssessorOptions): SafeAiAssessor {
+  if (!options.apiKey.trim()) throw new TypeError('createGoogleAssessor: apiKey is required');
+  if (!options.model.trim()) throw new TypeError('createGoogleAssessor: model is required');
+  return createAiAssessor({
+    generate: createGoogleGenerate({ apiKey: options.apiKey, model: options.model }),
+    hints: options.hints,
+    timeoutMs: options.timeoutMs,
+  });
 }
