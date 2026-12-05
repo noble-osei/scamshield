@@ -7,7 +7,7 @@
 
 This spec decides how a screenshot travels from `POST /api/analyze` through the engine in Phase 3. The browser shrinks the image before upload, because Vercel functions refuse request bodies over 4.5 MB. The server checks the real file type from its bytes, then re-encodes the image with `sharp`, which removes all metadata. Then core makes **two** AI calls: a vision call that transcribes the screenshot into text segments, each with a box, and the normal text assessment on that transcript. The rules run on the transcript like on any pasted message. A flag's quote that is found in the transcript gets the box of the segment it came from, so the boxes come from code, not from a model guessing where words are. Ten synthetic screenshots, rendered from made up messages, measure it.
 
-Scope features: web 7 (image upload on the analyze route), core 3 (vision path), core 4 (screenshot fixtures). The upload screen and the boxes on `/result` are web features 8 and 9 (spec web/0004).
+Scope features: web 7 (image upload on the analyze route), core 3 (vision path), core 4 (screenshot fixtures). The upload screen and the boxes on `/result` are web features 8 and 9 (spec web/0003).
 
 ## Context
 
@@ -107,7 +107,7 @@ Core: `analyze(input, deps)` keeps its signature. `AnalyzeDeps` gains optional `
 |---|---|---|
 | Sniff | image type | the first 12 bytes: PNG `89 50 4E 47 0D 0A 1A 0A`, JPEG `FF D8 FF`, WebP `RIFF????WEBP` |
 | Sanitize | output bytes and type | `sharp(buf, { limitInputPixels: 40e6 }).rotate().resize({ width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 })`, which keeps no metadata (sharp's default) |
-| Size caps | 4 MB file, 4.2 MB body | this spec (under Vercel's 4.5 MB). The browser targets 2048 px WebP at quality 0.85 (spec web/0004) |
+| Size caps | 4 MB file, 4.2 MB body | this spec (under Vercel's 4.5 MB). The browser targets 2048 px WebP at quality 0.85 (spec web/0003) |
 | Transcribe | segments and boxes | vision call on `AI_MODEL` (same model and key as the assessor, built in `apps/web/lib/engine/assessor.ts`) |
 | Unreadable | threshold | `readable === false` or fewer than 3 characters after trimming whitespace in `transcript.text` |
 | Rules input | text | `[pastedText, transcript.text].filter(Boolean).join('\n\n')`. Offsets for text highlights refer to this combined string. `/result` highlights pasted text only, and transcript quotes get boxes instead |
