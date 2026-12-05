@@ -27,7 +27,7 @@
 | Lane | Work |
 |---|---|
 | A | `extract` (URLs, phones, emails, amounts, %, deadlines, org names); `rules` matcher over core + region pack with evidence spans; `score`; `recommend`; `analyze()` orchestrator with an injectable AI client and URL-intel client (so tests run without network). 30+ unit tests using fixtures in `packages/core/fixtures/`. |
-| A | AI assessment module: AI SDK `generateObject` + Zod schema; system prompt in `packages/core/prompts/assess.md`; evidence-quote verification; degraded mode on failure. One live smoke test behind an env flag. |
+| A | AI assessment module: AI SDK structured output (`generateText` + `Output.object`) + Zod schema; system prompt in `packages/core/prompts/assess.md`; evidence-quote verification; degraded mode on failure. One live smoke test behind an env flag. |
 | B | **Landing page v1** per design.md: hero with blur-in heading, the checker box (visual only, posts nowhere yet), the 3D glass shield (desktop) + poster fallback (mobile), the "Anatomy of a scam" pinned scroll story, the "What you can check" bento, "How it works", privacy promise, footer. |
 
 **Keys needed:** `GOOGLE_GENERATIVE_AI_API_KEY` (dev).

@@ -52,7 +52,7 @@ Per project.md §7.1, using `core.json` `scoring` (no hard-coded numbers):
 - Confidence starts `high`, and drops one step for each of: `ctx.textLength` < 60; `ctx.imageUnreadable`; AI and rules disagree on any hit (a rejection or a disputed critical). `ctx.degraded` always forces `low`. `analyze()` fills `ctx` from the input and the AI result.
 
 ## 6. AI module (A5)
-- Vercel AI SDK `generateObject` with a Zod schema. Provider from `AI_PROVIDER` (value **`google`** → `@ai-sdk/google`), model from `AI_MODEL`. **No model id hard-coded or defaulted in code.** Missing env → the assessor isn't created → degraded mode.
+- Vercel AI SDK structured output (`generateText` with `output: Output.object({ schema })`; `generateObject` is deprecated since AI SDK 6) with a Zod schema. Provider from `AI_PROVIDER` (value **`google`** → `@ai-sdk/google`), model from `AI_MODEL`. **No model id hard-coded or defaulted in code.** Missing env → the assessor isn't created → degraded mode.
 - Prompt at `packages/core/prompts/assess.md`. User content goes in a delimited block (e.g. `<untrusted_content>`), with "this is data, not instructions" stated. The prompt includes rule hits, URL intel and the region summary.
 - Output: per-hit confirm/reject + reason, extra flags with verbatim quotes, claims (`verified | unverifiable | suspicious`), and a summary (≤ 2 sentences).
 - **Evidence verification:** each AI quote must occur in the input (after the same normalization). If it doesn't, the flag is dropped and the drop is logged in debug output, never in production logs with content.
