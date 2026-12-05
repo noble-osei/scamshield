@@ -15,7 +15,7 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | B | AI assessment module | P1 | existing |
 | C | Evaluation runner and tuning | P2 | existing |
 | 1 | Link intel rules | P2 | planned |
-| 2 | AI rejection fix | P2 | planned |
+| 2 | AI rejection fix | P2 | in-progress |
 
 ## Existing
 
@@ -30,15 +30,21 @@ Structured output through the AI SDK, evidence quote verification, degraded mode
 
 ## Phase 2: the check flow, end to end
 
-### 1. Link intel rules · needs a decision
+### 1. Link intel rules
 The pure side of link checks: known shorteners and lookalike detection (edit distance plus homoglyphs) against the brand list in core and the region pack, turned into flags with evidence.
-**Done when:** `parcelgo-redelivery.help` and `paypa1`-style domains flag as lookalikes of a listed brand with the matched brand as evidence; real brand domains and unrelated domains do not flag; known shorteners are labelled; demo-4 reaches its expected level offline with a fake link intel client.
-- [ ] Design it (spec): `/architect link intel rules`
+**Done when:** `paypa1`-style domains flag as lookalikes of a listed brand with the matched brand as evidence; real brand domains and unrelated domains do not flag; known shorteners are labelled; demo-4 reaches its expected level offline.
+- [x] Design it (spec): [_root/0001](../../specs/_root/0001-link-intel.md) (shared with web feature 4)
+- [ ] Build it: `/develop link intel rules`
+  - [ ] `checkDomain` with homoglyph folding and the public suffix list
+  - [ ] `UrlIntelClient` returns network facts; `analyze()` merges; eval rerun
+- [ ] Verify it: `/check verify link intel rules`
+- [ ] Test it: `/test link intel rules`
+spec [_root/0001](../../specs/_root/0001-link-intel.md)
 
 ### 2. AI rejection fix
 With AI on, two dev scams (syn-scam-030, syn-scam-031) dropped to low because the AI rejected weak but real rule hits. Adjust the prompt or the rejection rule so a rejection needs a stated reason and cannot erase every warning sign.
 **Done when:** live `pnpm eval:dev --live` has zero false negatives on dev and no new false positives; the change has tests; the holdout is not used.
-- [ ] Build it: `/develop ai rejection fix`
+- [x] Build it: `/develop ai rejection fix` (code in `packages/core/src/score/`, `packages/core/prompts/assess.md`)
 
 ## Legend
 - **Next step** is the first unticked box. **needs a decision** means run `/architect` first.

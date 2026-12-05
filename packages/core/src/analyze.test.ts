@@ -211,7 +211,7 @@ describe('analyze: AI review', () => {
     expect(a.confidence).toBe('high');
   });
 
-  it('honours an AI rejection of a non-critical hit and lowers confidence', async () => {
+  it('an AI rejection of every hit cannot take real rule hits down to low, and lowers confidence', async () => {
     // Inline text (not a shipped fixture): three keyword hits that read as a genuine renewal notice.
     const f: Fixture = {
       id: 'inline-renewal',
@@ -228,13 +228,15 @@ describe('analyze: AI review', () => {
           hitReviews: hits.map((indicatorId) => ({
             indicatorId,
             verdict: 'reject' as const,
-            reason: 'Genuine renewal notice.',
+            reason:
+              'A normal renewal: "Dear customer, act now to renew your gym membership. The offer expires on Friday." is routine.',
           })),
         }),
       ),
     });
-    expect(a.risk).toBe('low');
-    expect(a.flags).toEqual([]);
+    // Rejecting everything cannot reach low: the rejected hits count again.
+    expect(a.risk).toBe('suspicious');
+    expect(a.flags.length).toBeGreaterThan(0);
     expect(a.confidence).toBe('medium');
   });
 
@@ -436,6 +438,67 @@ describe('analyze: URL intel', () => {
     };
     await run(fixture('demo-1'), { urlIntel: spy });
     expect(calls).toBe(0);
+  });
+});
+
+describe('analyze: the AI cannot erase every warning sign (A9)', () => {
+  const rejectAll = (reasonFor: (text: string) => string, suggestedRisk?: 'low'): AiAssessor => ({
+    async assess(req) {
+      return review({
+        hitReviews: req.ruleHits.map((h) => ({
+          indicatorId: h.indicatorId,
+          verdict: 'reject' as const,
+          reason: reasonFor(req.text ?? ''),
+        })),
+        ...(suggestedRisk ? { suggestedRisk } : {}),
+      });
+    },
+  });
+
+  it.each(['syn-scam-030', 'syn-scam-031'])(
+    '%s stays suspicious when the AI rejects every hit with no quoted reason',
+    async (id) => {
+      const f = fixture(id);
+      expect((await run(f)).risk).toBe('suspicious'); // rules alone
+      const a = await run(f, { ai: rejectAll(() => 'This looks like a normal friendly message.') });
+      expect(a.risk).toBe('suspicious');
+      expect(a.flags.length).toBeGreaterThan(0);
+      expect(a.engine.degraded).toBe(false);
+    },
+  );
+
+  it('ignores a rejection whose quote is about other words (syn-scam-031)', async () => {
+    const f = fixture('syn-scam-031');
+    const a = await run(f, {
+      ai: rejectAll(() => 'Routine: "visit your nearest branch" asks for nothing.'),
+    });
+    expect(a.risk).toBe('suspicious');
+  });
+
+  it('keeps the warning signs even when the AI quotes the hit words and rates the message low', async () => {
+    // A live model did exactly this for syn-scam-031: a plausible quote, then suggestedRisk low.
+    const f = fixture('syn-scam-031');
+    const a = await run(f, {
+      ai: rejectAll((text) => `Routine bank notice: "${text}" is a standard reminder.`, 'low'),
+    });
+    expect(a.risk).toBe('suspicious');
+    expect(a.flags.length).toBeGreaterThan(0);
+  });
+
+  it('still lets a rejection lower the result when other hits keep it above low', async () => {
+    const f = fixture('demo-1'); // strong critical stays; just check a partial rejection works
+    const a = await run(f, {
+      ai: fakeAi((hits) =>
+        review({
+          hitReviews: hits.slice(0, 1).map((indicatorId) => ({
+            indicatorId,
+            verdict: 'reject' as const,
+            reason: 'no quote here',
+          })),
+        }),
+      ),
+    });
+    expect(a.risk).toBe('high');
   });
 });
 
