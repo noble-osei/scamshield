@@ -13,7 +13,7 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 |---|---------|-------|--------|
 | A | Design system and styleguide | Foundation | existing |
 | B | Landing page | P1 | existing |
-| 1 | Analyze API route | P2 | planned |
+| 1 | Analyze API route | P2 | in-progress |
 | 2 | Check page | P2 | in-progress |
 | 3 | Result view | P2 | in-progress |
 | 4 | Link intel client | P2 | planned |
@@ -34,14 +34,14 @@ Hero with the checker box, 3D glass shield with a live poster, the "Anatomy of a
 **Done when:** valid input returns an `Assessment`; bad input returns `{ error: { code, message } }` with the right status; the 11th request in a minute from one IP is refused politely; an AI rate limit or outage returns a rules only result with low confidence and a notice (a 200, never a 500).
 - [x] Design it (spec): [0001](../../specs/web/0001-analyze-api-route.md)
 - [ ] Build it: `/develop analyze api route`
-  - [ ] Engine wiring in web (catalog, region map, assessor from env)
-  - [ ] Thin route with Arcjet, validation and errors
-  - [ ] Degraded path, 6 s AI cap, structured log line
+  - [x] Engine wiring in web (catalog, region map, assessor from env)
+  - [x] Thin route with Arcjet, validation and errors
+  - [x] Degraded path, 6 s AI cap, structured log line
   - [ ] Preview proof (demo samples, 11th request refused)
 - [ ] Verify it: `/check verify analyze api route`
-- [ ] Review it: `/check review analyze api route`
-- [ ] Test it: `/test analyze api route`
-spec [0001](../../specs/web/0001-analyze-api-route.md)
+- [x] Review it: `/check review analyze api route`
+- [x] Test it: `/test analyze api route`
+spec [0001](../../specs/web/0001-analyze-api-route.md) · code in `apps/web/app/api/analyze/`, `apps/web/lib/engine/`
 
 ### 2. Check page
 `/check`: one input for a message or link, category chips, a region picker, and an honest loading state. The landing hero's checker box leads here.
