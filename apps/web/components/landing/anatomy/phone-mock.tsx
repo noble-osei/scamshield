@@ -107,6 +107,7 @@ export function PhoneMock() {
                   <path d="m2 1.5 4.5 4.5L2 10.5" />
                 </svg>
               </p>
+              <p className={styles.caption}>Text Message</p>
             </div>
             <span aria-hidden="true" />
           </div>
