@@ -20,6 +20,7 @@ import {
 } from 'three';
 import { isShieldDebug } from './fps-guard';
 import {
+  CROSSFADE_MS,
   DPR_WINDOW_MS,
   IDLE_DEG_PER_S,
   MAX_PARALLAX,
@@ -172,7 +173,8 @@ function Shield({
       g.rotation.set(POSTER_POSE.x, POSTER_POSE.y, 0);
     } else {
       if (revealedRef.current) sinceRevealMs.current += Math.min(delta, 0.1) * 1000;
-      const sinceReveal = sinceRevealMs.current;
+      // Motion eases in after the crossfade (design.md §7.2); scroll pose below is never delayed.
+      const sinceReveal = Math.max(0, sinceRevealMs.current - CROSSFADE_MS);
       const ramp = motionRamp(sinceReveal);
 
       // Pointer relative to the hero section; outside it (or off the window) eases to neutral.
