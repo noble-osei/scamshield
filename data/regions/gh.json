@@ -60,7 +60,9 @@
           "reversal",
           "cash in",
           "reverse the money",
-          "momo"
+          "you have received ghs",
+          "to your momo",
+          "your momo"
         ],
         "features": []
       },
@@ -121,17 +123,7 @@
         "other"
       ],
       "signals": {
-        "keywords": [
-          "recruitment",
-          "armed forces",
-          "gaf",
-          "police service",
-          "immigration service",
-          "fire service",
-          "prisons service",
-          "enlistment",
-          "shortlisted"
-        ],
+        "keywords": [],
         "features": [
           "job_context",
           "payment_request"

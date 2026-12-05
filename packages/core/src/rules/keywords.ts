@@ -29,12 +29,34 @@ export function compilePhrase(phrase: string): RegExp | null {
   return new RegExp(before + body + after, 'giu');
 }
 
-/** First occurrence of a phrase, as a span of the ORIGINAL text. */
-export function findPhrase(n: NormalizedText, phrase: string): TextEvidenceLike | undefined {
+/**
+ * A negator right before a keyword ("not guaranteed", "never share your OTP") means the text is
+ * warning about the thing, not doing it. Up to two words may sit between; punctuation ends the
+ * look-back, so "don't worry, guaranteed" is not negated. Same shape as the extractor's NEGATION.
+ */
+const NEGATED_BEFORE =
+  /(?<![\p{L}\p{N}])(?:not|never|no need to|cannot|can['’‘]t|isn['’‘]t|aren['’‘]t|don['’‘]t|doesn['’‘]t|won['’‘]t|do not|does not|will not|would not)\s+(?:[\p{L}\p{N}]+\s+){0,2}$/u;
+
+function negatedAt(text: string, index: number): boolean {
+  return NEGATED_BEFORE.test(text.slice(Math.max(0, index - 40), index));
+}
+
+/**
+ * First occurrence of a phrase, as a span of the ORIGINAL text. With `skipNegated` (indicator
+ * keywords) a match right after a negator is ignored; official-list names never use it, so "do not
+ * trust Yepbit" still matches the name.
+ */
+export function findPhrase(
+  n: NormalizedText,
+  phrase: string,
+  options: { skipNegated?: boolean } = {},
+): TextEvidenceLike | undefined {
   const re = compilePhrase(phrase);
   if (!re) return undefined;
-  const m = re.exec(n.text);
-  if (!m) return undefined;
-  const span = toTextSpan(n, m.index, m.index + m[0].length);
-  return { kind: 'text', quote: span.text, start: span.start, end: span.end };
+  for (const m of n.text.matchAll(re)) {
+    if (options.skipNegated && negatedAt(n.text, m.index)) continue;
+    const span = toTextSpan(n, m.index, m.index + m[0].length);
+    return { kind: 'text', quote: span.text, start: span.start, end: span.end };
+  }
+  return undefined;
 }

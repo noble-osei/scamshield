@@ -40,7 +40,6 @@
           "one time code",
           "verification code",
           "pin",
-          "password",
           "passcode",
           "6-digit code",
           "security code",
@@ -247,7 +246,8 @@
           "% weekly",
           "% monthly",
           "% per day",
-          "returns guaranteed"
+          "returns guaranteed",
+          "100x"
         ],
         "features": [
           "high_return_percentage",
@@ -381,7 +381,6 @@
         "keywords": [
           "customer care",
           "security team",
-          "bank",
           "police",
           "tax",
           "customs",
@@ -422,7 +421,12 @@
           "locked",
           "will be closed",
           "unusual activity",
-          "verify your account"
+          "verify your account",
+          "suspension",
+          "payment failed",
+          "update your account",
+          "update your profile",
+          "update your billing details"
         ],
         "features": []
       },
@@ -453,11 +457,15 @@
           "winner",
           "congratulations",
           "claim your prize",
-          "refund",
           "compensation",
           "unclaimed",
           "lottery",
-          "inheritance"
+          "inheritance",
+          "lucky visitor",
+          "free gift card",
+          "claim your refund",
+          "refund is pending",
+          "tax refund"
         ],
         "features": []
       },
@@ -680,7 +688,8 @@
           "work from home",
           "per day",
           "huge discount",
-          "90% off"
+          "90% off",
+          "i can teach you"
         ],
         "features": []
       },
@@ -707,7 +716,9 @@
         "keywords": [
           "you have been selected",
           "we found your cv",
-          "shortlisted"
+          "shortlisted",
+          "saw your profile",
+          "side business"
         ],
         "features": []
       },

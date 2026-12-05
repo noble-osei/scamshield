@@ -135,7 +135,7 @@ export function matchRules(
     const matchedFeatures: string[] = [];
 
     for (const keyword of ind.signals.keywords) {
-      const found = findPhrase(n, keyword);
+      const found = findPhrase(n, keyword, { skipNegated: true });
       if (found) {
         evidence.push(found);
         matchedKeywords.push(keyword);
