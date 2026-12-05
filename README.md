@@ -49,3 +49,22 @@ data/eval/demo/demo.jsonl  the 5 samples for the live demo
 ## Things that still need a human (small)
 - Over time, add real samples from your own phone to `data/eval/real/` (see `data/eval/README.md`).
 - Before the final presentation, re-check `data/regions/gh.json` entries marked `sourceType: "news"` or `"state-news"` (the 419 line for Telecel/AT users and the new government line 0800419419) in case official pages have appeared.
+
+## Deploy
+
+Hosted on Vercel (Git integration; no deploy workflow in GitHub Actions).
+
+| Setting          | Value                                             |
+| ---------------- | ------------------------------------------------- |
+| Root Directory   | `apps/web`                                        |
+| Framework        | Next.js (auto-detected)                           |
+| Node.js version  | 24.x                                              |
+| Install command  | default (runs from the repo root, honours `pnpm-lock.yaml`) |
+| Production branch | `main`                                           |
+| Previews         | every pull request branch                         |
+
+Production URL: _to be added once the Vercel project exists._
+
+## CI
+
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`. Check names (use these for branch protection): `Lint`, `Typecheck`, `Test`, `Build`, `Format check`.
