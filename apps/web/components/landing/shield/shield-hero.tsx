@@ -2,7 +2,8 @@
 
 import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
-import { detectShieldEnv, shouldRender3D } from './eligibility';
+import { decideShield, detectShieldEnv } from './eligibility';
+import { isShieldDebug, monitorFrameRate, readForcePoster, writeForcePoster } from './fps-guard';
 
 // Own chunk (three + R3F + drei). Imported nowhere but here, and this file is only
 // rendered by the landing hero, so no other route ever ships three.js.
@@ -15,10 +16,22 @@ type IdleWindow = {
   cancelIdleCallback?: (id: number) => void;
 };
 
-function readMode(): Mode {
+function debugLog(detail: Record<string, unknown>) {
+  if (isShieldDebug(window.location.search)) console.info('[shield]', detail);
+}
+
+function readMode(log = false): Mode {
   // `?shield=capture` is used by scripts/capture-shield-poster.ts only.
   if (new URLSearchParams(window.location.search).get('shield') === 'capture') return 'capture';
-  return shouldRender3D(detectShieldEnv()) ? '3d' : 'poster';
+  // A slow device already failed the frame-rate guard this session.
+  if (readForcePoster()) {
+    if (log) debugLog({ mode: 'poster', rule: 'slow-fps-earlier-this-session' });
+    return 'poster';
+  }
+  const env = detectShieldEnv();
+  const decision = decideShield(env);
+  if (log) debugLog({ mode: decision.render3D ? '3d' : 'poster', rule: decision.rule, ...env });
+  return decision.render3D ? '3d' : 'poster';
 }
 
 /**
@@ -32,9 +45,13 @@ export function ShieldHero({ className = '' }: { className?: string }) {
   const [ready, setReady] = useState(false);
   const [visible, setVisible] = useState(true);
   const box = useRef<HTMLDivElement>(null);
+  const visibleRef = useRef(true);
+  useEffect(() => {
+    visibleRef.current = visible;
+  }, [visible]);
 
   useEffect(() => {
-    const next = readMode();
+    const next = readMode(true);
     if (next === 'poster') return;
     // State is only set from scheduled callbacks (never synchronously in the effect).
     const start = () => {
@@ -88,6 +105,22 @@ export function ShieldHero({ className = '' }: { className?: string }) {
       motion.removeEventListener('change', recheck);
     };
   }, [mounted, mode]);
+
+  // Runtime performance guard: once the scene is drawing, measure the frame rate. A slow device
+  // gets the poster for the rest of the session. Capture mode is a scripted one-off: never guard it.
+  useEffect(() => {
+    if (!mounted || !ready || mode !== '3d') return;
+    return monitorFrameRate({
+      isActive: () => visibleRef.current,
+      onDone: (fps, slow) => {
+        debugLog({ measuredFps: Math.round(fps), slow });
+        if (!slow) return;
+        writeForcePoster();
+        setMounted(false);
+        setReady(false);
+      },
+    });
+  }, [mounted, ready, mode]);
 
   const live = mounted && ready;
 
