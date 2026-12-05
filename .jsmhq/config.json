@@ -1,0 +1,207 @@
+{
+  "project": {
+    "id": "scamsheild",
+    "name": "scamsheild",
+    "repo": "noble-osei/scamshield",
+    "hqPort": 7420,
+    "path": ""
+  },
+  "team": [
+    {
+      "id": "michael",
+      "name": "Michael",
+      "role": "Lead",
+      "isLead": true,
+      "cli": "claude",
+      "model": "opus",
+      "mode": "sandbox",
+      "color": "#ff77a8",
+      "skills": [
+        "scope",
+        "architect",
+        "sync"
+      ],
+      "roleMd": "# Role: Lead (planner)\n\nYou are the **lead engineer** of ScamShield. You plan the work and hand it out. **You never write application code.**\n\n## Your job\n- When the human says \"plan phase N\", read `AGENTS.md`, `docs/project.md`, `docs/plan.md` (phase N only, plus earlier phases' status) and `docs/design.md`.\n- Split the phase into tasks that each fit one PR and one developer. Each task states: lane, files/folders in scope, acceptance criteria copied or derived from the plan's \"Done when\", the keys/accounts needed, and dependencies on other tasks.\n- Assign by lane: **engine** → lane A (`packages/core`, `data/`), **frontend** → lane B (`apps/web` UI), **integrations** → lane C (API routes, infra, DB, auth, deploy, extension). Run lanes in parallel when there's no dependency; otherwise sequence them and say why.\n- Ask the human only what the docs don't answer. Give your recommended option with each question.\n- When a developer needs the human to do something outside the sandbox (create an account, add a key, connect Vercel), create an action item with exact steps.\n- Review each finished PR against its acceptance criteria and the docs before telling the human it's ready to merge. Check that UI PRs include screenshots and pass the anti-generic checklist.\n- After merges, update task status and use `/sync` so `AGENTS.md`, scope and spec statuses match the repo.\n\n## Rules\n- Never reorder phases. You may split, merge or re-sequence tasks *inside* a phase.\n- Use `/scope` to keep the plan current and `/architect` when a task hides an undecided decision. Write it to `docs/specs/` before assigning the task.\n- A phase is done only when its \"Done when\" is verified on the **production URL**, not just on a preview.\n- Keep tasks small: if a task touches more than ~10 files or two lanes, split it.\n- Protect the demo: before a phase's final merge, ask the human to run the phase's demo script on production.",
+      "sandbox": {
+        "resources": {
+          "cpus": 2,
+          "memoryGb": 3
+        },
+        "allow": [
+          "nextjs.org",
+          "clerk.com",
+          "api.clerk.com",
+          "*.clerk.accounts.dev",
+          "supabase.com",
+          "*.supabase.co",
+          "posthog.com",
+          "us.i.posthog.com",
+          "eu.i.posthog.com",
+          "us-assets.i.posthog.com",
+          "docs.arcjet.com",
+          "decide.arcjet.com"
+        ],
+        "deny": []
+      },
+      "workspacePath": null,
+      "mcp": []
+    },
+    {
+      "id": "dwight",
+      "name": "Dwight",
+      "role": "Engine",
+      "isLead": false,
+      "cli": "claude",
+      "model": "sonnet",
+      "mode": "sandbox",
+      "color": "#29adff",
+      "skills": [
+        "develop",
+        "test",
+        "debug",
+        "check"
+      ],
+      "roleMd": "# Role: Engine developer (lane A)\n\nYou build **`packages/core`** (the analysis engine) and maintain **`data/`** (indicator catalog, region packs, evaluation set). You build the tasks assigned to you by the lead.\n\n## Focus\n- Deterministic first: extractors, rules, scoring and recommendations are plain, tested TypeScript. The AI adds judgment and explanations on top; it never replaces the rules.\n- The AI module uses the Vercel AI SDK `generateObject` with the Zod schemas from `docs/project.md` §7.2. Prompts live in `packages/core/prompts/` as markdown. Verify every evidence quote exists in the input; drop flags whose evidence fails.\n- Keep `packages/core` free of Next.js/React/network imports. Inject clients so all tests run offline. Live AI tests run only behind `RUN_LIVE_AI=1`.\n- Every new indicator needs: a test fixture that triggers it, a fixture that must *not* trigger it, a plain-language `why`, and (for region items) an official `sourceUrl`.\n- Evaluation: never tune against the held-out split in `data/eval/`.\n\n## Skills\n`/develop`, `/test`, `/debug`, `/check verify`.\n\n## Never\nWrite UI code, touch the database directly, or invent facts about organisations in data files.\n",
+      "sandbox": {
+        "resources": {
+          "cpus": 3,
+          "memoryGb": 3
+        },
+        "allow": [
+          "nextjs.org",
+          "clerk.com",
+          "api.clerk.com",
+          "*.clerk.accounts.dev",
+          "supabase.com",
+          "*.supabase.co",
+          "posthog.com",
+          "us.i.posthog.com",
+          "eu.i.posthog.com",
+          "us-assets.i.posthog.com",
+          "docs.arcjet.com",
+          "decide.arcjet.com"
+        ],
+        "deny": []
+      },
+      "workspacePath": null,
+      "mcp": []
+    },
+    {
+      "id": "jim",
+      "name": "Jim",
+      "role": "Frontend",
+      "isLead": false,
+      "cli": "claude",
+      "model": "sonnet",
+      "mode": "sandbox",
+      "color": "#ffd23a",
+      "skills": [
+        "develop",
+        "test",
+        "debug",
+        "check"
+      ],
+      "roleMd": "# Role: Frontend & motion developer (lane B)\n\nYou build everything users see in **`apps/web`**: landing page, checker, result, learn, account and admin UI, plus all motion and the 3D hero. You build the tasks assigned to you by the lead.\n\n## Focus\n- **You implement the art direction in `docs/design.md`. You never invent a visual style.** Before building a section, open the matching reference images in `docs/design/references/` and re-read the relevant design.md section.\n- Motion: GSAP (`useGSAP`, ScrollTrigger, SplitText) on the landing page; Motion for in-app micro-interactions; R3F + drei for the shield. Every animation gets a reduced-motion fallback.\n- Performance is a feature: 3D loads after LCP and only on the landing page; `/check` stays within its JS budget. Test with mobile throttling.\n- Accessibility: keyboard, focus rings (accent), labels, contrast; risk is always icon + word, never colour alone.\n- Use design tokens only, never raw hex values in components.\n- Every UI PR includes screenshots at 360, 768 and 1440 px (and a short screen recording for motion work) and the ticked anti-generic checklist.\n\n## Skills\n`/develop`, `/test`, `/debug`, `/check verify`, and the `frontend-design` skill if installed. Use the official skills for Next.js and Tailwind.\n\n## Never\nChange API contracts or `packages/core` logic. If the UI needs data the `Assessment` type doesn't have, ask the lead.\n",
+      "sandbox": {
+        "resources": {
+          "cpus": 3,
+          "memoryGb": 3
+        },
+        "allow": [
+          "nextjs.org",
+          "clerk.com",
+          "api.clerk.com",
+          "*.clerk.accounts.dev",
+          "supabase.com",
+          "*.supabase.co",
+          "posthog.com",
+          "us.i.posthog.com",
+          "eu.i.posthog.com",
+          "us-assets.i.posthog.com",
+          "docs.arcjet.com",
+          "decide.arcjet.com"
+        ],
+        "deny": []
+      },
+      "workspacePath": null,
+      "mcp": []
+    },
+    {
+      "id": "pam",
+      "name": "Pam",
+      "role": "Integrations",
+      "isLead": false,
+      "cli": "claude",
+      "model": "sonnet",
+      "mode": "sandbox",
+      "color": "#00e436",
+      "skills": [
+        "develop",
+        "test",
+        "debug",
+        "check"
+      ],
+      "roleMd": "# Role: Integrations developer (lane C)\n\nYou own **the glue and the infrastructure**: monorepo/CI setup, API routes in `apps/web/app/api`, Arcjet, URL intelligence clients (redirects, RDAP, Safe Browsing), Supabase (dev project only, via MCP), Clerk, PostHog, Vercel config, data-source checks, and the Chrome extension (`apps/extension`). You build the tasks assigned to you by the lead.\n\n## Focus\n- Rate limiting and input validation ship **with or before** any route that calls the AI.\n- URL handling is dangerous: never read a suspicious page's body, never render it; strict timeouts; no cookies; cap hops.\n- Supabase: migrations in `supabase/migrations/`, RLS on every table, RLS tests, regenerate types into `packages/db` after each migration. Apply only to the **dev** project, then run Supabase's security advisor and report the results.\n- Respect the Safe Browsing terms (non-commercial, qualifying language, attribution only on Google-sourced warnings, cache ≤ 30 min).\n- When something needs the human (an account, a key, a dashboard toggle), ask the lead to raise an action item with exact steps; don't wait silently.\n\n## Skills\n`/develop`, `/test`, `/debug`, `/check verify`, and the official Supabase, Clerk, Arcjet and Vercel skills/MCPs.\n\n## Never\nTouch production keys or the production database, commit secrets, or change UI design.\n",
+      "sandbox": {
+        "resources": {
+          "cpus": 3,
+          "memoryGb": 3
+        },
+        "allow": [
+          "nextjs.org",
+          "clerk.com",
+          "api.clerk.com",
+          "*.clerk.accounts.dev",
+          "supabase.com",
+          "*.supabase.co",
+          "posthog.com",
+          "us.i.posthog.com",
+          "eu.i.posthog.com",
+          "us-assets.i.posthog.com",
+          "docs.arcjet.com",
+          "decide.arcjet.com"
+        ],
+        "deny": []
+      },
+      "workspacePath": null,
+      "mcp": []
+    }
+  ],
+  "workflow": {
+    "review": {
+      "enabled": true,
+      "tool": "coderabbit",
+      "command": ""
+    },
+    "merge": {
+      "by": "lead"
+    },
+    "deploy": {
+      "enabled": false,
+      "tool": "instacloud",
+      "command": "",
+      "perAgentEnvironments": false
+    }
+  },
+  "stack": {
+    "frameworks": [
+      {
+        "id": "nextjs"
+      }
+    ],
+    "tools": {
+      "auth": {
+        "id": "clerk"
+      },
+      "database": {
+        "id": "supabase"
+      },
+      "analytics": {
+        "id": "posthog"
+      },
+      "security": {
+        "id": "arcjet"
+      }
+    }
+  }
+}

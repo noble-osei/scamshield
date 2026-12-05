@@ -55,7 +55,7 @@ See `docs/project.md` §7. Don't create new top-level folders without the lead's
 - Risk levels are only `low | suspicious | high`. The UI never says "safe", "legit", "verified company" or "guaranteed".
 - Never state that a named organisation is a scam unless a region-pack official source says so (and link it).
 - Every flag shown to a user must have at least one piece of evidence.
-- Region-specific content must carry a `sourceUrl` to an official page.
+- Region-specific content must carry a `sourceUrl`. Prefer official pages (`sourceType: "official"`). Entries with `sourceType: "news"` or `"state-news"` are shown with a small "Reported by <source>" note, never presented as an official instruction.
 
 ## Design rules
 - Read `docs/design.md` and the images in `docs/design/references/` before any UI work. Don't invent a new visual style.

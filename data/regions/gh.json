@@ -1,7 +1,7 @@
 {
   "code": "gh",
   "name": "Ghana",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "lastReviewed": "2026-12-05",
   "currency": "GHS",
   "summary": "Common patterns: mobile-money (MoMo) social engineering (PIN/OTP requests, fake 'wrong transfer', fake blocking, fake promotions), fake recruitment into security services and companies with fees, fraudulent online investment schemes with frequently changing names promoted on social media and paid via MoMo, WhatsApp account takeovers via verification codes, and business impersonation through fake online listings.",
@@ -290,7 +290,7 @@
       "id": "gh-sec-unlicensed",
       "issuer": "Securities and Exchange Commission, Ghana",
       "matchRule": "investment-context-only",
-      "note": "Match only when the submission is an investment/earning offer. Some names (e.g. 'Dallmayr', 'KUKA') are also legitimate foreign companies whose names are misused. Phrase as: 'A scheme using this name was named in an official warning by <issuer>', never 'this company is a scam'.",
+      "note": "Match only when the submission is an investment/earning offer. Some names (e.g. 'Dallmayr', 'KUKA') are also legitimate foreign companies whose names are misused. Phrase as: 'A scheme using this name was named in an official warning by <issuer>', never 'this company is a scam'. Names like 'Mazzuma', 'NIO', 'Dallmayr', 'KUKA' and 'Smart Gain' are also used by unrelated legitimate businesses, so require investment context AND the exact scheme name.",
       "entries": [
         {
           "name": "Afri Hub",
@@ -342,11 +342,65 @@
           "sourceUrl": "https://sec.gov.gh/?p=32549"
         },
         {
-          "name": "YEPBIT Exchange",
-          "sourceUrl": "https://sec.gov.gh/public-notice-warning-against-yepbit-exchange-and-bonchat-platforms-suspected-fraudulent-investment-schemes/"
+          "name": "Kukafor Platform",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
         },
         {
-          "name": "BonChat",
+          "name": "Mazzuma",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "Medisyne Trade",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "NIO Platform",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "Profit Rise Invest",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "Quant Vest Stock Exchange",
+          "aliases": [
+            "QVSE"
+          ],
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "QVES",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "QX Broker",
+          "aliases": [
+            "Qumatix"
+          ],
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "Smart Gain",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "Yepbit Trading",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "ZEC ZEC FX",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "Bonchat",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "Ultima Cryptocurrency Group",
+          "sourceUrl": "https://sec.gov.gh/?p=32549"
+        },
+        {
+          "name": "YEPBIT Exchange",
           "sourceUrl": "https://sec.gov.gh/public-notice-warning-against-yepbit-exchange-and-bonchat-platforms-suspected-fraudulent-investment-schemes/"
         },
         {
@@ -364,7 +418,14 @@
           "sourceUrl": "https://sec.gov.gh/public-notice-list-of-entities-operating-without-a-license/"
         }
       ],
-      "todo": "The SEC list of 23 entities is only partly captured here (first 10 + later notices). Integrations/engine task in P4: transcribe the full list from the SEC notice and re-check quarterly."
+      "notices": [
+        {
+          "no": "SEC/PN/002/07/2026",
+          "date": "2026-07-22",
+          "url": "https://sec.gov.gh/?p=32549"
+        }
+      ],
+      "reviewEvery": "quarter"
     },
     {
       "id": "gh-csa-investment-aliases",
@@ -421,7 +482,68 @@
         }
       ],
       "tip": "The CSA encourages calling 292 to check a suspicious transaction BEFORE sending money.",
-      "sourceUrl": "https://csa.gov.gh/cert-gh-alert32.php"
+      "sourceUrl": "https://csa.gov.gh/cert-gh-alert32.php",
+      "sourceType": "official"
+    },
+    {
+      "id": "gh-gov-fraud-line",
+      "name": "Government cyber-fraud & loss-of-funds line (toll-free)",
+      "for": [
+        "all"
+      ],
+      "channels": [
+        {
+          "type": "phone",
+          "value": "0800419419"
+        }
+      ],
+      "note": "Announced by the Minister for Communication in Parliament on 1 Dec 2026. A separate line for banks and financial institutions is 0800440440 (not for the public). Launch date wasn't stated; re-check before relying on it.",
+      "sourceType": "state-news",
+      "sourceUrl": "https://gna.org.gh/2026/12/govt-announces-toll-free-lines-to-report-cyber-fraud-loss-of-funds/"
+    },
+    {
+      "id": "gh-momo-report",
+      "name": "MTN: report fraud (calls, SMS, MoMo)",
+      "for": [
+        "payment",
+        "credentials"
+      ],
+      "channels": [
+        {
+          "type": "phone",
+          "value": "419"
+        },
+        {
+          "type": "ussd",
+          "value": "*170# → 6 (My Wallet) → 4 (Report Fraud)"
+        },
+        {
+          "type": "email",
+          "value": "mmfraudteam.GH@mtn.com"
+        }
+      ],
+      "sourceType": "official",
+      "sourceUrl": "https://help-center.mtn.com.gh/hc/en-us/articles/10592692795026-How-do-I-report-Mobile-Money-fraud",
+      "extraSources": [
+        "https://www.telecomschamber.org/?p=7134"
+      ]
+    },
+    {
+      "id": "gh-telco-419",
+      "name": "Telecel Cash / AT Money users: report the fraud number",
+      "for": [
+        "payment",
+        "credentials"
+      ],
+      "channels": [
+        {
+          "type": "phone",
+          "value": "419"
+        }
+      ],
+      "note": "Ghana Chamber of Telecommunications reports describe 419 as a free call/text line to report scam numbers across networks. We could not find a fraud line on Telecel's or AT's own websites; also contact your provider's customer care through its official app. Revisit when official pages are found.",
+      "sourceType": "news",
+      "sourceUrl": "https://www.myjoyonline.com/ghana-chamber-of-telecommunications-institutes-warning-systems-to-curb-mobile-money-fraud/"
     },
     {
       "id": "gh-sec-verify",
@@ -447,27 +569,8 @@
           "value": "https://sec.gov.gh/complaint/"
         }
       ],
-      "sourceUrl": "https://sec.gov.gh/investment-scam-alert-rise-of-fraudulent-investment-schemes-in-ghana/"
-    },
-    {
-      "id": "gh-momo-report",
-      "name": "MTN MoMo: report fraud",
-      "for": [
-        "payment",
-        "credentials"
-      ],
-      "channels": [
-        {
-          "type": "ussd",
-          "value": "*170# → 6 (My Wallet) → 4 (Report Fraud)"
-        },
-        {
-          "type": "email",
-          "value": "mmfraudteam.GH@mtn.com"
-        }
-      ],
-      "note": "For Telecel Cash / AT Money users: TODO, add their official fraud channels once verified from official sources.",
-      "sourceUrl": "https://help-center.mtn.com.gh/hc/en-us/articles/10592692795026-How-do-I-report-Mobile-Money-fraud"
+      "sourceUrl": "https://sec.gov.gh/investment-scam-alert-rise-of-fraudulent-investment-schemes-in-ghana/",
+      "sourceType": "official"
     },
     {
       "id": "gh-verify-gaf",
@@ -481,7 +584,8 @@
           "value": "https://apply.mil.gh"
         }
       ],
-      "sourceUrl": "https://csa.gov.gh/cert-gh-alert40.php"
+      "sourceUrl": "https://csa.gov.gh/cert-gh-alert40.php",
+      "sourceType": "official"
     }
   ],
   "brands": [
@@ -489,6 +593,18 @@
       "name": "MTN Ghana",
       "domains": [
         "mtn.com.gh"
+      ]
+    },
+    {
+      "name": "Telecel Ghana",
+      "domains": [
+        "telecel.com.gh"
+      ]
+    },
+    {
+      "name": "AT Ghana",
+      "domains": [
+        "at.com.gh"
       ]
     },
     {
@@ -504,13 +620,81 @@
       ]
     },
     {
+      "name": "Bank of Ghana",
+      "domains": [
+        "bog.gov.gh"
+      ]
+    },
+    {
+      "name": "Ghana Revenue Authority",
+      "domains": [
+        "gra.gov.gh"
+      ]
+    },
+    {
       "name": "Ghana Armed Forces",
       "domains": [
         "mil.gh"
       ]
+    },
+    {
+      "name": "Ghana.gov payments",
+      "domains": [
+        "ghana.gov.gh"
+      ]
+    },
+    {
+      "name": "Ecobank",
+      "domains": [
+        "ecobank.com"
+      ]
+    },
+    {
+      "name": "Fidelity Bank Ghana",
+      "domains": [
+        "fidelitybank.com.gh",
+        "myfidelitybank.net"
+      ]
+    },
+    {
+      "name": "Stanbic Bank Ghana",
+      "domains": [
+        "stanbicbank.com.gh",
+        "stanbic.com.gh"
+      ]
+    },
+    {
+      "name": "Societe Generale Ghana",
+      "domains": [
+        "societegenerale.com.gh"
+      ]
+    },
+    {
+      "name": "National Investment Bank",
+      "domains": [
+        "nib-ghana.com"
+      ]
+    },
+    {
+      "name": "Absa Bank Ghana",
+      "domains": [
+        "absa.com.gh"
+      ]
+    },
+    {
+      "name": "Access Bank Ghana",
+      "domains": [
+        "ghana.accessbankplc.com",
+        "accessbankplc.com"
+      ]
+    },
+    {
+      "name": "Standard Chartered Ghana",
+      "domains": [
+        "sc.com"
+      ]
     }
   ],
-  "brandsTodo": "Add official domains for Telecel, AT, major banks, GRA, Ghana Post etc., but only after verifying each one on an official source.",
   "sources": [
     {
       "key": "csa_contact",
@@ -563,6 +747,35 @@
     {
       "key": "mtn_fraud_types",
       "url": "https://help-center.mtn.com.gh/hc/en-us/articles/4405588071314-How-do-I-report-Mobile-Money-MoMo-fraud"
+    },
+    {
+      "key": "sec_list23_2026",
+      "url": "https://sec.gov.gh/?p=32549"
+    },
+    {
+      "key": "gov_fraud_line",
+      "url": "https://gna.org.gh/2026/12/govt-announces-toll-free-lines-to-report-cyber-fraud-loss-of-funds/"
+    },
+    {
+      "key": "mtn_419",
+      "url": "https://www.telecomschamber.org/?p=7134"
+    },
+    {
+      "key": "chamber_419",
+      "url": "https://www.myjoyonline.com/ghana-chamber-of-telecommunications-institutes-warning-systems-to-curb-mobile-money-fraud/"
+    },
+    {
+      "key": "bog_banks",
+      "url": "https://www.bog.gov.gh/supervision-regulation/registered-institutions/banks/"
+    },
+    {
+      "key": "at_domain",
+      "url": "https://www.myjoyonline.com/airteltigo-announces-name-change-to-at/"
+    },
+    {
+      "key": "csa_parcel",
+      "url": "https://csa.gov.gh/cert-gh-alert43.php"
     }
-  ]
+  ],
+  "brandsNote": "Bank domains are taken from the Bank of Ghana register of licensed banks (bog.gov.gh) or the bank's own site. GCB and other banks still need adding: copy them from the BoG register, never from memory."
 }

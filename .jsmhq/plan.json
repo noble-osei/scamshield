@@ -1,0 +1,11 @@
+{
+  "boards": [
+    {
+      "id": "B1",
+      "title": "P0",
+      "status": "active",
+      "order": 0
+    }
+  ],
+  "tasks": []
+}

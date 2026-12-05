@@ -46,6 +46,6 @@ data/eval/demo/demo.jsonl  the 5 samples for the live demo
 | `igloo-glass.png` | igloo.inc: a frame showing the icy glass material |
 | `stripe-how.png` | any clear "how it works" section on stripe.com |
 
-## Things that still need a human
-- Verify and fill the `TODO`s in `data/regions/gh.json` (Telecel/AT fraud channels, bank/GRA domains, the full SEC list of 23 entities).
-- Collect real (anonymised) scam and legit samples for `data/eval/`. Screenshots from friends' phones are ideal; blur names and numbers.
+## Things that still need a human (small)
+- Over time, add real samples from your own phone to `data/eval/real/` (see `data/eval/README.md`).
+- Before the final presentation, re-check `data/regions/gh.json` entries marked `sourceType: "news"` or `"state-news"` (the 419 line for Telecel/AT users and the new government line 0800419419) in case official pages have appeared.

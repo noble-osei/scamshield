@@ -43,7 +43,7 @@
 | C | `POST /api/analyze` (JSON) calling `packages/core`; Zod validation and limits; **Arcjet** rate limit + shield (must merge before or with this route); structured error responses; region detection helper; `GET /api/regions`. |
 | C | URL intel v1: redirect resolution (safe, no body), RDAP domain age, shortener list, look-alike vs brand list. (Safe Browsing arrives in P3.) |
 | B | `/check` page: smart input (text/URL), category chips, region picker, loading state (scanning animation, under 1 s of motion before content). `/result` view: risk band, confidence, red flags with **highlighted evidence in the original text**, "couldn't verify", link report, "What to do now", report-to channels, "Was this right?" (posts in P5; for now it's stored in the console/log only). Hook the landing hero checker box to `/check`. |
-| A | Tune prompt + weights on 20 hand-made samples; write `data/eval/seed.jsonl` (first 20 labelled items). |
+| A | Tune prompt + weights on `data/eval/synthetic-dev.jsonl` (never the holdout). Add a quick `pnpm eval:dev` that prints accuracy and the misclassified items. |
 
 **Keys needed:** `ARCJET_KEY`.
 **Done when:** on the production URL, the 5 demo samples in `data/eval/demo/` produce the expected risk level with evidence; the checker meets the performance budget on throttled mobile; rate limiting is verified (the 11th request in a minute is refused politely).
@@ -110,7 +110,7 @@
 
 | Lane | Work |
 |---|---|
-| A | Grow `data/eval/` to 60+ labelled items (scam/legit × message/link/image/job/investment × global/gh). `pnpm eval` → `docs/reports/eval-<date>.md`. Tune weights/prompt **only** against a separate dev split; report on the held-out split. |
+| A | `pnpm eval` → `docs/reports/eval-<date>.md`, **reported separately per tier** (synthetic / public / real; see `data/eval/README.md`). Script `scripts/import-public-eval.ts` downloads the UCI SMS Spam Collection and the Mendeley SMS Phishing Dataset, maps the labels, samples 100 per label with a fixed seed into `data/eval/public/`, and records citations. Script `scripts/render-eval-screenshots.ts` renders text samples into realistic SMS/WhatsApp-style images (HTML + Playwright) to test the vision path. Tune weights/prompt **only** on dev splits; report on holdout. |
 | B | `/accuracy` page rendering the latest report honestly (including failures). Accessibility pass (axe + keyboard), performance pass on throttled mobile, reduced-motion audit. |
 | C | Security pass: Arcjet rules review, headers (CSP, HSTS, etc.), dependency audit, secrets scan, error monitoring; PostHog (optional) funnels: landing → check → result → feedback. |
 
