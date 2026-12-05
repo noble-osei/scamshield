@@ -116,6 +116,8 @@ const FREE_PROVIDERS = new Set([
   'protonmail.com',
 ]);
 
+const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF\u00AD]/g;
+
 const TRAILING = new Set(['.', ',', ';', ':', '!', '?', "'", '"', '»', '”', '’', ']', '}', '>']);
 
 /** Strip trailing sentence punctuation, and an unbalanced closing parenthesis. */
@@ -177,9 +179,12 @@ export function findUrls(
 
   return found.map(({ ns, ne }) => {
     const span = toTextSpan(n, ns, ne);
-    const hasScheme = /^https?:\/\//i.test(span.text);
-    const href = hasScheme ? span.text : `https://${span.text}`;
-    return { item: { ...span, host: hostOf(span.text), href, hasScheme }, ns, ne };
+    // Evidence keeps the original text; metadata comes from an NFKC-normalized copy that keeps
+    // case, so fullwidth input ("ｈｔｔｐｓ://example.com/Pay") yields a real href and host.
+    const value = span.text.normalize('NFKC').replace(INVISIBLE, '');
+    const hasScheme = /^https?:\/\//i.test(value);
+    const href = hasScheme ? value : `https://${value}`;
+    return { item: { ...span, host: hostOf(value), href, hasScheme }, ns, ne };
   });
 }
 

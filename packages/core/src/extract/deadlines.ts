@@ -9,8 +9,9 @@ const WINDOW = new RegExp(
   String.raw`\b(?:within|in)\s+(?:the\s+next\s+)?(\d+|${NUMBER_WORD_PATTERN})\s*(seconds?|minutes?|mins?|hours?|hrs?|days?)\b(?!\s*-\s*\d)(?!\s+(?:working|business))`,
   'g',
 );
+// The lookbehind rejects the end of a range: "2-3 hours left" is not "3 hours left".
 const LEFT = new RegExp(
-  String.raw`\b(\d+|${NUMBER_WORD_PATTERN})\s*(minutes?|mins?|hours?|hrs?)\s+(?:left|remaining)\b`,
+  String.raw`(?<!\d\s*-\s*)\b(\d+|${NUMBER_WORD_PATTERN})\s*(minutes?|mins?|hours?|hrs?)\s+(?:left|remaining)\b`,
   'g',
 );
 const DATE =

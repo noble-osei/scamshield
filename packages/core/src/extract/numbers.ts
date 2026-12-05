@@ -111,7 +111,12 @@ export function findPercentages(n: NormalizedText): Array<Located<ExtractedPerce
     const ns = m.index;
     const ne = ns + m[0].length;
     const after = n.text.slice(ne, ne + 45).split(/[.!?](?:\s|$)|\n/, 1)[0] ?? '';
-    const before = n.text.slice(Math.max(0, ns - 14), ns);
+    // Preceding context ("Monthly 2%") must not reach back into an earlier sentence.
+    const before =
+      n.text
+        .slice(Math.max(0, ns - 14), ns)
+        .split(/[.!?](?:\s|$)|\n/)
+        .pop() ?? '';
 
     const item: ExtractedPercentage = {
       ...toTextSpan(n, ns, ne),

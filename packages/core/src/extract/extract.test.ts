@@ -73,6 +73,25 @@ describe('extract: URLs', () => {
     expect(f.urls.map((u) => u.host)).toEqual(['evil.example', 'example.com']);
   });
 
+  it('builds href and host from a normalized value but keeps the original as evidence', () => {
+    const t = 'Open ｈｔｔｐｓ://example.com/Pay now';
+    const f = extract(t);
+    expect(f.urls).toHaveLength(1);
+    expect(f.urls[0]).toMatchObject({
+      text: 'ｈｔｔｐｓ://example.com/Pay',
+      href: 'https://example.com/Pay',
+      host: 'example.com',
+      hasScheme: true,
+    });
+    expect(f.urlsToAnalyze).toEqual(['https://example.com/Pay']);
+    const bare = extract('go to ｅｘａｍｐｌｅ.ｃｏｍ/Pay');
+    expect(bare.urls[0]).toMatchObject({
+      href: 'https://example.com/Pay',
+      host: 'example.com',
+      hasScheme: false,
+    });
+  });
+
   it('analyses at most 5 distinct URLs', () => {
     const t =
       Array.from({ length: 7 }, (_, i) => `https://s${i}.example/x`).join(' ') +
@@ -151,6 +170,23 @@ describe('extract: money and percentages', () => {
   });
 });
 
+describe('extract: percentage context', () => {
+  it('does not carry a period from an earlier sentence', () => {
+    const f = extract('Earn 2% monthly. 90% off.');
+    expect(f.percentages.map((p) => [p.value, p.period])).toEqual([
+      [2, 'month'],
+      [90, undefined],
+    ]);
+    expect(has(f, 'high_return_percentage')).toBe(false);
+  });
+
+  it('still reads a period that precedes the percentage in the same sentence', () => {
+    const f = extract('Monthly 8% returns, guaranteed');
+    expect(f.percentages[0]).toMatchObject({ value: 8, period: 'month' });
+    expect(has(f, 'high_return_percentage')).toBe(true);
+  });
+});
+
 describe('extract: deadlines', () => {
   it('finds short windows, named days and urgency phrases', () => {
     const f = extract('Pay within 2 hours. Reply before Friday. Today only! Final notice.');
@@ -171,6 +207,13 @@ describe('extract: deadlines', () => {
     expect(has(f, 'deadline')).toBe(false);
   });
 
+  it('rejects the end of a range in "N hours left"', () => {
+    expect(extract('Offer ends: 2-3 hours left').deadlines).toEqual([]);
+    expect(extract('Offer ends: 2 - 3 hours left').deadlines).toEqual([]);
+    const f = extract('Only 3 hours left');
+    expect(f.deadlines.map((d) => [d.text, d.seconds])).toEqual([['3 hours left', 10_800]]);
+  });
+
   it('understands number words', () => {
     const f = extract('You must reply within twenty four hours');
     expect(f.deadlines[0]?.seconds).toBe(86_400);
@@ -186,6 +229,20 @@ describe('extract: organisations', () => {
       ['paypal', 'PayPal'],
       ['Facebook', 'Meta / Facebook'],
       ['MTN', 'MTN Ghana'],
+    ]);
+  });
+
+  it('derives the alias from the domain label for any TLD', () => {
+    const more = [
+      { name: 'Acme Payments', domains: ['acme.io'] },
+      { name: 'Beta Corp', domains: ['betaco.com.gh'] },
+      { name: 'Gamma', domains: ['gammaline.co.uk'] },
+    ];
+    const f = extract('Acme and betaco and GammaLine', { brands: more });
+    expect(f.orgs.filter((o) => o.kind === 'brand').map((o) => [o.text, o.brand])).toEqual([
+      ['Acme', 'Acme Payments'],
+      ['betaco', 'Beta Corp'],
+      ['GammaLine', 'Gamma'],
     ]);
   });
 
@@ -216,6 +273,8 @@ describe('extract: secret code requests', () => {
     'SEND YOUR OTP NOW',
     'I sent you a 6 digit code by mistake. Please forward it to me.',
     'Send photos of the codes to claim your prize.',
+    'Do not forget to send your OTP to confirm.',
+    "Don't fail to enter your PIN.",
   ])('flags: %s', (t) => {
     expect(has(extract(t), 'requests_secret_code')).toBe(true);
   });
@@ -247,6 +306,7 @@ describe('extract: payment requests', () => {
     'Deposit USDT and earn 3% every day.',
     'Kindly send it back to this number.',
     'Join now. Minimum GHS 500.',
+    'Do not forget to pay GHS 200 today.',
   ])('flags: %s', (t) => {
     expect(has(extract(t), 'payment_request')).toBe(true);
   });

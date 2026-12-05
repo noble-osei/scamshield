@@ -17,8 +17,12 @@ export const SHORT_TIMEFRAME_DAYS = 30;
 const NEGATION =
   /\b(?:do not|don'?t|dont|never|not|no need to|won'?t|cannot|can'?t|without|avoid)\s+(?:\w+\s+){0,2}$/;
 
+// "Do not forget to send your OTP" negates the forgetting, not the request.
+const REMINDER = /\b(?:forget|fail|hesitate|neglect)\s+to\s+$/;
+
 function negated(n: NormalizedText, index: number): boolean {
-  return NEGATION.test(n.text.slice(Math.max(0, index - 24), index));
+  const context = n.text.slice(Math.max(0, index - 24), index);
+  return !REMINDER.test(context) && NEGATION.test(context);
 }
 
 const hit = (n: NormalizedText, feature: Feature, s: number, e: number): FeatureHit => ({

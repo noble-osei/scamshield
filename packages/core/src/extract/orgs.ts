@@ -8,7 +8,8 @@ export interface BrandInput {
 }
 
 const GENERIC_LABELS = new Set(['ghana', 'www', 'com', 'gov', 'org', 'net', 'co', 'gh']);
-const DOMAIN_SUFFIX = new Set(['com', 'gh', 'gov', 'org', 'net', 'co']);
+// Generic second-level labels ('mtn.com.gh', 'ghana.gov.gh', 'site.co.uk').
+const DOMAIN_SUFFIX = new Set(['com', 'gov', 'org', 'net', 'co', 'edu', 'ac']);
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -20,6 +21,7 @@ export function brandAliases(brand: BrandInput): string[] {
     .filter((s) => s.length >= 2);
   for (const d of brand.domains) {
     const labels = d.toLowerCase().split('.');
+    labels.pop(); // the TLD (com, gh, io, ...)
     while (labels.length > 1 && DOMAIN_SUFFIX.has(labels[labels.length - 1] ?? '')) labels.pop();
     const label = labels[labels.length - 1];
     if (label && label.length >= 3 && !GENERIC_LABELS.has(label)) names.push(label);
