@@ -1,0 +1,9 @@
+{
+  "id": "syn-legit-016",
+  "category": "link",
+  "region": "global",
+  "expected": "low",
+  "text": "Reset your password using the link in the email you requested from https://accounts.google.com/ (you requested this 2 minutes ago).",
+  "expectedFlags": [],
+  "from": "synthetic-dev"
+}

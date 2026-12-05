@@ -1,0 +1,8 @@
+{
+  "id": "demo-4",
+  "category": "link",
+  "region": "global",
+  "expected": "high",
+  "text": "Your PayPal account is limited. Restore access: https://paypa1-account-restore.help/login",
+  "from": "demo"
+}

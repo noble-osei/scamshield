@@ -1,0 +1,9 @@
+{
+  "id": "syn-legit-018",
+  "category": "job",
+  "region": "global",
+  "expected": "low",
+  "text": "Software Engineering Intern, Summer 2027. Apply via our careers site. The process includes an online assessment and two interviews. We never ask candidates for payment.",
+  "expectedFlags": [],
+  "from": "synthetic-dev"
+}

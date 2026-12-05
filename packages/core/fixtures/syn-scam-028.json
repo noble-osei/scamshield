@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-028",
+  "category": "message",
+  "region": "global",
+  "expected": "high",
+  "text": "ParcelGo: Your package could not be delivered. Pay $1.99 redelivery fee within 2 hours: parcelgo-redelivery.help/pay",
+  "expectedFlags": ["urgency-pressure"],
+  "from": "synthetic-dev"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "syn-legit-012",
+  "category": "message",
+  "region": "gh",
+  "expected": "low",
+  "text": "Your order from Jumia has been shipped and will be delivered within 2-3 working days. Track it in the app.",
+  "expectedFlags": [],
+  "from": "synthetic-dev"
+}

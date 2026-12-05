@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-027",
+  "category": "investment",
+  "region": "global",
+  "expected": "high",
+  "text": "Hi, I saw your profile. I'm a crypto trader and I made $40,000 last month. I can teach you. Start with $500 on my platform cryptoprofit-vip.net and I guarantee 300% in two weeks.",
+  "expectedFlags": ["guaranteed-high-returns", "unsolicited-offer"],
+  "from": "synthetic-dev"
+}

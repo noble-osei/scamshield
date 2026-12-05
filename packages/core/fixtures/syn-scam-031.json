@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-031",
+  "category": "message",
+  "region": "global",
+  "expected": "suspicious",
+  "text": "Dear customer, your account details need to be updated. Please visit your nearest branch or log in to update your profile.",
+  "expectedFlags": ["generic-greeting"],
+  "from": "synthetic-dev"
+}

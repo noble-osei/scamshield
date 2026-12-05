@@ -1,0 +1,9 @@
+{
+  "id": "syn-legit-010",
+  "category": "job",
+  "region": "gh",
+  "expected": "low",
+  "text": "Graduate Trainee (Finance), Accra. Apply through our careers page by 31 December. Shortlisted candidates will be contacted for an interview. We do not charge any fees at any stage.",
+  "expectedFlags": [],
+  "from": "synthetic-dev"
+}

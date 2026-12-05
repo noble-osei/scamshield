@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-018",
+  "category": "investment",
+  "region": "gh",
+  "expected": "high",
+  "text": "Join Ghana Vest today. 40% monthly returns, no risk, licensed and guaranteed. Minimum GHS 500. Slots closing tonight!",
+  "expectedFlags": ["guaranteed-high-returns", "urgency-pressure"],
+  "from": "synthetic-dev"
+}

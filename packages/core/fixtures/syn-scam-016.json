@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-016",
+  "category": "message",
+  "region": "gh",
+  "expected": "high",
+  "text": "GRA NOTICE: You have an unpaid tax penalty of GHS 2,300. Pay today to avoid arrest. Send payment to 0201XXXXXX (Officer Mensah).",
+  "expectedFlags": ["authority-impersonation", "urgency-pressure", "unusual-payment-method"],
+  "from": "synthetic-dev"
+}

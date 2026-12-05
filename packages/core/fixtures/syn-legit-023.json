@@ -1,0 +1,9 @@
+{
+  "id": "syn-legit-023",
+  "category": "message",
+  "region": "global",
+  "expected": "low",
+  "text": "Your package is out for delivery today. The courier will call on arrival.",
+  "expectedFlags": [],
+  "from": "synthetic-dev"
+}

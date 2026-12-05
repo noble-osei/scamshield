@@ -1,0 +1,8 @@
+{
+  "id": "demo-3",
+  "category": "message",
+  "region": "global",
+  "expected": "low",
+  "text": "Hi Ama, your order #4821 has shipped and should arrive Thursday. You can track it any time in the app under Orders. Thanks for shopping with us.",
+  "from": "demo"
+}

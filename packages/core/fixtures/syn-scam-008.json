@@ -1,0 +1,9 @@
+{
+  "id": "syn-scam-008",
+  "category": "investment",
+  "region": "gh",
+  "expected": "high",
+  "text": "Darazz Ghana, subsidiary of a top international e-commerce group. Lease a crypto mining machine from GHS 300 and earn 8% DAILY. Pay via MoMo. Join our WhatsApp group for daily tasks.",
+  "expectedFlags": ["gh-foreign-subsidiary-investment", "guaranteed-high-returns"],
+  "from": "synthetic-dev"
+}

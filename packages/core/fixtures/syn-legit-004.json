@@ -1,0 +1,9 @@
+{
+  "id": "syn-legit-004",
+  "category": "job",
+  "region": "gh",
+  "expected": "low",
+  "text": "The Ghana Armed Forces recruitment portal is now open at apply.mil.gh. Recruitment is free of charge. Do not pay anybody for forms or placement. Beware of fraudsters.",
+  "expectedFlags": [],
+  "from": "synthetic-dev"
+}
