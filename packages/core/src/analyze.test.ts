@@ -296,6 +296,84 @@ describe('analyze: AI review', () => {
   });
 });
 
+describe('analyze: review findings (CodeRabbit on #24)', () => {
+  it('keeps evidence offsets relative to the submitted text, not a trimmed copy', async () => {
+    const text = '  Hello there, see you at lunch tomorrow.  ';
+    const a = await analyze(
+      { text },
+      {
+        catalog,
+        ai: fakeAi(
+          review({
+            extraFlags: [
+              {
+                slug: 'greeting',
+                title: 'Greeting',
+                why: 'x',
+                severity: 'low',
+                quotes: ['Hello there'],
+              },
+            ],
+          }),
+        ),
+      },
+    );
+    expect(a.flags[0]?.evidence[0]).toMatchObject({
+      kind: 'text',
+      quote: 'Hello there',
+      start: 2,
+      end: 13,
+    });
+    const b = await analyze({ text: '  Send your OTP now.  ' }, { catalog });
+    const e = b.flags.flatMap((f) => f.evidence).find((x) => x.kind === 'text');
+    expect(e?.kind === 'text' && '  Send your OTP now.  '.slice(e.start, e.end)).toBe(
+      e?.kind === 'text' ? e.quote : '',
+    );
+  });
+
+  it('an unverifiable AI flag cannot raise the band, even with suggestedRisk', async () => {
+    const a = await run(fixture('demo-3'), {
+      ai: fakeAi(
+        review({
+          extraFlags: [
+            {
+              slug: 'made-up',
+              title: 'Made up',
+              why: 'x',
+              severity: 'high',
+              quotes: ['not in the text'],
+            },
+          ],
+          suggestedRisk: 'high',
+        }),
+      ),
+    });
+    expect(a.risk).toBe('low');
+    expect(a.flags).toEqual([]);
+  });
+
+  it('a verified AI flag still raises the band by one step', async () => {
+    const f = fixture('demo-3');
+    const a = await run(f, {
+      ai: fakeAi(
+        review({
+          extraFlags: [
+            {
+              slug: 'odd',
+              title: 'Odd',
+              why: 'x',
+              severity: 'high',
+              quotes: [f.text.slice(0, 10)],
+            },
+          ],
+          suggestedRisk: 'high',
+        }),
+      ),
+    });
+    expect(a.risk).toBe('suspicious');
+  });
+});
+
 describe('analyze: low risk', () => {
   it('always includes the "isn\'t a guarantee" line, with or without AI', async () => {
     const f = fixture('demo-3');

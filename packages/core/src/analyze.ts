@@ -83,17 +83,26 @@ function hitToFlag(hit: RuleHit, catalog: CoreCatalog, deps: AnalyzeDeps): Flag 
   return null;
 }
 
-function aiFlags(review: AiReview | undefined, text: string): Flag[] {
-  if (!review) return [];
+/**
+ * Turns the AI's extra flags into Assessment flags with evidence located in the submitted text.
+ * Flags whose quote can't be located are dropped, and the returned review has them removed too, so
+ * `score()` never sees (and can't raise the band on) a flag we don't show.
+ */
+function verifyAiFlags(
+  review: AiReview | undefined,
+  text: string,
+): { review: AiReview | undefined; flags: Flag[] } {
+  if (!review) return { review, flags: [] };
   const flags: Flag[] = [];
+  const kept: AiReview['extraFlags'] = [];
   for (const f of review.extraFlags) {
     const evidence: Evidence[] = [];
     for (const quote of f.quotes) {
       const at = locateQuote(text, quote);
       if (at) evidence.push({ kind: 'text', quote: at.text, start: at.start, end: at.end });
     }
-    // The AI module already dropped flags with unverifiable quotes; this keeps the invariant local.
     if (evidence.length === 0) continue;
+    kept.push(f);
     flags.push({
       indicatorId: `ai:${f.slug}`,
       title: f.title,
@@ -103,7 +112,7 @@ function aiFlags(review: AiReview | undefined, text: string): Flag[] {
       evidence,
     });
   }
-  return flags;
+  return { review: { ...review, extraFlags: kept }, flags };
 }
 
 function firstStart(flag: Flag): number {
@@ -137,7 +146,8 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
   const input = AnalyzeInputSchema.parse(rawInput);
   const { catalog, region } = deps;
 
-  const text = [input.text?.trim(), input.url?.trim()].filter(Boolean).join('\n');
+  // Not trimmed: evidence offsets must index the submitted text (whitespace-only parts are skipped).
+  const text = [input.text, input.url].filter((p) => p?.trim()).join('\n');
   const inputType = inputTypeOf(input, text);
   const features = extract(text, { brands: [...catalog.brands, ...(region?.brands ?? [])] });
 
@@ -177,11 +187,12 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
     }
   }
   const degraded = review === undefined;
+  const verified = verifyAiFlags(review, text);
 
   const result = score(
     hits,
     {
-      aiReview: review,
+      aiReview: verified.review,
       textLength: text ? text.length : undefined,
       degraded,
       supersedes: buildSupersedesMap(region),
@@ -191,7 +202,7 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
 
   const flags = [
     ...result.confirmed.flatMap((h) => hitToFlag(h, catalog, deps) ?? []),
-    ...aiFlags(review, text),
+    ...verified.flags,
   ].sort(
     (a, b) =>
       SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || firstStart(a) - firstStart(b),
