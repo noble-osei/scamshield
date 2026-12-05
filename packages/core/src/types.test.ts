@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FlagSchema } from './schemas/assessment';
 import { AiRequestSchema, AiReviewSchema, RuleHitSchema, type AnalyzeDeps } from './types';
 
 const hit = {
@@ -90,6 +91,47 @@ describe('AiReviewSchema', () => {
         hitReviews: [{ ...review.hitReviews[0]!, verdict: 'maybe' }],
       }).success,
     ).toBe(false);
+  });
+  it('accepts a reject on a critical hit (score() ignores it, spec §5)', () => {
+    const r = {
+      ...review,
+      hitReviews: [
+        { indicatorId: 'credential-request', verdict: 'reject', reason: 'Only delivers a code.' },
+      ],
+    };
+    expect(AiReviewSchema.safeParse(r).success).toBe(true);
+  });
+  it('uses the same slug pattern as the Assessment ai:<slug> indicatorId', () => {
+    const flag = review.extraFlags[0]!;
+    const assessmentFlag = (indicatorId: string) =>
+      FlagSchema.safeParse({
+        indicatorId,
+        title: 't',
+        why: 'w',
+        severity: 'low',
+        source: 'ai',
+        evidence: [{ kind: 'text', quote: 'q', start: 0, end: 1 }],
+      }).success;
+    for (const slug of [
+      'fake-agent',
+      'a',
+      'abc-123',
+      'Fake',
+      'fake_agent',
+      'fake agent',
+      '-x',
+      'x-',
+      'a--b',
+      '',
+      'ai:x',
+    ]) {
+      const inReview = AiReviewSchema.safeParse({
+        ...review,
+        extraFlags: [{ ...flag, slug }],
+      }).success;
+      const inAssessment = assessmentFlag(`ai:${slug}`);
+      expect(inReview, slug).toBe(inAssessment);
+    }
   });
   it("rejects risk 'safe'", () => {
     expect(AiReviewSchema.safeParse({ ...review, suggestedRisk: 'safe' }).success).toBe(false);

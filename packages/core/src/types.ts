@@ -131,12 +131,19 @@ export type AiRequest = z.infer<typeof AiRequestSchema>;
 
 export const AiHitReviewSchema = z.strictObject({
   indicatorId: z.string().min(1),
+  /**
+   * `reject` on a critical hit is valid here, but `score()` ignores it: an AI can never reject a
+   * critical hit (docs/specs/p1-engine.md §5). It lowers confidence instead.
+   */
   verdict: z.enum(['confirm', 'reject']),
   reason: z.string().min(1),
 });
 
 export const AiExtraFlagSchema = z.strictObject({
-  /** Becomes `ai:<slug>` in the Assessment. */
+  /**
+   * Lowercase slug without the `ai:` prefix. It becomes the Assessment flag's
+   * `indicatorId: 'ai:<slug>'`, so it must satisfy the same pattern as that id (tested).
+   */
   slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   title: z.string().min(1),
   why: z.string().min(1),
