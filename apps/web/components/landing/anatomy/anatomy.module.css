@@ -6,7 +6,7 @@
 .mark {
   /* Two background layers: [0] the tint, [1] a 2px underline. GSAP animates background-size. */
   color: var(--text);
-  padding: 2px 4px 4px;
+  padding: 0 4px 2px;
   margin: 0 -2px;
   border-radius: 4px;
   background-repeat: no-repeat;
@@ -330,9 +330,9 @@
   border-radius: 5.6cqw;
   background: var(--surface-2);
   color: var(--text);
-  /* Never smaller than 10px, so a short viewport still reads. */
-  font-size: max(10px, 4.1cqw);
-  line-height: 1.32;
+  /* 14px at the full 300px phone; the 10px floor only bites on short (1024x560) viewports. */
+  font-size: clamp(10px, 4.6cqw, 14px);
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .bubble::before,
