@@ -58,6 +58,50 @@ describe('checkCatalogIntegrity', () => {
     expect(checkCatalogIntegrity(core(), [r]).join()).toContain('does not match scoring.weights');
   });
 
+  describe('supersedes', () => {
+    const withSupersedes = (ids: string[], tweak?: (p: ReturnType<typeof makeRegion>) => void) =>
+      region((p) => {
+        (p.indicators[0] as Record<string, unknown>).supersedes = ids;
+        tweak?.(p);
+      });
+
+    it('accepts a superseded core indicator of equal or lower severity', () => {
+      // gh-momo-pin-request (critical) supersedes credential-request (critical)
+      expect(checkCatalogIntegrity(core(), [withSupersedes(['credential-request'])])).toEqual([]);
+    });
+
+    it('flags an id that does not exist in core', () => {
+      const p = checkCatalogIntegrity(core(), [withSupersedes(['nope'])]).join();
+      expect(p).toContain('supersedes unknown core indicator "nope"');
+    });
+
+    it('rejects a region indicator id (supersedes targets core only)', () => {
+      const p = region((r) => {
+        r.indicators.push({ ...r.indicators[0]!, id: 'gh-other' });
+        (r.indicators[0] as Record<string, unknown>).supersedes = ['gh-other'];
+      });
+      expect(checkCatalogIntegrity(core(), [p]).join()).toContain(
+        'supersedes unknown core indicator "gh-other"',
+      );
+    });
+
+    it('flags a superseding indicator that is less severe than the superseded one', () => {
+      const p = withSupersedes(['credential-request'], (r) => {
+        r.indicators[0]!.severity = 'high';
+        r.indicators[0]!.weight = 4;
+      });
+      expect(checkCatalogIntegrity(core(), [p]).join()).toContain(
+        'is lower than superseded credential-request',
+      );
+    });
+
+    it('flags an indicator that supersedes itself', () => {
+      expect(
+        checkCatalogIntegrity(core(), [withSupersedes(['gh-momo-pin-request'])]).join(),
+      ).toContain('supersedes itself');
+    });
+  });
+
   it('flags two packs with the same region code', () => {
     expect(checkCatalogIntegrity(core(), [region(), region()]).join()).toContain(
       'duplicate region code',
