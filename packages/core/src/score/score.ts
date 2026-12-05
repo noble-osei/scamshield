@@ -2,6 +2,7 @@ import type { RiskLevel, Confidence } from '../schemas/common';
 import type { Scoring } from '../schemas/catalog';
 import type { AiReview, RuleHit } from '../types';
 import { applySupersedes, type SupersedesMap } from '../rules/supersedes';
+import { locateQuote } from '../ai/quotes';
 import { isStrongCritical } from './strength';
 
 /** Text shorter than this lowers confidence (docs/specs/p1-engine.md §5). */
@@ -13,6 +14,12 @@ export interface ScoreContext {
    * quote is not in the input are dropped there), so a non-empty list counts as verified evidence.
    */
   aiReview?: AiReview;
+  /**
+   * The submitted text. When given, an AI rejection only counts if its `reason` quotes the text
+   * (see `rejectionIsSupported`). Omit it when there is nothing to quote (image-only input);
+   * rejections are then taken at face value.
+   */
+  text?: string;
   /** Length of the submitted text. Omit when not applicable (image-only input). */
   textLength?: number;
   imageUnreadable?: boolean;
@@ -29,6 +36,12 @@ export interface ScoreResult {
   confirmed: RuleHit[];
   /** Hits the AI rejected and that were honoured (never critical). */
   rejected: RuleHit[];
+  /**
+   * Rejections that were ignored: the reason did not quote the hit's own words, or the AI would
+   * have taken a suspicious/high rules result down to `low`.
+   * The hit stays confirmed.
+   */
+  unsupportedRejections: RuleHit[];
   /** STRONG critical hits the AI tried to reject; they are kept. */
   keptDespiteRejection: RuleHit[];
   /** WEAK critical hits scored at the `high` weight (not forcing `high`); the AI has not confirmed them. */
@@ -50,11 +63,37 @@ function bandFromWeight(sum: number, scoring: Scoring): RiskLevel {
   return 'low';
 }
 
+const QUOTED = /["“”]([^"“”]{3,})["“”]/g;
+
+/**
+ * An AI rejection counts only when its reason quotes the submitted text AND the quote covers some
+ * of the words that made the rule hit ("update your profile" is fine in "...a routine "update your
+ * profile" reminder"; quoting an unrelated sentence is not). So a bare "looks innocent", or a quote
+ * about something else, can't erase a warning sign the rules found (docs/specs/p1-engine.md §5).
+ * The quote must appear in the text (same matching as AI flag quotes). With no text to check
+ * against, the rejection is taken at face value.
+ */
+export function rejectionIsSupported(
+  reason: string,
+  text: string | undefined,
+  hit: RuleHit,
+): boolean {
+  if (text === undefined) return true;
+  const spans = hit.evidence.flatMap((e) => (e.kind === 'text' ? [e] : []));
+  if (spans.length === 0) return true; // nothing textual to be about (link intel): the quote alone is enough
+  for (const m of reason.matchAll(QUOTED)) {
+    const at = m[1] ? locateQuote(text, m[1].trim()) : null;
+    if (at && spans.some((e) => at.start < e.end && e.start < at.end)) return true;
+  }
+  return false;
+}
+
 /**
  * Deterministic score (project.md §7.1, docs/specs/p1-engine.md §5). Weights and thresholds come
  * from the catalog's `scoring`; nothing is hard-coded here.
  *
- * 1. A hit is confirmed unless the AI rejected it. A STRONG critical hit can never be rejected.
+ * 1. A hit is confirmed unless the AI rejected it with a reason that quotes the hit's own words in the text. A STRONG
+ *    critical hit can never be rejected.
  * 2. Superseded hits are folded into the confirmed hit that supersedes them.
  * 3. Any strong (or AI-confirmed) critical → `high`; a weak critical counts at the `high` weight;
  *    otherwise the weight sum picks the band.
@@ -62,14 +101,63 @@ function bandFromWeight(sum: number, scoring: Scoring): RiskLevel {
  * 5. Confidence starts `high` and drops a step per condition; degraded forces `low`.
  */
 export function score(hits: readonly RuleHit[], ctx: ScoreContext, scoring: Scoring): ScoreResult {
+  const result = scoreOnce(hits, ctx, scoring);
+  // The AI's rejections alone may never take real rule evidence down to `low`: if honouring them
+  // would leave `low` while the hits as found score suspicious or high, the rejected hits are put
+  // back (and the result is recomputed). A missed scam costs more than a cautious "suspicious".
+  const review = ctx.aiReview;
+  if (review && result.rejected.length > 0 && result.risk === 'low') {
+    const withoutRejections = scoreOnce(
+      hits,
+      {
+        ...ctx,
+        aiReview: {
+          ...review,
+          hitReviews: review.hitReviews.filter((r) => r.verdict !== 'reject'),
+        },
+      },
+      scoring,
+    );
+    if (withoutRejections.risk !== 'low') {
+      const already = withoutRejections.confidenceReasons.includes('ai-rules-disagree');
+      const level = CONFIDENCE.indexOf(withoutRejections.confidence);
+      return {
+        ...withoutRejections,
+        unsupportedRejections: [...withoutRejections.unsupportedRejections, ...result.rejected],
+        // The AI and the rules disagree: one step less confident, as for any disagreement.
+        confidence: already
+          ? withoutRejections.confidence
+          : (CONFIDENCE[Math.max(0, level - 1)] ?? 'low'),
+        confidenceReasons: already
+          ? withoutRejections.confidenceReasons
+          : [...withoutRejections.confidenceReasons, 'ai-rules-disagree'],
+      };
+    }
+  }
+  return result;
+}
+
+function scoreOnce(hits: readonly RuleHit[], ctx: ScoreContext, scoring: Scoring): ScoreResult {
   const verdicts = new Map<string, 'confirm' | 'reject'>();
-  for (const r of ctx.aiReview?.hitReviews ?? []) verdicts.set(r.indicatorId, r.verdict);
+  const unsupported = new Set<string>();
+  const hitById = new Map(hits.map((h) => [h.indicatorId, h]));
+  for (const r of ctx.aiReview?.hitReviews ?? []) {
+    // A rejection without a quoted reason about the hit's own words is ignored, as if the AI had
+    // said nothing.
+    const target = hitById.get(r.indicatorId);
+    if (r.verdict === 'reject' && target && !rejectionIsSupported(r.reason, ctx.text, target)) {
+      unsupported.add(r.indicatorId);
+      continue;
+    }
+    verdicts.set(r.indicatorId, r.verdict);
+  }
 
   // 1. Confirm or reject. Only a STRONG critical hit is protected from rejection; a weak one
   //    (keyword-only, context features) may be rejected like any other hit.
   const confirmedRaw: RuleHit[] = [];
   const rejected: RuleHit[] = [];
   const keptDespiteRejection: RuleHit[] = [];
+  const unsupportedRejections = hits.filter((h) => unsupported.has(h.indicatorId));
   for (const hit of hits) {
     if (verdicts.get(hit.indicatorId) !== 'reject') confirmedRaw.push(hit);
     else if (isStrongCritical(hit)) {
@@ -126,7 +214,7 @@ export function score(hits: readonly RuleHit[], ctx: ScoreContext, scoring: Scor
   if (ctx.imageUnreadable || ctx.aiReview?.imageReadable === false) {
     confidenceReasons.push('image-unreadable');
   }
-  if (rejected.length > 0 || keptDespiteRejection.length > 0)
+  if (rejected.length > 0 || keptDespiteRejection.length > 0 || unsupportedRejections.length > 0)
     confidenceReasons.push('ai-rules-disagree');
 
   let level = CONFIDENCE.length - 1;
@@ -141,6 +229,7 @@ export function score(hits: readonly RuleHit[], ctx: ScoreContext, scoring: Scor
     confidence: CONFIDENCE[level] ?? 'low',
     confirmed,
     rejected,
+    unsupportedRejections,
     keptDespiteRejection,
     downgraded,
     superseded,

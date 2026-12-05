@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Scoring } from '../schemas/catalog';
 import type { AiReview, RuleHit } from '../types';
-import { MIN_CONFIDENT_TEXT_LENGTH, score, type ScoreContext } from './score';
+import { MIN_CONFIDENT_TEXT_LENGTH, rejectionIsSupported, score, type ScoreContext } from './score';
 
 const scoring: Scoring = {
   weights: { critical: 10, high: 4, medium: 2, low: 1 },
@@ -171,10 +171,11 @@ describe('score: weak critical hits (spec §5 "Critical strength")', () => {
   });
 
   it('can be rejected by the AI, like any non-critical hit', () => {
-    const r = run([weak('c')], verdict('c', 'reject'));
+    // A second hit keeps the result above low, so the low floor does not put 'c' back.
+    const r = run([weak('c'), hit('m', 'medium'), hit('l', 'low')], verdict('c', 'reject'));
     expect(r.rejected.map((h) => h.indicatorId)).toEqual(['c']);
     expect(r.keptDespiteRejection).toEqual([]);
-    expect(r.risk).toBe('low');
+    expect(r.risk).toBe('suspicious');
     expect(r.confidence).toBe('medium'); // the disagreement still lowers confidence
   });
 
@@ -325,9 +326,11 @@ describe('score: confidence', () => {
 
   it('drops one step when the AI and rules disagree', () => {
     const r = run(
-      [hit('a', 'high')],
+      [hit('a', 'high'), hit('b', 'high')],
       ok({
-        aiReview: review({ hitReviews: [{ indicatorId: 'a', verdict: 'reject', reason: 'r' }] }),
+        aiReview: review({
+          hitReviews: [{ indicatorId: 'a', verdict: 'reject', reason: 'r' }],
+        }),
       }),
     );
     expect(r.confidence).toBe('medium');
@@ -379,5 +382,144 @@ describe('score: supersedes', () => {
     const r = run([strong('core'), strong('gh')], ok({ supersedes }));
     expect(r.risk).toBe('high');
     expect(r.confirmed).toHaveLength(1);
+  });
+});
+
+describe("rejectionIsSupported: a rejection must quote the hit's own words", () => {
+  const text = 'Dear customer, please visit your nearest branch to update your profile.';
+  const at = (needle: string): RuleHit => {
+    const start = text.indexOf(needle);
+    return {
+      ...hit('x', 'high'),
+      evidence: [{ kind: 'text', quote: needle, start, end: start + needle.length }],
+    };
+  };
+  const profile = at('update your profile');
+
+  it('accepts a quote that covers the words that triggered the hit', () => {
+    expect(
+      rejectionIsSupported(
+        'Routine: "to update your profile" is a normal reminder.',
+        text,
+        profile,
+      ),
+    ).toBe(true);
+    expect(
+      rejectionIsSupported(
+        'Routine: “Visit Your Nearest Branch To Update Your Profile”.',
+        text,
+        profile,
+      ),
+    ).toBe(true);
+  });
+  it('refuses no quote, a too short quote, a quote not in the text, or a quote about other words', () => {
+    expect(rejectionIsSupported('Looks innocent and friendly.', text, profile)).toBe(false);
+    expect(rejectionIsSupported('Only "of" is quoted.', text, profile)).toBe(false);
+    expect(rejectionIsSupported('It says "send money to us" which is fine.', text, profile)).toBe(
+      false,
+    );
+    expect(
+      rejectionIsSupported('Fine: "visit your nearest branch" asks for nothing.', text, profile),
+    ).toBe(false);
+  });
+  it('takes a rejection at face value with no text (image only) or no text evidence (link intel)', () => {
+    expect(rejectionIsSupported('Looks innocent.', undefined, profile)).toBe(true);
+    const urlOnly: RuleHit = {
+      ...hit('u', 'high'),
+      evidence: [{ kind: 'url', url: 'https://x.test', part: 'domain', detail: 'd' }],
+    };
+    expect(rejectionIsSupported('Looks innocent.', text, urlOnly)).toBe(true);
+  });
+});
+
+describe('score: an AI rejection without a quoted reason is ignored', () => {
+  const text = 'Dear customer, we can talk on Telegram about a side business.';
+  const hitAt = (id: string, severity: RuleHit['severity'], needle: string): RuleHit => {
+    const start = text.indexOf(needle);
+    return {
+      ...hit(id, severity),
+      evidence: [{ kind: 'text', quote: needle, start, end: start + needle.length }],
+    };
+  };
+  const chat = (id: string, severity: RuleHit['severity'] = 'high') =>
+    hitAt(id, severity, 'talk on Telegram');
+  const reviewing = (...reviews: { id: string; reason: string }[]) =>
+    ok({
+      text,
+      aiReview: review({
+        hitReviews: reviews.map((r) => ({
+          indicatorId: r.id,
+          verdict: 'reject' as const,
+          reason: r.reason,
+        })),
+      }),
+    });
+  const good = 'Casual: "talk on Telegram" between friends.';
+
+  it('keeps the hit, the band and the record of the ignored rejection', () => {
+    const r = run([chat('a')], reviewing({ id: 'a', reason: 'It reads like a friendly chat.' })); // 4 → suspicious
+    expect(r.risk).toBe('suspicious');
+    expect(r.confirmed.map((h) => h.indicatorId)).toEqual(['a']);
+    expect(r.rejected).toEqual([]);
+    expect(r.unsupportedRejections.map((h) => h.indicatorId)).toEqual(['a']);
+    expect(r.confidenceReasons).toContain('ai-rules-disagree');
+  });
+
+  it('honours a rejection that quotes the hit words while other hits keep the band above low', () => {
+    const hits = [chat('a'), hitAt('b', 'high', 'side business')]; // 8 → high
+    const r = run(hits, reviewing({ id: 'a', reason: good }));
+    expect(r.risk).toBe('suspicious'); // only b (4) counts
+    expect(r.rejected.map((h) => h.indicatorId)).toEqual(['a']);
+    expect(r.unsupportedRejections).toEqual([]);
+  });
+
+  it('even a well quoted rejection cannot take a suspicious result down to low (the floor)', () => {
+    const r = run([chat('a')], reviewing({ id: 'a', reason: good }));
+    expect(r.risk).toBe('suspicious');
+    expect(r.confirmed.map((h) => h.indicatorId)).toEqual(['a']);
+    expect(r.rejected).toEqual([]);
+    expect(r.unsupportedRejections.map((h) => h.indicatorId)).toEqual(['a']);
+    expect(r.confidenceReasons).toContain('ai-rules-disagree');
+  });
+
+  it('the floor holds even when the AI says suggestedRisk low', () => {
+    const ctx = ok({
+      text,
+      aiReview: review({
+        suggestedRisk: 'low',
+        hitReviews: [{ indicatorId: 'a', verdict: 'reject', reason: good }],
+      }),
+    });
+    expect(run([chat('a')], ctx).risk).toBe('suspicious');
+  });
+
+  it('ignores a quote that is in the text but about other words', () => {
+    const r = run([chat('a')], reviewing({ id: 'a', reason: 'Fine: "Dear customer" is polite.' }));
+    expect(r.risk).toBe('suspicious');
+    expect(r.unsupportedRejections).toHaveLength(1);
+  });
+
+  it('cannot erase every warning sign: all hits rejected without quotes still counts', () => {
+    const hits = [chat('a', 'medium'), hitAt('b', 'low', 'side business')]; // 3 → suspicious
+    const r = run(
+      hits,
+      reviewing({ id: 'a', reason: 'innocent' }, { id: 'b', reason: 'innocent' }),
+    );
+    expect(r.risk).toBe('suspicious');
+  });
+
+  it('a good rejection for one hit does not rescue the unquoted one', () => {
+    const hits = [chat('a'), hitAt('b', 'high', 'side business')]; // 8 → high
+    const r = run(hits, reviewing({ id: 'a', reason: good }, { id: 'b', reason: 'innocent' }));
+    expect(r.risk).toBe('suspicious'); // only b (4) counts
+    expect(r.confirmed.map((h) => h.indicatorId)).toEqual(['b']);
+  });
+
+  it('a strong critical is still kept despite a rejection', () => {
+    const c: RuleHit = { ...strong('c'), evidence: chat('c').evidence };
+    const r = run([c], reviewing({ id: 'c', reason: good }));
+    expect(r.risk).toBe('high');
+    expect(r.keptDespiteRejection.map((h) => h.indicatorId)).toEqual(['c']);
+    expect(r.unsupportedRejections).toEqual([]);
   });
 });
