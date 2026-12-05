@@ -120,13 +120,13 @@ describe('startReadyDeadline (8 s readiness rule, counted from import start)', (
     const d = startReadyDeadline(onExpire);
     vi.advanceTimersByTime(2000);
     d.markReady();
-    vi.advanceTimersByTime(5000);
+    vi.advanceTimersByTime(10_000); // well past the 8 s deadline
     expect(onExpire).not.toHaveBeenCalled();
   });
   it('does not expire after cancel', () => {
     const onExpire = vi.fn();
     startReadyDeadline(onExpire).cancel();
-    vi.advanceTimersByTime(5000);
+    vi.advanceTimersByTime(10_000); // well past the 8 s deadline
     expect(onExpire).not.toHaveBeenCalled();
   });
   it('keeps the remaining budget while paused (hero off-screen) and resumes it', () => {

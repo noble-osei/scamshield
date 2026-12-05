@@ -179,7 +179,8 @@ export function ShieldHero({ className = '' }: { className?: string }) {
         if (!slow) return;
         writeForcePoster();
         // A slow device gets a static poster: stop the CSS motion too.
-        heroMotion.current?.refresh();
+        heroMotion.current?.stop();
+        heroMotion.current = null;
         setMounted(false);
         setReady(false);
         setPosterGone(false);
