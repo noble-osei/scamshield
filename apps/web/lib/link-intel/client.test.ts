@@ -178,12 +178,41 @@ describe('createLinkIntelClient.inspect', () => {
     const { client } = setup((call, init) => {
       if (isRdap(call)) return { status: 404 };
       if (call.url === 'https://a.example.com/') return redirect('https://b.example.org/');
+      if (call.url === 'https://b.example.org/') return redirect('https://c.example.net/');
       return hangUntilAborted(init);
     });
     const pending = client.inspect(['https://a.example.com/']);
     await vi.advanceTimersByTimeAsync(3000);
     const [info] = await pending;
-    expect(info).toEqual({ input: 'https://a.example.com/', hops: 0, safeBrowsing: 'unavailable' });
+    expect(info).toEqual({
+      input: 'https://a.example.com/',
+      finalUrl: 'https://b.example.org/',
+      hops: 1,
+      safeBrowsing: 'unavailable',
+    });
+  });
+
+  it('does not cache a chain that ended on a failed request, so a blip is not served for 10 minutes', async () => {
+    let failing = true;
+    const { client, calls } = setup((call) => {
+      if (isRdap(call)) return { status: 404 };
+      if (failing) throw new Error('ECONNRESET');
+      return call.url === 'https://a.example.com/' ? redirect('https://b.example.org/') : ok;
+    });
+    const [first] = await client.inspect(['https://a.example.com/']);
+    expect(first).toMatchObject({ hops: 0 });
+    failing = false;
+    const [second] = await client.inspect(['https://a.example.com/']);
+    expect(second).toMatchObject({ finalUrl: 'https://b.example.org/', hops: 1 });
+    expect(calls.filter((c) => !isRdap(c)).length).toBeGreaterThan(1);
+  });
+
+  it('looks a repeated link up once but answers for every copy', async () => {
+    const { client, calls } = setup(() => ok);
+    const infos = await client.inspect(['https://a.example.com/', 'https://a.example.com/']);
+    expect(infos).toHaveLength(2);
+    expect(infos[0]).toEqual(infos[1]);
+    expect(calls.filter((c) => !isRdap(c))).toHaveLength(1);
   });
 
   it('caches redirect chains for 10 minutes, then looks again (AC-11)', async () => {

@@ -15,6 +15,8 @@ export interface ChainState {
   finalUrl?: string;
   /** Redirects followed to reach `finalUrl`. */
   hops: number;
+  /** True when a request threw (timeout, DNS, network). Such a chain may be a blip, so it is not cached. */
+  failed?: boolean;
 }
 
 /**
@@ -28,7 +30,8 @@ export function isFetchableUrl(url: URL): boolean {
   const host = url.hostname;
   if (!host) return false;
   const bare = host.startsWith('[') ? host.slice(1, -1) : host;
-  // `net.isIP` style literals (including the dotted form WHATWG URL gives to 2130706433 or 0x7f.1).
+  // IP literals. This relies on WHATWG URL having normalised odd forms already (2130706433 and 0x7f.1
+  // both arrive here as 127.0.0.1).
   if (/^[\d.]+$/.test(bare) || bare.includes(':')) return isPublicAddress(bare);
   return true;
 }
@@ -77,7 +80,10 @@ export async function resolveChain(
   for (let hop = 0; ; hop++) {
     if (!isFetchableUrl(current)) return;
     const res = await requestHop(options.fetch, current.href, signal);
-    if (!res) return;
+    if (!res) {
+      state.failed = true;
+      return;
+    }
     state.hops = hop;
     if (hop > 0) state.finalUrl = current.href;
     if (!REDIRECT_STATUSES.has(res.status) || hop >= MAX_HOPS) return;

@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { getDomain } from 'tldts';
 import { z } from 'zod';
 import snapshot from './rdap-bootstrap.json';
@@ -8,6 +9,8 @@ export const BOOTSTRAP_URL = 'https://data.iana.org/rdap/dns.json';
 export const BOOTSTRAP_REFRESH_MS = 24 * 60 * 60 * 1000;
 export const AGE_CACHE_MS = 24 * 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 500;
+const MAX_RDAP_BYTES = 256 * 1024;
+const MAX_BOOTSTRAP_BYTES = 1024 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const BootstrapSchema = z.object({
@@ -27,15 +30,39 @@ export function registrableDomain(host: string): string | undefined {
   return getDomain(host, { allowPrivateDomains: false }) ?? undefined;
 }
 
-/** Map of top level domain to its RDAP base URL, preferring https. */
+/** Only https registry hosts on the default port, never an IP literal or a URL with credentials. */
+function isSafeRdapBase(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const bare = url.hostname.startsWith('[') ? url.hostname.slice(1, -1) : url.hostname;
+    return (
+      url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      (url.port === '' || url.port === '443') &&
+      isIP(bare) === 0 &&
+      /^[a-z0-9.-]+$/i.test(bare)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Map of top level domain to its RDAP base URL. Entries that are not safe https bases are dropped. */
 function indexBootstrap(data: Bootstrap): Map<string, string> {
   const map = new Map<string, string>();
   for (const [tlds, urls] of data.services) {
-    const url = urls.find((u) => u.startsWith('https://')) ?? urls[0];
+    const url = urls.find(isSafeRdapBase);
     if (!url) continue;
     for (const tld of tlds) map.set(tld.toLowerCase(), url.endsWith('/') ? url : `${url}/`);
   }
   return map;
+}
+
+/** True when the server says the body is bigger than we are willing to buffer. */
+function tooLarge(res: { headers: { get(name: string): string | null } }, max: number): boolean {
+  const declared = Number(res.headers.get('content-length'));
+  return Number.isFinite(declared) && declared > max;
 }
 
 function setBounded<K, V>(map: Map<K, V>, key: K, value: V): void {
@@ -74,8 +101,13 @@ export function createRdapClient(deps: { fetch: FetchFn; now: () => number }): R
           const res = await deps.fetch(BOOTSTRAP_URL, {
             signal: controller.signal,
             headers: { accept: 'application/json' },
+            // A redirect is never followed: it would skip the address checks on the new target.
+            redirect: 'manual',
           });
-          if (res.status !== 200) return;
+          if (res.status !== 200 || tooLarge(res, MAX_BOOTSTRAP_BYTES)) {
+            await res.body?.cancel().catch(() => undefined);
+            return;
+          }
           const parsed = BootstrapSchema.safeParse(await res.json());
           if (parsed.success && parsed.data.services.length > 0)
             servers = indexBootstrap(parsed.data);
@@ -97,9 +129,10 @@ export function createRdapClient(deps: { fetch: FetchFn; now: () => number }): R
       const res = await deps.fetch(`${base}domain/${encodeURIComponent(domain)}`, {
         signal: controller.signal,
         headers: { accept: 'application/rdap+json, application/json' },
-        redirect: 'follow',
+        // Manual: a redirect (to a literal IP or another port) is never followed, so it gives no age.
+        redirect: 'manual',
       });
-      if (res.status !== 200) {
+      if (res.status !== 200 || tooLarge(res, MAX_RDAP_BYTES)) {
         await res.body?.cancel().catch(() => undefined);
         return undefined;
       }

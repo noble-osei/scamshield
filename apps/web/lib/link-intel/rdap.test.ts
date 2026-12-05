@@ -140,6 +140,43 @@ describe('createRdapClient.ageDays (AC-10)', () => {
   });
 });
 
+describe('RDAP safety (AC-9, AC-10)', () => {
+  it.each([301, 302, 307, 308])(
+    'never follows a %s: it gives no age and asks for manual redirects',
+    async (status) => {
+      const { fetch, calls } = createFakeFetch(() => ({
+        status,
+        headers: { location: 'http://169.254.169.254/latest/meta-data/' },
+      }));
+      const rdap = createRdapClient({ fetch, now: () => NOW });
+      expect(await rdap.ageDays('example.com')).toBeUndefined();
+      expect(calls).toHaveLength(1);
+      expect(calls[0]!.redirect).toBe('manual');
+    },
+  );
+
+  it('skips a TLD whose only server is plain http (.kg, .mg)', async () => {
+    const { fetch, calls } = createFakeFetch(() => registeredDaysAgo(3));
+    const rdap = createRdapClient({ fetch, now: () => NOW });
+    expect(await rdap.ageDays('example.kg')).toBeUndefined();
+    expect(await rdap.ageDays('example.mg')).toBeUndefined();
+    expect(calls).toHaveLength(0);
+  });
+
+  it('does not query a response bigger than the cap', async () => {
+    const { fetch } = createFakeFetch(() => ({
+      status: 200,
+      headers: { 'content-length': String(10 * 1024 * 1024) },
+      json: {
+        events: [{ eventAction: 'registration', eventDate: new Date(NOW - DAY).toISOString() }],
+      },
+    }));
+    expect(
+      await createRdapClient({ fetch, now: () => NOW }).ageDays('example.com'),
+    ).toBeUndefined();
+  });
+});
+
 describe('bootstrap refresh (AC-10)', () => {
   const stale = PUBLISHED + 25 * 60 * 60 * 1000;
   const newBootstrap = {
@@ -165,6 +202,26 @@ describe('bootstrap refresh (AC-10)', () => {
     expect(await rdap.ageDays('example.test')).toBe(3);
     expect(calls.some((c) => c.url === 'https://rdap.test/domain/example.test')).toBe(true);
     expect(calls.filter((c) => c.url === BOOTSTRAP_URL)).toHaveLength(1);
+  });
+
+  it.each([
+    ['an http base', 'http://rdap.test/'],
+    ['an IP literal base', 'https://127.0.0.1/'],
+    ['the metadata address', 'https://169.254.169.254/'],
+    ['an IPv6 literal base', 'https://[::1]/'],
+    ['a base with credentials', 'https://user:pw@rdap.test/'],
+    ['a base on another port', 'https://rdap.test:8443/'],
+  ])('ignores a refreshed bootstrap entry with %s', async (_label, base) => {
+    const poisoned = { publication: '2026-12-05T00:00:00Z', services: [[['test'], [base]]] };
+    const { fetch, calls } = createFakeFetch(({ url }) =>
+      url === BOOTSTRAP_URL ? { status: 200, json: poisoned } : registeredDaysAgo(3, stale),
+    );
+    const rdap = createRdapClient({ fetch, now: () => stale });
+    await rdap.ageDays('example.com');
+    await rdap.settled();
+    expect(await rdap.ageDays('example.test')).toBeUndefined();
+    expect(calls.some((c) => c.url.includes('example.test'))).toBe(false);
+    expect(calls.find((c) => c.url === BOOTSTRAP_URL)!.redirect).toBe('manual');
   });
 
   it('refreshes at most once a day, even when the refresh fails', async () => {

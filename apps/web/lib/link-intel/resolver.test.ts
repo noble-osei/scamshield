@@ -99,7 +99,7 @@ describe('resolveChain, requests (AC-8)', () => {
     const { state } = await run('https://a.test/', () => {
       throw new Error('ECONNREFUSED');
     });
-    expect(state).toEqual({ hops: 0 });
+    expect(state).toEqual({ hops: 0, failed: true });
   });
 
   it('keeps the last good URL when a later hop fails', async () => {
@@ -108,7 +108,7 @@ describe('resolveChain, requests (AC-8)', () => {
       if (url === 'https://b.test/') return redirect('https://c.test/');
       throw new Error('ECONNRESET');
     });
-    expect(state).toEqual({ hops: 1, finalUrl: 'https://b.test/' });
+    expect(state).toEqual({ hops: 1, finalUrl: 'https://b.test/', failed: true });
   });
 
   it('stops on a redirect with no Location', async () => {
@@ -140,7 +140,7 @@ describe('resolveChain, requests (AC-8)', () => {
     await vi.advanceTimersByTimeAsync(CHAIN_BUDGET_MS);
     await done;
     expect(CHAIN_BUDGET_MS).toBe(3000);
-    expect(state).toEqual({ hops: 1, finalUrl: 'https://b.test/' });
+    expect(state).toEqual({ hops: 1, finalUrl: 'https://b.test/', failed: true });
   });
 });
 
