@@ -32,6 +32,7 @@ import {
   motionRamp,
   nextDpr,
 } from './motion';
+import { STREAKS, STREAK_DEPTH, STREAK_INTENSITY, STREAK_WIDTH } from './inclusions';
 import { createShieldGeometry } from './shield-geometry';
 
 const DEG = Math.PI / 180;
@@ -68,19 +69,15 @@ function readAccent(): string {
   return v || 'aqua';
 }
 
-/** Thin accent light streaks embedded in the glass; they refract like inclusions in ice. */
+/** Faint accent streaks inside the glass (contained in the silhouette: see inclusions.ts). */
 function Inclusions({ accent }: { accent: string }) {
-  const streaks = [
-    { x: -0.25, y: 0.35, angle: 0.72, len: 1.9, z: 0.02 },
-    { x: 0.3, y: -0.1, angle: -0.5, len: 1.4, z: -0.04 },
-    { x: -0.05, y: -0.55, angle: 1.1, len: 1.1, z: 0.05 },
-  ];
+  const color = useMemo(() => new Color(accent).multiplyScalar(STREAK_INTENSITY), [accent]);
   return (
     <>
-      {streaks.map((st) => (
+      {STREAKS.map((st) => (
         <mesh key={st.angle} position={[st.x, st.y, st.z]} rotation={[0, 0, st.angle]}>
-          <boxGeometry args={[0.035, st.len, 0.03]} />
-          <meshBasicMaterial color={accent} toneMapped={false} />
+          <boxGeometry args={[STREAK_WIDTH, st.len, STREAK_DEPTH]} />
+          <meshBasicMaterial color={color} toneMapped={false} />
         </mesh>
       ))}
     </>
@@ -187,18 +184,18 @@ function Shield({
         <MeshTransmissionMaterial
           transmission={1}
           thickness={0.6}
-          roughness={0.15}
+          roughness={0.08}
           chromaticAberration={0.04}
           ior={1.4}
-          anisotropicBlur={0.12}
-          distortion={0.08}
+          anisotropicBlur={0.03}
+          distortion={0.05}
           distortionScale={0.4}
           temporalDistortion={0}
           samples={4}
-          resolution={320}
+          resolution={384}
           clearcoat={1}
           clearcoatRoughness={0.1}
-          envMapIntensity={1.8}
+          envMapIntensity={1.4}
           emissive={accent}
           emissiveIntensity={0.015}
           backside
@@ -221,10 +218,10 @@ type Softbox = {
 
 const SOFTBOXES: Softbox[] = [
   { position: [-5, 4, 4], size: [9, 3], intensity: 6 }, // key, upper left
-  { position: [5.5, 0, 3], size: [2.4, 9], intensity: 4.5 }, // tall fill, right
+  { position: [5.5, 0, 3], size: [2.4, 9], intensity: 3 }, // tall fill, right
   { position: [0, 6, -2], size: [6, 6], intensity: 4 }, // overhead
   { position: [0, -4, 5], size: [10, 2], intensity: 2.5 }, // low front bounce
-  { position: [4, 2, -5], size: [1.6, 9], intensity: 10, accent: true }, // accent rim
+  { position: [4, 2, -5], size: [1.2, 7], intensity: 2, accent: true }, // accent rim (kept low: at grazing angles it floods the side wall)
 ];
 
 type StudioEnvironment = { texture: Texture; dispose: () => void };
@@ -273,7 +270,7 @@ function Studio({ accent }: { accent: string }) {
   return (
     <>
       <primitive object={env.texture} attach="environment" />
-      <pointLight position={[3.5, 1.5, -3]} color={accent} intensity={40} distance={14} decay={2} />
+      <pointLight position={[3.5, 1.5, -3]} color={accent} intensity={8} distance={14} decay={2} />
     </>
   );
 }

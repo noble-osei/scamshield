@@ -1,4 +1,4 @@
-import { ExtrudeGeometry, Shape } from 'three';
+import { ExtrudeGeometry, Shape, Vector2 } from 'three';
 import { LOGO_PATH } from '../../brand/logo-path';
 
 const SVG_CENTER = 12; // LOGO_PATH lives on a 24x24 viewBox
@@ -54,21 +54,42 @@ export function pathToShape(d: string): Shape {
 /** World-units height of the finished shield (before the scene scales/places it). */
 export const SHIELD_HEIGHT = 2.6;
 
-export function createShieldGeometry(): ExtrudeGeometry {
-  const geometry = new ExtrudeGeometry(pathToShape(LOGO_PATH), {
-    depth: 2.6,
-    bevelEnabled: true,
-    bevelThickness: 0.7,
-    bevelSize: 0.55,
-    bevelOffset: -0.25,
-    bevelSegments: 8,
-    curveSegments: 40,
-  });
+const EXTRUDE = {
+  depth: 2.6,
+  bevelEnabled: true,
+  bevelThickness: 0.7,
+  bevelSize: 0.55,
+  bevelOffset: -0.25,
+  bevelSegments: 8,
+  curveSegments: 40,
+};
+
+function build() {
+  const geometry = new ExtrudeGeometry(pathToShape(LOGO_PATH), EXTRUDE);
   geometry.center();
   geometry.computeBoundingBox();
   const box = geometry.boundingBox;
   const height = box ? box.max.y - box.min.y : SHIELD_HEIGHT;
-  const s = SHIELD_HEIGHT / height;
-  geometry.scale(s, s, s);
-  return geometry;
+  const scale = SHIELD_HEIGHT / height;
+  geometry.scale(scale, scale, scale);
+  return { geometry, scale };
+}
+
+export function createShieldGeometry(): ExtrudeGeometry {
+  return build().geometry;
+}
+
+/**
+ * The shield's silhouette in world units (the un-bevelled outline, which is inside the widest
+ * cross-section, so it is a conservative container) and its half-depth including the bevel.
+ * Used to keep inclusions fully inside the glass at every rotation.
+ */
+export function shieldOutline(): { points: Vector2[]; halfDepth: number } {
+  const { geometry, scale } = build();
+  const points = pathToShape(LOGO_PATH)
+    .getPoints(24)
+    .map((p) => new Vector2(p.x * scale, p.y * scale));
+  geometry.computeBoundingBox();
+  const halfDepth = geometry.boundingBox ? geometry.boundingBox.max.z : 0;
+  return { points, halfDepth };
 }
