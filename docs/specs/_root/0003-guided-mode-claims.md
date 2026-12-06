@@ -114,7 +114,7 @@ export const GuidedSchema = z.discriminatedUnion('kind', [JobGuidedSchema, Inves
 
 | Action | Value | Source |
 |---|---|---|
-| Returns test | monthly percent | every `NN%` in `promisedReturn` (or in the extracted percentages) converted to a monthly rate; the highest one counts, so a fee percentage before the return can't hide it ("5% fee, then 40% monthly" gives 40%). "per month", "monthly" or no period count as monthly. "per year" or "annual" divide by 12. "daily" multiplies by 30. "guaranteed" anywhere counts on its own |
+| Returns test | monthly percent | every `NN%` in `promisedReturn` (or in the extracted percentages) converted to a monthly rate; the highest one counts, so a fee percentage before the return can't hide it ("5% fee, then 40% monthly" gives 40%). "per month", "monthly" or no period count as monthly. "per year" or "annual" divide by 12. "daily" multiplies by 30. Percentages may have a decimal part (`10.5%`). "guaranteed" counts on its own unless a negation (`not`, `no`, `never`, `isn't`, `without`) appears within the 3 words before it |
 | Official sources | URL set | region pack `sources[]` with `sourceType: 'official'`, `officialLists[].entries[].sourceUrl`, and `reportTo[]` with `sourceType: 'official'` |
 | Certification words | list | `legitimate`, `licensed`, `registered`, `genuine`, `safe`, `approved`, `authori[sz]ed`, matched case insensitively as whole words in claim text |
 | Verify panel | entries | `region.howToVerify` filtered by `for` including the category |
@@ -133,7 +133,7 @@ export const GuidedSchema = z.discriminatedUnion('kind', [JobGuidedSchema, Inves
 - No guided → unchanged (AC-1, AC-2).
 - The organisation "Ghstore" with category investment → (a) with the CSA source. The same name with category job → no official list claim (AC-4, AC-5a).
 - `askedToPay: yes` → (c). "40% monthly" → (d). "8% per year" → no (d) (AC-5).
-- AI claim `verified` with an official URL → unverifiable (AC-7a). AI claim "XYZ Ltd is a licensed company" at any status → dropped (AC-7b). AI claim "XYZ is a scam" → dropped (AC-7c). AI pay to work paraphrase labelled `pay-to-work` next to deterministic (c) → only (c) remains (AC-6). `guided: {}` → treated as absent (AC-2). `promisedReturn: "5% fee, then 40% monthly"` → (d) fires. AI claim with harmless text and "XYZ is a scam" in its note → dropped (AC-7c).
+- AI claim `verified` with an official URL → unverifiable (AC-7a). AI claim "XYZ Ltd is a licensed company" at any status → dropped (AC-7b). AI claim "XYZ is a scam" → dropped (AC-7c). AI pay to work paraphrase labelled `pay-to-work` next to deterministic (c) → only (c) remains (AC-6). `guided: {}` → treated as absent (AC-2). `promisedReturn: "5% fee, then 40% monthly"` → (d) fires. `"10.5% monthly"` → (d) fires; `"9.5% monthly"` → no (d). `"target 2% annually, not guaranteed"` → no (d). AI claim with harmless text and "XYZ is a scam" in its note → dropped (AC-7c).
 - AI down → deterministic claims present (AC-8).
 - Demo-2 and demo-5 claim kinds (AC-13).
 
