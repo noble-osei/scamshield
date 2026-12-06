@@ -22,8 +22,8 @@ These URLs are our own curated content, not user submitted URLs, so the AGENTS.m
 - **AC-2**: Each URL gets a HEAD request with redirects followed by hand, at most 5 hops, a 10 s timeout per request and no cookies. If HEAD returns 405, 403 or 501, the checker tries one GET and cancels the response body as soon as the status arrives (it never reads it).
 - **AC-3**: Classification of the final response:
   - `ok`: any 2xx, or a 3xx chain that ends in 2xx.
-  - `dead`: 404 or 410, or DNS says the host doesn't exist (`ENOTFOUND`), or more than 5 redirects.
-  - `unreachable`: anything else (timeouts, connection resets, TLS errors, 401, 403, 429, 5xx, other 4xx).
+  - `dead`: 404 or 410, or more than 5 redirects. A failed lookup alone isn't proof (Node reports `ENOTFOUND` for other lookup failures too), so the host counts as missing only when `dns.promises.resolve` for the hostname rejects with `ENOTFOUND` or `ENODATA` and a resolve of a known good control host (`example.com`) in the same attempt succeeds.
+  - `unreachable`: anything else (an unconfirmed lookup failure, timeouts, connection resets, TLS errors, 401, 403, 429, 5xx, other 4xx).
 - **AC-4**: Flakiness guard. A URL first classified `dead` or `unreachable` is retried twice more, 5 s and then 15 s later. A URL is `dead` only if every attempt said `dead`. Otherwise its best result wins (`ok` over `unreachable` over `dead`).
 - **AC-5**: Politeness. At most 4 requests at once overall and 1 at a time per host. The `User-Agent` is `ScamShield-link-check/1.0`.
 - **AC-6**: Output. A plain table on stdout: status, URL, final status code or error code, and every `file › path (id)` place. With `--json` it prints the same as JSON. When `GITHUB_STEP_SUMMARY` is set, it also appends a Markdown table of the `dead` and `unreachable` links there. A one line total ends the report (`N ok, N unreachable, N dead`).
@@ -51,7 +51,7 @@ These URLs are our own curated content, not user submitted URLs, so the AGENTS.m
 
 ## Rationale
 
-The point is a red run you can trust. Only a 404, 410 or missing host, seen three times, counts as dead; everything else is shown but doesn't fail. Keeping it out of PR CI keeps merges independent of government servers. Pure functions with an injected `fetch` keep tests offline, like the rest of core.
+The point is a red run you can trust. Only a 404, 410, a confirmed missing host or a redirect loop (more than 5 hops), seen three times, counts as dead; everything else is shown but doesn't fail. Keeping it out of PR CI keeps merges independent of government servers. Pure functions with an injected `fetch` keep tests offline, like the rest of core.
 
 ## Feature design
 
@@ -67,7 +67,7 @@ The point is a red run you can trust. Only a 404, 410 or missing host, seen thre
 
 **Key invariants**: never reads a response body. Never checks URLs from anywhere but `data/`. Never fails on `unreachable`.
 
-**Critical test scenarios**: nested `reportTo[i].url` collected with its id; duplicate URL checked once, reported twice; HEAD 405 then GET 200 is `ok` with the body cancelled; 404 three times is `dead`; 404 then 200 is `ok`; timeout three times is `unreachable` and exit 0; 6 redirects is `dead`; summary written only when `GITHUB_STEP_SUMMARY` is set.
+**Critical test scenarios**: nested `reportTo[i].url` collected with its id; duplicate URL checked once, reported twice; HEAD 405 then GET 200 is `ok` with the body cancelled; 404 three times is `dead`; 404 then 200 is `ok`; timeout three times is `unreachable` and exit 0; 6 redirects is `dead`; `ENOTFOUND` while the control host also fails is `unreachable`; summary written only when `GITHUB_STEP_SUMMARY` is set.
 
 ## Build plan
 
