@@ -1,6 +1,7 @@
 import type { Assessment, AssessmentCategory } from '@scamshield/core';
 import { COPY } from './copy';
 import { DEFAULT_COOLDOWN_SECONDS } from './constants';
+import type { GuidedPayload } from './guided';
 import { classifyInput } from './smart-input';
 
 export type CheckRequest = { text: string } | { url: string };
@@ -16,12 +17,18 @@ export function buildRequestBody(
   raw: string,
   region: string,
   category?: AssessmentCategory,
-): Record<string, string> {
+  guided?: GuidedPayload,
+): ({ text: string } | { url: string }) & {
+  region: string;
+  category?: AssessmentCategory;
+  guided?: GuidedPayload;
+} {
   const input = classifyInput(raw);
   return {
     ...(input.kind === 'url' ? { url: input.url } : { text: input.text }),
     region,
     ...(category ? { category } : {}),
+    ...(guided ? { guided } : {}),
   };
 }
 
@@ -34,6 +41,7 @@ export function buildFormData(
   region: string,
   category: AssessmentCategory | undefined,
   image: Blob,
+  guided?: GuidedPayload,
 ): { form: FormData; text: string } {
   const input = classifyInput(raw);
   const text = input.kind === 'url' ? input.url : input.text;
@@ -42,6 +50,8 @@ export function buildFormData(
   if (text) form.append('text', text);
   if (category) form.append('category', category);
   form.append('region', region);
+  // One JSON string field, parsed and validated by the route like the JSON body's object.
+  if (guided) form.append('guided', JSON.stringify(guided));
   return { form, text };
 }
 
@@ -62,17 +72,18 @@ export async function submitCheck(
   fetchImpl: FetchLike = (input, init) => fetch(input, init),
   signal?: AbortSignal,
   image?: Blob,
+  guided?: GuidedPayload,
 ): Promise<SubmitResult> {
   let content: string;
   let init: RequestInit;
   if (image) {
     // No content-type header: the browser adds the multipart boundary itself.
-    const built = buildFormData(raw, region, category, image);
+    const built = buildFormData(raw, region, category, image, guided);
     content = built.text;
     init = { method: 'POST', body: built.form };
   } else {
-    const body = buildRequestBody(raw, region, category);
-    content = 'url' in body ? body.url! : body.text!;
+    const body = buildRequestBody(raw, region, category, guided);
+    content = 'url' in body ? body.url : body.text;
     init = {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
