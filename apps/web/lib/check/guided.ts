@@ -70,7 +70,7 @@ export const GUIDED_COPY = {
     organisation: 'Who says they are hiring?',
     organisationPlaceholder: 'Company or organisation name',
     promise: 'What job or pay did they promise?',
-    promisePlaceholder: 'For example, driver, GH₵3,000 a month',
+    promisePlaceholder: 'For example, driver',
   },
   investment: {
     title: 'About this investment offer',
