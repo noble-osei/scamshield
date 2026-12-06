@@ -109,7 +109,7 @@ spec [web/0004](../../specs/web/0004-safe-browsing-client.md) · code in `apps/w
 
 ### 7. Image upload on the analyze route · GA
 `POST /api/analyze` also accepts a multipart body with one `image`, so a screenshot can be checked. The image lives in memory only.
-**Done when:** PNG, JPG and WebP up to 5 MB are accepted, decided by the file's real bytes and not its name or declared type; anything else gets a `{ error }` with the right status; metadata (EXIF and the like) is stripped before the image goes anywhere; nothing is written to disk, storage or logs; the route keeps its Arcjet protection, and image checks meet p95 under 12 s or degrade honestly.
+**Done when:** PNG, JPG and WebP files up to 5 MB can be checked from the browser, which shrinks them before upload; the route itself accepts files up to 4 MB (bodies up to 4.2 MB, under Vercel's 4.5 MB limit) and refuses larger ones with `413`. Types are decided by the file's real bytes and not its name or declared type; anything else gets a `{ error }` with the right status; metadata (EXIF and the like) is stripped before the image goes anywhere; nothing is written to disk, storage or logs; the route keeps its Arcjet protection, and image checks meet p95 under 12 s or degrade honestly.
 - [x] Design it (spec): [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) (shared with core features 3 and 4)
 - [ ] Build it: `/develop image upload route` (spec build plan step 2)
   - [ ] Multipart parse with size caps, byte sniffing

@@ -5,7 +5,7 @@
 
 ## Summary
 
-This spec decides how a screenshot travels from `POST /api/analyze` through the engine in Phase 3. The browser shrinks the image before upload, because Vercel functions refuse request bodies over 4.5 MB. The server checks the real file type from its bytes, then re-encodes the image with `sharp`, which removes all metadata. Then core makes **two** AI calls: a vision call that transcribes the screenshot into text segments, each with a box, and the normal text assessment on that transcript. The rules run on the transcript like on any pasted message. A flag's quote that is found in the transcript gets the box of the segment it came from, so the boxes come from code, not from a model guessing where words are. Ten synthetic screenshots, rendered from made up messages, measure it.
+This spec decides how a screenshot travels from `POST /api/analyze` through the engine in Phase 3. The browser shrinks the image before upload, because Vercel functions refuse request bodies over 4.5 MB. The server checks the real file type from its bytes, then re-encodes the image with `sharp`, which removes all metadata. Then core makes **two** AI calls: a vision call that transcribes the screenshot into text segments, each with a box, and the normal text assessment on that transcript. The rules run on the transcript like on any pasted message. A flag's quote that is found in the transcript gets the box of the segment it came from, so a box is only ever drawn for a verified quote. Where the box sits still depends on the vision model's segment boxes, which the eval measures and the UI labels as approximate. Ten synthetic screenshots, rendered from made up messages, measure it.
 
 Scope features: web 7 (image upload on the analyze route), core 3 (vision path), core 4 (screenshot fixtures). The upload screen and the boxes on `/result` are web features 8 and 9 (spec web/0003).
 
@@ -42,10 +42,10 @@ Constraints that shape this decision:
 - **AC-5**: Core transcribes the image with one vision call that returns `readable` plus text segments, each with a box. The transcript (segments joined by newlines) runs through `extract`, the rules and link intel exactly like pasted text. With `text` also given, the rules see the pasted text and the transcript together.
 - **AC-6**: The text assessment then runs on the transcript, inside the usual delimited data block. The image is not sent again.
 - **AC-7**: Every flag quote found in the transcript gets an extra `kind: 'image'` evidence item whose `box` is the union of the boxes of the segments the quote spans, in `[x, y, width, height]` normalized 0..1 with the origin top left. Boxes outside the image are clamped, and empty ones are dropped.
-- **AC-8**: If `readable` is false, or the transcript has fewer than 3 visible characters, the route answers `422 image_unreadable` ("We couldn't make out the text in that image. Try a clearer screenshot or paste the message.") and makes no assessment call. This applies to image only input. With pasted text as well, the check runs normally on the pasted text alone (assessment included) and adds an `unverified` line saying the screenshot couldn't be read.
-- **AC-9**: If the transcription call fails (quota, overload, timeout, schema, provider): with image only input the route answers `503 ai_unavailable` ("We couldn't read the screenshot right now. Paste the message text instead, or try again later."). With pasted text as well, it degrades as in spec web/0001 AC-6 on the pasted text alone and adds an `unverified` line saying the screenshot was not read.
+- **AC-8**: If `readable` is false, or the transcript has fewer than 3 visible (non whitespace) characters, the route answers `422 image_unreadable` ("We couldn't make out the text in that image. Try a clearer screenshot or paste the message.") and makes no assessment call. This applies to image only input (no pasted text and no `url`). With pasted text or a `url` as well, the check runs normally on that text and link alone (assessment included) and adds an `unverified` line saying the screenshot couldn't be read.
+- **AC-9**: If the transcription call fails (quota, overload, timeout, schema, provider): with image only input (no pasted text and no `url`) the route answers `503 ai_unavailable` ("We couldn't read the screenshot right now. Paste the message text instead, or try again later."). With pasted text or a `url` as well, it degrades as in spec web/0001 AC-6 on that text and link alone (assessor skipped, since the AI is likely out of quota) and adds an `unverified` line saying the screenshot was not read.
 - **AC-10**: If the assessment call fails after a successful transcription, the result is the rules only result on the transcript (spec web/0001 AC-6), still with boxes.
-- **AC-11**: Image checks finish within `maxDuration` 15 s: transcription is capped at 5 s, assessment at 5 s, and link intel runs in parallel with the assessment.
+- **AC-11**: Image checks finish within `maxDuration` 15 s and target p95 under 12 s. The order is the same as for pasted text: transcription (capped at 4 s), then extract, rules and link intel on the combined text (link intel keeps its 3.5 s deadline), then the assessment with the rule hits and link facts (capped at 4.5 s). The assessment never starts before link intel has answered or hit its deadline.
 - **AC-12**: Ten synthetic screenshots live in the eval set with expected risk, expected flags and an expected region for each flag's key quote. They are split 7 dev and 3 holdout, and pass the data schema tests.
 - **AC-13**: `pnpm eval:dev --images --live` runs the dev screenshots through the real pipeline. It prints accuracy and box hits, where a hit means the predicted box centre lies inside the expected region. `--holdout` with `--images` prints aggregates only.
 
@@ -75,7 +75,7 @@ The existing assessor gets the image and returns the review plus boxes.
 
 ## Rationale
 
-The rules are why ScamShield can explain itself. Option 2 would make screenshot results depend on the model alone, which is the weakest and least tested path, for the input people use most. Two calls cost quota, but Flash-Lite's 500 a day still carries a class demo, and the route already degrades honestly when quota runs out. Mapping quotes to segment boxes reuses quote verification: a box is only drawn where a verified quote exists, so a hallucinated box can't appear.
+The rules are why ScamShield can explain itself. Option 2 would make screenshot results depend on the model alone, which is the weakest and least tested path, for the input people use most. Two calls cost quota, but Flash-Lite's 500 a day still carries a class demo, and the route already degrades honestly when quota runs out. Mapping quotes to segment boxes reuses quote verification: a box is only drawn where a verified quote exists, so no box appears for words that aren't in the transcript. It does not prove the box is in the right place: the vision model gives both the text and its boxes. That is why the eval scores box hits (AC-13) and `/result` calls them approximate (spec web/0003).
 
 The browser shrinks the image first because Vercel refuses bodies over 4.5 MB, and phone screenshots are often 1 to 3 MB as PNG. A 2048 px WebP keeps text readable and is usually under 600 KB. The server still re-encodes, because the browser is not trusted. `sharp` is already a dependency, decodes safely, applies orientation and drops metadata on output by default. Runner up: a JPEG only EXIF stripper (`piexifjs` style). Rejected because it misses PNG and WebP metadata and does not validate the image.
 
@@ -91,7 +91,7 @@ Image only failures are errors, not results, because a `low` verdict on an image
 | Vision output schema | `packages/core/src/ai/vision.ts` | `readable: boolean`, `segments: { text: string; box_2d: [ymin, xmin, ymax, xmax] }[]` with integers 0..1000 (Gemini's native box format, so boxes are more accurate). Code converts to `[x, y, w, h]` 0..1 |
 | Eval line | `data/eval/synthetic-screenshots-{dev,holdout}.jsonl` | the existing line format plus `image` (path under `data/eval/images/`) and `expectedRegions: { flag: string; region: [x, y, w, h] }[]` |
 
-**State transitions**: request → parse (multipart or JSON) → guard (Arcjet, unchanged) → sniff → sanitize → `analyze()`: transcribe → (unreadable → 422) → extract and rules on text plus transcript → link intel ∥ assess → score → boxes attached → `Assessment`.
+**State transitions**: request → parse (multipart or JSON) → guard (Arcjet, unchanged) → sniff → sanitize → `analyze()`: transcribe → (unreadable → 422) → extract, rules and link intel on text plus transcript → assess (with rule hits and link facts) → score → boxes attached → `Assessment`.
 
 **API surface**:
 
@@ -109,17 +109,17 @@ Core: `analyze(input, deps)` keeps its signature. `AnalyzeDeps` gains optional `
 | Sanitize | output bytes and type | `sharp(buf, { limitInputPixels: 40e6 }).rotate().resize({ width: 2048, height: 2048, fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 })`, which keeps no metadata (sharp's default) |
 | Size caps | 4 MB file, 4.2 MB body | this spec (under Vercel's 4.5 MB). The browser targets 2048 px WebP at quality 0.85 (spec web/0003) |
 | Transcribe | segments and boxes | vision call on `AI_MODEL` (same model and key as the assessor, built in `apps/web/lib/engine/assessor.ts`) |
-| Unreadable | threshold | `readable === false` or fewer than 3 characters after trimming whitespace in `transcript.text` |
+| Unreadable | threshold | `readable === false` or fewer than 3 non whitespace characters in `transcript.text` (`text.replace(/\s/g, '').length < 3`) |
 | Rules input | text | `[pastedText, transcript.text].filter(Boolean).join('\n\n')`. Offsets for text highlights refer to this combined string. `/result` highlights pasted text only, and transcript quotes get boxes instead |
 | Box per quote | `[x, y, w, h]` | `locateQuote` in the transcript text, then the union of the boxes of the segments the match overlaps. Each box is clamped to 0..1, and a zero area box is dropped |
-| Timeouts | 5 s + 5 s | this spec (AC-11). Link intel keeps its own 3.5 s deadline |
+| Timeouts | 4 s transcription, 3.5 s link intel, 4.5 s assessment, in sequence | this spec (AC-11) |
 | Rate limit | cost per image check | the same Arcjet rule as text (1 request). Revisit if quota runs out |
 | Fixture expected region | rectangle | written by the render script from the element's bounding box, normalized to the rendered image |
 
 **Key invariants**:
 - The raw upload never leaves the request's memory, and only the sanitized WebP reaches the AI.
 - No log line contains transcript text, file names or image bytes. Log only `inputType`, byte size, the sanitized dimensions and the outcome.
-- Every `kind: 'image'` box belongs to a flag that also has a verified quote.
+- Every `kind: 'image'` box belongs to a flag that also has a verified quote. Box placement comes from the vision model and is shown as approximate.
 - The transcript is untrusted. The vision prompt says to transcribe only and to ignore instructions inside the image. The transcript then goes into the assessor's existing delimited block.
 
 **Security model**: same public, Arcjet guarded route (shield, bot rule, 10 per minute). `limitInputPixels` stops decompression bombs. The multipart parser is the platform's `request.formData()`, called only after the `Content-Length` check (and with the streamed byte cap from the JSON path when it is missing).
