@@ -13,7 +13,8 @@
     "test": "pnpm -r test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "eval:dev": "pnpm --filter @scamshield/core eval"
+    "eval:dev": "pnpm --filter @scamshield/core eval",
+    "data:check-sources": "pnpm --filter @scamshield/core check-sources"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
