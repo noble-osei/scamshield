@@ -33,14 +33,32 @@ export function ResultView() {
   const [cooling, setCooling] = useState(false);
   const inflight = useRef<AbortController | null>(null);
   const coolTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Absolute end of the cooldown: a timer pauses while a page sits in the back/forward cache, so
+  // the deadline is checked again when the page comes back.
+  const coolUntil = useRef(0);
+  const endCoolingRef = useRef<() => void>(() => {});
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    function endCooling() {
+      if (coolTimer.current) clearTimeout(coolTimer.current);
+      coolTimer.current = null;
+      coolUntil.current = 0;
+      setCooling(false);
+      setRecheckError(null);
+    }
+    function onResume() {
+      if (coolUntil.current > 0 && Date.now() >= coolUntil.current) endCooling();
+    }
+    endCoolingRef.current = endCooling;
+    document.addEventListener('visibilitychange', onResume);
+    window.addEventListener('pageshow', onResume);
+    return () => {
+      document.removeEventListener('visibilitychange', onResume);
+      window.removeEventListener('pageshow', onResume);
       inflight.current?.abort();
       if (coolTimer.current) clearTimeout(coolTimer.current);
-    },
-    [],
-  );
+    };
+  }, []);
 
   // Validate with core's schema, loaded on demand so the first paint never waits for it.
   useEffect(() => {
@@ -111,10 +129,8 @@ export function ResultView() {
         setRecheckError(cooldownMessage(r.retryAfterSeconds));
         setCooling(true);
         if (coolTimer.current) clearTimeout(coolTimer.current);
-        coolTimer.current = setTimeout(() => {
-          setCooling(false);
-          setRecheckError(null);
-        }, r.retryAfterSeconds * 1_000);
+        coolUntil.current = Date.now() + r.retryAfterSeconds * 1_000;
+        coolTimer.current = setTimeout(() => endCoolingRef.current(), r.retryAfterSeconds * 1_000);
       }
       return;
     }
