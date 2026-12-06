@@ -21,7 +21,7 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | 6 | Safe Browsing client | P3 | in-progress |
 | 7 | Image upload on the analyze route | P3 | in-progress |
 | 8 | Screenshot upload on the check page | P3 | in-progress |
-| 9 | Screenshot evidence boxes and link report card | P3 | planned |
+| 9 | Screenshot evidence boxes and link report card | P3 | in-progress |
 | 10 | Guided input on the analyze route | P4 | planned |
 | 11 | Guided forms for job and investment offers | P4 | planned |
 | 12 | Claims table and "How to verify this yourself" | P4 | planned |

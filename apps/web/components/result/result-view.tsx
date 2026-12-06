@@ -2,11 +2,13 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { COPY } from '../../lib/check/copy';
+import { recheck } from '../../lib/check/recheck';
 import {
   clearResult,
   getResultSnapshot,
+  saveResult,
   type RawStoredResult,
   type StoredResult,
 } from '../../lib/check/storage';
@@ -25,6 +27,12 @@ export function ResultView() {
   const raw = useSyncExternalStore(subscribe, getResultSnapshot, serverSnapshot);
   const [checked, setChecked] = useState<Checked | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [rechecking, setRechecking] = useState(false);
+  const [recheckError, setRecheckError] = useState<string | null>(null);
+  const [, setVersion] = useState(0);
+  const inflight = useRef<AbortController | null>(null);
+
+  useEffect(() => () => inflight.current?.abort(), []);
 
   // Validate with core's schema, loaded on demand so the first paint never waits for it.
   useEffect(() => {
@@ -78,6 +86,25 @@ export function ResultView() {
     );
   }
 
+  async function onRecheck() {
+    if (!result || rechecking) return;
+    setRecheckError(null);
+    setRechecking(true);
+    inflight.current?.abort();
+    const controller = new AbortController();
+    inflight.current = controller;
+    const r = await recheck(result, controller.signal);
+    if (controller.signal.aborted) return;
+    setRechecking(false);
+    if (!r.ok) {
+      setRecheckError(r.message);
+      return;
+    }
+    saveResult(r.content, r.assessment, undefined, result.image ? result.image : undefined);
+    // The store has no subscription, so re-render to read the new result.
+    setVersion((v) => v + 1);
+  }
+
   return (
     <ResultContent
       content={result.content}
@@ -85,6 +112,9 @@ export function ResultView() {
       focusHeading
       {...(result.image ? { image: result.image } : {})}
       imageOmitted={result.imageOmitted === true}
+      onRecheck={() => void onRecheck()}
+      rechecking={rechecking}
+      recheckError={recheckError}
       onAgain={() => {
         clearResult();
         router.push('/check');

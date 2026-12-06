@@ -10,12 +10,23 @@ import {
   Phone,
   ThumbsDown,
   ThumbsUp,
+  TriangleAlert,
 } from 'lucide-react';
 import type { Assessment, ReportTo } from '@scamshield/core';
 import { COPY } from '../../lib/check/copy';
 import type { StoredImage } from '../../lib/check/storage';
 import { buildSegments } from '../../lib/check/highlights';
+import { boxToPercent, buildMarks, type Mark } from '../../lib/check/marks';
 import { channelAction, domainAgeText, hostOf, reportedBy } from '../../lib/check/report';
+import {
+  ADVISORY_TEXT,
+  ADVISORY_URL,
+  EXPIRED_BANNER,
+  hasExpiredMatch,
+  nextExpiry,
+  safeBrowsingLine,
+  type SafeBrowsingLink,
+} from '../../lib/check/safe-browsing';
 import { cn } from '../../lib/utils';
 import { ConfidencePill } from '../risk/confidence-pill';
 import { EvidenceMark } from '../risk/evidence-mark';
@@ -56,6 +67,115 @@ export function redirectNote(hops: number): string {
   return `${after}We don't open the page itself.`;
 }
 
+const APPROX_NOTE = 'Marks show roughly where each warning sign appears.';
+
+/** The screenshot with its numbered boxes. Boxes are percentages of the image, so they never drift. */
+function Screenshot({
+  image,
+  marks,
+  active,
+  onActive,
+  onOpen,
+}: {
+  image: StoredImage;
+  marks: Mark[];
+  active: number | null;
+  onActive: (flagIndex: number | null) => void;
+  onOpen: (flagIndex: number) => void;
+}) {
+  return (
+    <section aria-labelledby="screenshot-heading">
+      <h2 id="screenshot-heading" className="mb-3 text-h3 font-medium">
+        Your screenshot
+      </h2>
+      <div className="relative w-fit max-w-full">
+        {/* A data URL from this tab, validated as WebP/JPEG base64; next/image adds nothing here. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={image.dataUrl}
+          width={image.width}
+          height={image.height}
+          alt="The screenshot you sent"
+          className="elevated block h-auto max-h-[70vh] w-auto max-w-full rounded-card"
+        />
+        {marks.map((m) => (
+          <button
+            key={m.n}
+            type="button"
+            aria-label={`Mark ${m.n}: ${m.title}`}
+            data-mark={m.n}
+            style={boxToPercent(m.box)}
+            onClick={() => onOpen(m.flagIndex)}
+            onMouseEnter={() => onActive(m.flagIndex)}
+            onMouseLeave={() => onActive(null)}
+            onFocus={() => onActive(m.flagIndex)}
+            onBlur={() => onActive(null)}
+            className={cn(
+              'absolute cursor-pointer rounded-[2px] outline-2 outline-accent shadow-[0_0_0_1px_var(--bg)]',
+              active === m.flagIndex && 'bg-accent/20 outline-4',
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className="absolute left-0 top-0 grid min-w-5 place-items-center rounded-br-[4px] bg-accent px-1 text-small font-semibold leading-5 text-accent-ink"
+            >
+              {m.n}
+            </span>
+          </button>
+        ))}
+      </div>
+      {marks.length > 0 ? <p className="mt-2 text-small text-text-muted">{APPROX_NOTE}</p> : null}
+    </section>
+  );
+}
+
+function SafeBrowsingLineView({ link }: { link: SafeBrowsingLink }) {
+  const line = safeBrowsingLine(link);
+  if (line.kind !== 'flagged') {
+    return (
+      <p
+        data-testid="sb-line"
+        className="mt-3 border-t border-border pt-3 text-small text-text-muted"
+      >
+        {line.text}
+      </p>
+    );
+  }
+  return (
+    <div data-testid="sb-line" className="mt-3 border-t border-border pt-3">
+      <p className="flex items-center gap-2 text-body font-medium text-text">
+        <TriangleAlert
+          aria-hidden="true"
+          strokeWidth={1.5}
+          className="size-[18px] text-risk-high"
+        />
+        {line.title}
+      </p>
+      <p className="mt-1 text-small text-text-muted">{line.body}</p>
+      <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-small">
+        {line.learnMore ? (
+          <a
+            href={line.learnMore.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-text-muted underline underline-offset-4 hover:text-text"
+          >
+            Learn more: {line.learnMore.label}
+          </a>
+        ) : null}
+        <a
+          href={ADVISORY_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-text-muted underline underline-offset-4 hover:text-text"
+        >
+          {ADVISORY_TEXT}
+        </a>
+      </p>
+    </div>
+  );
+}
+
 export function ResultContent({
   content,
   assessment,
@@ -63,6 +183,10 @@ export function ResultContent({
   focusHeading = false,
   image,
   imageOmitted = false,
+  now,
+  onRecheck,
+  rechecking = false,
+  recheckError = null,
 }: {
   content: string;
   assessment: Assessment;
@@ -71,13 +195,85 @@ export function ResultContent({
   /** The shrunk screenshot from this tab, already validated. Boxes come in a later step. */
   image?: StoredImage;
   imageOmitted?: boolean;
+  /** Test hook: a fixed clock in ms. Otherwise the page's own clock is used. */
+  now?: number;
+  /** Resubmits the stored content (spec web/0004, AC-9). */
+  onRecheck?: () => void;
+  rechecking?: boolean;
+  recheckError?: string | null;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [pulseId, setPulseId] = useState<number | null>(null);
+  const [activeFlag, setActiveFlag] = useState<number | null>(null);
+  const [clock, setClock] = useState(() => now ?? Date.now());
+  const currentTime = now ?? clock;
+
+  // Switch to the expired view the moment the earliest Google match runs out, without a reload.
+  useEffect(() => {
+    if (now !== undefined) return;
+    const next = nextExpiry(assessment, Date.now());
+    if (next === null) return;
+    const t = setTimeout(() => setClock(Date.now()), Math.min(next - Date.now() + 50, 2 ** 31 - 1));
+    return () => clearTimeout(t);
+  }, [assessment, now, clock]);
 
   useEffect(() => {
     if (focusHeading) headingRef.current?.focus();
   }, [focusHeading]);
+
+  if (hasExpiredMatch(assessment, currentTime)) {
+    // A flagged link sets the risk band and shapes the summary, so no part of the old verdict is
+    // shown: only the banner, the button and what was checked (web/0004, AC-9).
+    return (
+      <div className="flex flex-col gap-10">
+        <section
+          aria-labelledby="risk-heading"
+          className="rounded-panel border border-border-strong bg-surface-2 p-5 md:p-6"
+        >
+          <h1
+            id="risk-heading"
+            ref={headingRef}
+            tabIndex={-1}
+            className="max-w-[44ch] text-h3 font-medium text-text outline-none"
+          >
+            {EXPIRED_BANNER}
+          </h1>
+          <div className="mt-4">
+            <Button size="lg" onClick={onRecheck} disabled={!onRecheck || rechecking}>
+              {rechecking ? 'Checking…' : 'Check again'}
+            </Button>
+          </div>
+          {recheckError ? (
+            <p role="alert" className="mt-3 text-small text-risk-high">
+              {recheckError}
+            </p>
+          ) : null}
+        </section>
+        {image ? (
+          <Screenshot
+            image={image}
+            marks={[]}
+            active={null}
+            onActive={() => {}}
+            onOpen={() => {}}
+          />
+        ) : null}
+        {content ? (
+          <section aria-labelledby="content-heading">
+            <h2 id="content-heading" className="mb-3 text-h3 font-medium">
+              What you sent
+            </h2>
+            <p
+              data-testid="content"
+              className="elevated whitespace-pre-wrap break-words rounded-card p-4 font-mono text-code text-text"
+            >
+              {content}
+            </p>
+          </section>
+        ) : null}
+      </div>
+    );
+  }
 
   const segments = buildSegments(content, assessment.flags);
   const flagOrder = assessment.flags
@@ -88,8 +284,11 @@ export function ResultContent({
         a.index - b.index,
     );
 
+  const { marks, byFlag } = buildMarks(image ? flagOrder : []);
+
   function jumpTo(flagIndex: number) {
     const el = document.getElementById(`flag-${flagIndex}`);
+    el?.focus({ preventScroll: true });
     el?.scrollIntoView({
       block: 'center',
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
@@ -134,20 +333,13 @@ export function ResultContent({
       </section>
 
       {image ? (
-        <section aria-labelledby="screenshot-heading">
-          <h2 id="screenshot-heading" className="mb-3 text-h3 font-medium">
-            Your screenshot
-          </h2>
-          {/* A data URL from this tab, validated as WebP/JPEG base64; next/image adds nothing here. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={image.dataUrl}
-            width={image.width}
-            height={image.height}
-            alt="The screenshot you sent"
-            className="elevated block h-auto max-h-[70vh] w-auto max-w-full rounded-card"
-          />
-        </section>
+        <Screenshot
+          image={image}
+          marks={marks}
+          active={activeFlag}
+          onActive={setActiveFlag}
+          onOpen={jumpTo}
+        />
       ) : imageOmitted ? (
         <p data-testid="image-omitted" className="text-small text-text-muted">
           {COPY.imageOmitted}
@@ -194,11 +386,19 @@ export function ResultContent({
               <li
                 key={`${flag.indicatorId}-${index}`}
                 id={`flag-${index}`}
+                tabIndex={-1}
                 style={{ ['--i' as string]: position }}
+                onMouseEnter={() => setActiveFlag(index)}
+                onMouseLeave={() => setActiveFlag(null)}
+                onFocus={() => setActiveFlag(index)}
+                onBlur={() => setActiveFlag(null)}
                 className={cn(
                   styles.flag,
                   'elevated scroll-mt-24 rounded-card p-4',
                   pulseId === index && styles.pulse,
+                  activeFlag === index
+                    ? 'outline-2 -outline-offset-2 outline-accent'
+                    : 'outline-none',
                 )}
               >
                 <div className="flex flex-wrap items-center gap-2">
@@ -207,6 +407,11 @@ export function ResultContent({
                     {SEVERITY_LABEL[flag.severity]}
                   </span>
                 </div>
+                {byFlag.get(index) ? (
+                  <p data-testid="marked-on" className="mt-1 text-small text-text-muted">
+                    Marked on your screenshot: {byFlag.get(index)!.join(', ')}
+                  </p>
+                ) : null}
                 <p className="mt-1 text-body text-text-muted">{flag.why}</p>
                 <ul className="mt-3 flex flex-wrap gap-2">
                   {flag.evidence.map((e, i) => (
@@ -256,6 +461,7 @@ export function ResultContent({
                   {link.lookalikeOf ? <li>Looks like {link.lookalikeOf}</li> : null}
                   <li>{domainAgeText(link)}</li>
                 </ul>
+                <SafeBrowsingLineView link={link as SafeBrowsingLink} />
               </li>
             ))}
           </ul>
