@@ -65,9 +65,6 @@ interface LogMeta {
 
 const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 
-const SCREENSHOT_NOT_READ_LINE =
-  "We couldn't read the screenshot, so this covers only the text you pasted.";
-
 function isMultipartContentType(header: string | null): boolean {
   return (header?.split(';')[0]?.trim().toLowerCase() ?? '') === 'multipart/form-data';
 }
