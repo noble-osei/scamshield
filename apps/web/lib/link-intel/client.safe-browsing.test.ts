@@ -18,12 +18,11 @@ const isRdap = (c: FakeCall) => c.url.includes('/domain/');
 const SB_URL = 'http://bit.ly/x';
 const LANDING = 'https://landing.example.org/page';
 
-const flaggedAnswer: FakeResponse = {
+/** The matches Google would send for `url`. */
+const flaggedFor = (url: string): FakeResponse => ({
   status: 200,
-  json: {
-    matches: [{ threatType: 'MALWARE', cacheDuration: '300s', threat: { url: LANDING } }],
-  },
-};
+  json: { matches: [{ threatType: 'MALWARE', cacheDuration: '300s', threat: { url } }] },
+});
 
 interface Handlers {
   sb?: (url: string, call: FakeCall, init: FetchInit) => FakeResponse | Promise<FakeResponse>;
@@ -32,6 +31,7 @@ interface Handlers {
 
 function setup(h: Handlers = {}, key: string | null = 'test-key') {
   const sbUrls: string[] = [];
+  const sbRequests: string[][] = [];
   const fake = createFakeFetch(async (call, init) => {
     if (isSb(call)) {
       const url = (
@@ -48,7 +48,7 @@ function setup(h: Handlers = {}, key: string | null = 'test-key') {
     now: () => Date.now(),
     safeBrowsingKey: () => key ?? undefined,
   });
-  return { ...fake, client, sbUrls };
+  return { ...fake, client, sbUrls, sbRequests };
 }
 
 const toLanding = (call: FakeCall) => (call.url === SB_URL ? redirect(LANDING, 301) : ok);
@@ -72,7 +72,7 @@ describe('Safe Browsing in link intel', () => {
   it('a warning on the landing page flags the link with its threat type and expiry', async () => {
     const { client } = setup({
       web: toLanding,
-      sb: (url) => (url === LANDING ? flaggedAnswer : { status: 200, json: {} }),
+      sb: (url) => (url === LANDING ? flaggedFor(LANDING) : { status: 200, json: {} }),
     });
     const [info] = await client.inspect([SB_URL]);
     expect(info).toMatchObject({ safeBrowsing: 'flagged', safeBrowsingThreat: 'MALWARE' });
@@ -82,7 +82,7 @@ describe('Safe Browsing in link intel', () => {
   it('a warning on the submitted address flags the link even when the landing page is clean', async () => {
     const { client } = setup({
       web: toLanding,
-      sb: (url) => (url === SB_URL ? flaggedAnswer : { status: 200, json: {} }),
+      sb: (url) => (url === SB_URL ? flaggedFor(SB_URL) : { status: 200, json: {} }),
     });
     const [info] = await client.inspect([SB_URL]);
     expect(info?.safeBrowsing).toBe('flagged');
@@ -92,7 +92,7 @@ describe('Safe Browsing in link intel', () => {
     const { client, calls, sbUrls } = setup({
       web: (call) => (call.url === SB_URL ? redirect('http://169.254.169.254/latest', 302) : ok),
       sb: (url) =>
-        url.startsWith('http://169.254.169.254') ? flaggedAnswer : { status: 200, json: {} },
+        url.startsWith('http://169.254.169.254') ? flaggedFor(url) : { status: 200, json: {} },
     });
     const [info] = await client.inspect([SB_URL]);
     expect(info?.safeBrowsing).toBe('flagged');

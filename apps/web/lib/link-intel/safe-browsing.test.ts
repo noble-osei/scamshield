@@ -95,8 +95,12 @@ describe('answers', () => {
       status: 200,
       json: {
         matches: [
-          { threatType: 'POTENTIALLY_HARMFUL_APPLICATION', cacheDuration: '60s' },
-          { threatType: 'MALWARE', cacheDuration: '600s' },
+          {
+            threatType: 'POTENTIALLY_HARMFUL_APPLICATION',
+            cacheDuration: '60s',
+            threat: { url: URL_A },
+          },
+          { threatType: 'MALWARE', cacheDuration: '600s', threat: { url: URL_A } },
         ],
       },
     }));
@@ -114,7 +118,7 @@ describe('answers', () => {
     ['invalid JSON shape', { status: 200, json: { matches: 'nope' } }],
     [
       'a threat type we do not know',
-      { status: 200, json: { matches: [{ threatType: 'NEW_THING' }] } },
+      { status: 200, json: { matches: [{ threatType: 'NEW_THING', threat: { url: URL_A } }] } },
     ],
   ])('%s is unavailable, never clean, and is not cached', async (_l, res) => {
     const { client, fake } = setup(() => res);
@@ -211,11 +215,11 @@ describe('caches', () => {
 });
 
 describe('mergeFacts', () => {
-  const flagged = (threat: 'MALWARE' | 'UNWANTED_SOFTWARE'): SafeBrowsingFacts => ({
-    status: 'flagged',
-    threat,
-    expiresAt: 'x',
-  });
+  const flagged = (
+    threat:
+      'SOCIAL_ENGINEERING' | 'MALWARE' | 'POTENTIALLY_HARMFUL_APPLICATION' | 'UNWANTED_SOFTWARE',
+    expiresAt = '2026-12-06T01:00:00.000Z',
+  ): SafeBrowsingFacts => ({ status: 'flagged', threat, expiresAt });
   it('a warning on either address wins, the more serious first', () => {
     expect(mergeFacts([{ status: 'not-flagged' }, flagged('MALWARE')])).toMatchObject({
       threat: 'MALWARE',
@@ -233,5 +237,113 @@ describe('mergeFacts', () => {
       'unavailable',
     );
     expect(mergeFacts([]).status).toBe('unavailable');
+  });
+});
+
+describe('batching (AC-1, AC-4)', () => {
+  const URL_B = 'https://landing.example.org/page';
+  const matchFor = (url: string, threatType: string, cacheDuration: string) => ({
+    threatType,
+    threat: { url },
+    cacheDuration,
+  });
+
+  it('asks about several URLs in one request and answers each', async () => {
+    const { client, fake, bodies } = setup((body) => {
+      const urls = (
+        body as { threatInfo: { threatEntries: { url: string }[] } }
+      ).threatInfo.threatEntries.map((e) => e.url);
+      return {
+        status: 200,
+        json: { matches: urls.includes(URL_B) ? [matchFor(URL_B, 'MALWARE', '120s')] : [] },
+      };
+    });
+    const [a, b] = await client.lookupMany([URL_A, URL_B]);
+    expect(fake.calls).toHaveLength(1);
+    expect(
+      (bodies[0] as { threatInfo: { threatEntries: unknown[] } }).threatInfo.threatEntries,
+    ).toEqual([{ url: URL_A }, { url: URL_B }]);
+    expect(a).toEqual({ status: 'not-flagged' });
+    expect(b).toMatchObject({ status: 'flagged', threat: 'MALWARE' });
+  });
+
+  it('one URL with several matches reports the most severe type: social engineering first', async () => {
+    const { client } = setup(() => ({
+      status: 200,
+      json: {
+        matches: [
+          matchFor(URL_A, 'UNWANTED_SOFTWARE', '60s'),
+          matchFor(URL_A, 'MALWARE', '600s'),
+          matchFor(URL_A, 'SOCIAL_ENGINEERING', '300s'),
+          matchFor(URL_A, 'POTENTIALLY_HARMFUL_APPLICATION', '900s'),
+        ],
+      },
+    }));
+    expect(await client.lookup(URL_A)).toMatchObject({ threat: 'SOCIAL_ENGINEERING' });
+  });
+
+  it('a match for a URL that was not asked about is ignored', async () => {
+    const { client } = setup(() => ({
+      status: 200,
+      json: { matches: [matchFor('http://other.example/', 'MALWARE', '300s')] },
+    }));
+    expect(await client.lookup(URL_A)).toEqual({ status: 'not-flagged' });
+  });
+
+  it('only URLs that are not cached go to Google', async () => {
+    const { client, bodies } = setup(() => ({ status: 200, json: {} }));
+    await client.lookup(URL_A);
+    await client.lookupMany([URL_A, URL_B]);
+    expect(bodies).toHaveLength(2);
+    expect(
+      (bodies[1] as { threatInfo: { threatEntries: unknown[] } }).threatInfo.threatEntries,
+    ).toEqual([{ url: URL_B }]);
+  });
+
+  it('a batch and a single lookup of the same URL share the one request', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const { client, fake } = setup(async () => {
+      await gate;
+      return { status: 200, json: {} };
+    });
+    const single = client.lookup(URL_A);
+    const many = client.lookupMany([URL_A]);
+    release();
+    await Promise.all([single, many]);
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  it('the request is aborted when every caller has given up, and it is not reused', async () => {
+    const signals: AbortSignal[] = [];
+    const { client, fake } = setup((_b, _n, signal) => {
+      if (signal) signals.push(signal);
+      return new Promise<FakeResponse>((_r, reject) =>
+        signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+      );
+    });
+    const c = new AbortController();
+    const first = client.lookup(URL_A, c.signal);
+    c.abort();
+    expect(await first).toEqual({ status: 'unavailable' });
+    expect(signals[0]?.aborted).toBe(true);
+    // A new caller starts its own request instead of inheriting the cancelled one.
+    void client.lookup(URL_A);
+    expect(fake.calls).toHaveLength(2);
+  });
+
+  it('expiry is the smallest cacheDuration among the matches, capped at 30 minutes', async () => {
+    const { client, now } = setup(() => ({
+      status: 200,
+      json: {
+        matches: [
+          matchFor(URL_A, 'MALWARE', '86400s'),
+          matchFor(URL_A, 'SOCIAL_ENGINEERING', '900s'),
+        ],
+      },
+    }));
+    expect(await client.lookup(URL_A)).toMatchObject({
+      expiresAt: new Date(now() + 900_000).toISOString(),
+    });
   });
 });

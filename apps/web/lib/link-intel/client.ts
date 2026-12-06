@@ -100,48 +100,61 @@ export function createLinkIntelClient(deps: LinkIntelDeps = {}): LinkIntelClient
     const inputDomain = registrableDomain(hostOf(link.input) ?? '');
     // RDAP for the input domain starts at once, in parallel with the redirect chain.
     const inputAge = inputDomain ? rdap.ageDays(inputDomain, signal) : Promise.resolve(undefined);
-    // Safe Browsing for the submitted address also starts at once. The URL goes to Google as data only.
-    const inputSafe = safeBrowsing.lookup(link.input, signal).then((f) => {
-      link.safeBrowsing[0] = f;
-    });
 
+    // Safe Browsing for the submitted address starts at once too, with the landing address in the same
+    // request when a cached chain already tells us where the link lands. URLs go to Google as data.
     const cached = chains.get(link.input);
-    if (cached && cached.expires > now()) {
-      Object.assign(link.chain, cached.chain);
+    const cachedChain = cached && cached.expires > now() ? cached.chain : undefined;
+    const landingKnown =
+      cachedChain?.finalUrl && cachedChain.finalUrl !== link.input
+        ? cachedChain.finalUrl
+        : undefined;
+    if (landingKnown) link.safeBrowsing.length = 2;
+    const safe: Promise<void>[] = [
+      safeBrowsing
+        .lookupMany(landingKnown ? [link.input, landingKnown] : [link.input], signal)
+        .then((facts) => {
+          facts.forEach((f, i) => (link.safeBrowsing[i] = f));
+        }),
+    ];
+
+    if (cachedChain) {
+      Object.assign(link.chain, cachedChain);
     } else {
       // `link.chain` becomes the shared chain's live state, so partial facts survive the deadline.
       const shared = joinChain(link.input, signal);
       link.chain = shared.state;
       await shared.done;
     }
-
     link.chainKnown = !link.chain.failed;
-    if (!link.chain.finalUrl) {
-      link.ageDays = await inputAge;
-      await inputSafe;
-      return;
-    }
-    // The landing address is checked too, whatever the chain did: it is a lookup of a name at Google,
-    // not a visit.
-    let finalSafe = inputSafe;
-    if (link.chain.finalUrl !== link.input) {
+
+    const finalUrl = link.chain.finalUrl;
+    // The landing address is checked whatever the chain did (a refused target included): it is a
+    // lookup of a name at Google, not a visit.
+    if (finalUrl && finalUrl !== link.input && finalUrl !== landingKnown) {
       link.safeBrowsing.length = 2; // slot 1 stays empty (so "unavailable") until Google answers
-      finalSafe = safeBrowsing.lookup(link.chain.finalUrl, signal).then((f) => {
-        link.safeBrowsing[1] = f;
-      });
+      safe.push(
+        safeBrowsing.lookupMany([finalUrl], signal).then(([f]) => {
+          link.safeBrowsing[1] = f;
+        }),
+      );
     }
-    // A refused redirect keeps finalUrl as evidence, but nothing is looked up about that host.
-    if (link.chain.refused) {
-      await Promise.all([inputSafe, finalSafe]);
-      return;
+
+    async function lookUpAge(): Promise<void> {
+      if (!finalUrl) {
+        link.ageDays = await inputAge;
+        return;
+      }
+      // A refused redirect keeps finalUrl as evidence, but nothing is looked up about that host.
+      if (link.chain.refused) return;
+      // The age of the page a person lands on, not of the shortener or an earlier hop. A final host
+      // that is an IP address or has no registrable domain (localhost, a bare suffix) has no age.
+      const finalDomain = registrableDomain(hostOf(finalUrl) ?? '');
+      if (!finalDomain) return;
+      link.ageDays =
+        finalDomain === inputDomain ? await inputAge : await rdap.ageDays(finalDomain, signal);
     }
-    // The age of the page a person lands on, not of the shortener or an earlier hop. A final host
-    // that is an IP address or has no registrable domain (localhost, a bare suffix) has no age.
-    const finalDomain = registrableDomain(hostOf(link.chain.finalUrl) ?? '');
-    if (!finalDomain) return;
-    link.ageDays =
-      finalDomain === inputDomain ? await inputAge : await rdap.ageDays(finalDomain, signal);
-    await Promise.all([inputSafe, finalSafe]);
+    await Promise.all([lookUpAge(), ...safe]);
   }
 
   return {
