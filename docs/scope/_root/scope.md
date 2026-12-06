@@ -44,7 +44,9 @@ Prove the slice on production: a scam SMS screenshot and a Safe Browsing listed 
 ### 3. Source link checker · needs a decision
 `pnpm data:check-sources` checks every `sourceUrl` in `data/` and reports dead links, run weekly by a scheduled workflow, so official links shown to people stay alive.
 **Done when:** the script lists every dead link with its file and entry; the weekly workflow fails (and is visible) on a dead link; temporary network errors don't make it flaky; it never reads page bodies beyond what a link check needs.
-- [ ] Design it (spec): `/architect source link checker`
+- [x] Design it (spec): [_root/0004](../../specs/_root/0004-source-link-checker.md) (Proposed)
+- [ ] Build it: `/develop source link checker` (one task, lane A)
+- [ ] Verify it: `/check verify source link checker`, then a `workflow_dispatch` run on main
 
 ### 4. Phase 4 production demo
 **Done when:** on the production URL the job and investment demo samples show claims with correct statuses and official sources; no result states an organisation is legitimate; the human has run the P4 demo script (`docs/plan.md`).
