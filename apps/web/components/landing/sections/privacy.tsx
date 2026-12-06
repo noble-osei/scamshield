@@ -1,5 +1,4 @@
-import Link from 'next/link';
-import { ArrowRight, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { PRIVACY_BULLETS } from './sections-content';
 import { SectionHeading } from './section-heading';
 
@@ -23,14 +22,7 @@ export function Privacy() {
               </li>
             ))}
           </ul>
-          {/* /privacy arrives with P5; the page does not exist yet. */}
-          <Link
-            href="/privacy"
-            className="mt-8 inline-flex items-center gap-2 rounded-control text-body font-medium text-accent"
-          >
-            Read the full privacy page
-            <ArrowRight aria-hidden="true" strokeWidth={1.5} className="size-[18px]" />
-          </Link>
+          {/* "Read the full privacy page" is hidden until the /privacy page exists (P5). */}
         </div>
       </div>
     </section>

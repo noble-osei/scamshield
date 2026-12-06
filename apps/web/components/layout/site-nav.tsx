@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Menu, X } from 'lucide-react';
 import { Logo } from '../brand/logo';
+import { HashScroll } from './hash-scroll';
 import { CHECK_HREF, NAV_LINKS } from './nav-links';
 
 const linkClass =
@@ -38,72 +39,79 @@ export function SiteNav() {
   const solid = scrolled || open;
 
   return (
-    <header
-      className={`fixed inset-x-0 top-0 z-50 border-b transition-[background-color,border-color,backdrop-filter] duration-300 ${
-        solid ? 'border-border bg-bg/80 backdrop-blur-md' : 'border-transparent bg-transparent'
-      }`}
-    >
-      <nav
-        aria-label="Main"
-        className="mx-auto flex h-(--nav-h) max-w-content items-center justify-between px-(--gutter)"
+    <>
+      <HashScroll />
+      <header
+        className={`fixed inset-x-0 top-0 z-50 border-b transition-[background-color,border-color,backdrop-filter] duration-300 ${
+          solid ? 'border-border bg-bg/80 backdrop-blur-md' : 'border-transparent bg-transparent'
+        }`}
       >
-        <Link href="/" aria-label="ScamShield home" className="rounded-control">
-          <Logo />
-        </Link>
-
-        <ul className="hidden items-center gap-1 md:flex">
-          {NAV_LINKS.map((l) => (
-            <li key={l.label}>
-              <a href={l.href} className={linkClass}>
-                {l.label}
-              </a>
-            </li>
-          ))}
-          <li className="ml-3">
-            <a href={CHECK_HREF} className={ctaClass}>
-              Check now
-            </a>
-          </li>
-        </ul>
-
-        <button
-          ref={buttonRef}
-          type="button"
-          className="inline-flex size-10 items-center justify-center rounded-control text-text md:hidden"
-          aria-label={open ? 'Close menu' : 'Open menu'}
-          aria-expanded={open}
-          aria-controls="mobile-menu"
-          onClick={() => setOpen((v) => !v)}
+        <nav
+          aria-label="Main"
+          className="mx-auto flex h-(--nav-h) max-w-content items-center justify-between px-(--gutter)"
         >
-          {open ? <X size={20} strokeWidth={1.5} /> : <Menu size={20} strokeWidth={1.5} />}
-        </button>
-      </nav>
+          <Link href="/" aria-label="ScamShield home" className="rounded-control">
+            <Logo />
+          </Link>
 
-      {open && (
-        <div
-          id="mobile-menu"
-          className="max-h-[calc(100dvh-var(--nav-h))] overflow-y-auto border-t border-border bg-bg/95 md:hidden"
-        >
-          <ul className="mx-auto flex max-w-content flex-col gap-1 px-(--gutter) py-4">
+          <ul className="hidden items-center gap-1 md:flex">
             {NAV_LINKS.map((l) => (
               <li key={l.label}>
-                <a
-                  href={l.href}
-                  className="block rounded-control px-3 py-3 text-body text-text"
-                  onClick={() => setOpen(false)}
-                >
+                <a href={l.href} className={linkClass}>
                   {l.label}
                 </a>
               </li>
             ))}
-            <li className="pt-2">
-              <a href={CHECK_HREF} className={`${ctaClass} w-full`} onClick={() => setOpen(false)}>
+            <li className="ml-3">
+              <a href={CHECK_HREF} className={ctaClass}>
                 Check now
               </a>
             </li>
           </ul>
-        </div>
-      )}
-    </header>
+
+          <button
+            ref={buttonRef}
+            type="button"
+            className="inline-flex size-10 items-center justify-center rounded-control text-text md:hidden"
+            aria-label={open ? 'Close menu' : 'Open menu'}
+            aria-expanded={open}
+            aria-controls="mobile-menu"
+            onClick={() => setOpen((v) => !v)}
+          >
+            {open ? <X size={20} strokeWidth={1.5} /> : <Menu size={20} strokeWidth={1.5} />}
+          </button>
+        </nav>
+
+        {open && (
+          <div
+            id="mobile-menu"
+            className="max-h-[calc(100dvh-var(--nav-h))] overflow-y-auto border-t border-border bg-bg/95 md:hidden"
+          >
+            <ul className="mx-auto flex max-w-content flex-col gap-1 px-(--gutter) py-4">
+              {NAV_LINKS.map((l) => (
+                <li key={l.label}>
+                  <a
+                    href={l.href}
+                    className="block rounded-control px-3 py-3 text-body text-text"
+                    onClick={() => setOpen(false)}
+                  >
+                    {l.label}
+                  </a>
+                </li>
+              ))}
+              <li className="pt-2">
+                <a
+                  href={CHECK_HREF}
+                  className={`${ctaClass} w-full`}
+                  onClick={() => setOpen(false)}
+                >
+                  Check now
+                </a>
+              </li>
+            </ul>
+          </div>
+        )}
+      </header>
+    </>
   );
 }
