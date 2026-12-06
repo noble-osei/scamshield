@@ -23,7 +23,7 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | 8 | Screenshot upload on the check page | P3 | in-progress |
 | 9 | Screenshot evidence boxes and link report card | P3 | in-progress |
 | 10 | Guided input on the analyze route | P4 | planned |
-| 11 | Guided forms for job and investment offers | P4 | planned |
+| 11 | Guided forms for job and investment offers | P4 | in-progress |
 | 12 | Claims table and "How to verify this yourself" | P4 | planned |
 
 ## Existing
@@ -155,6 +155,7 @@ spec [web/0003](../../specs/web/0003-screenshot-upload-evidence-ui.md) · code i
 When someone picks "Job offer" or "Investment" on `/check`, offer 3 to 5 short, skippable questions (who contacted you, what they ask you to pay, what they promise, the organisation's name) next to the message box.
 **Done when:** each form works on a phone, every question is skippable, answers go with the check, and switching category keeps or clears answers predictably; `/check` keeps its performance budget.
 - [x] Design it (spec): [_root/0003](../../specs/_root/0003-guided-mode-claims.md) (Proposed)
+- [x] Build it: the two forms on `/check` and the submit wiring (spec step 3, PJA-T03); answers kept per category until submit, only the selected category's are sent
 
 ### 12. Claims table and "How to verify this yourself" · needs a decision
 On `/result`, show each claim with its status (verified, unverifiable or suspicious), a short note and its official source, plus a panel of official places to check the offer yourself.

@@ -15,6 +15,12 @@ import {
 import { COPY, cooldownMessage } from '../../lib/check/copy';
 import { isSubmittable, secondsLeft, shouldAutoSubmit } from '../../lib/check/limits';
 import type { PreparedImage } from '../../lib/check/image';
+import {
+  buildGuided,
+  EMPTY_GUIDED,
+  isGuidedCategory,
+  type GuidedState,
+} from '../../lib/check/guided';
 import { guessRegion } from '../../lib/check/region';
 import { loadSavedRegion, saveRegion, saveResult, takeHandoff } from '../../lib/check/storage';
 import { SB_NOTICE } from '../../lib/check/safe-browsing';
@@ -23,6 +29,7 @@ import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
 import { Chip } from '../ui/chip';
 import { Textarea } from '../ui/textarea';
+import { GuidedForm } from './guided-form';
 import styles from './check.module.css';
 
 type Status = 'idle' | 'submitting';
@@ -36,6 +43,7 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
   const router = useRouter();
   const [value, setValue] = useState('');
   const [category, setCategory] = useState<AssessmentCategory | null>(null);
+  const [guided, setGuided] = useState<GuidedState>(EMPTY_GUIDED);
   const [region, setRegion] = useState('global');
   const [status, setStatus] = useState<Status>('idle');
   const [submitted, setSubmitted] = useState('');
@@ -60,6 +68,7 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
       regionCode: string,
       cat: AssessmentCategory | null,
       img: PreparedImage | null = null,
+      guidedAnswers: GuidedState = EMPTY_GUIDED,
     ) => {
       submitting.current = true;
       setError(null);
@@ -76,6 +85,7 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
         undefined,
         controller.signal,
         img?.blob,
+        buildGuided(cat, guidedAnswers),
       );
       // The visitor left /check (or started another check): drop this answer.
       if (controller.signal.aborted) return;
@@ -219,7 +229,7 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (blocked) return;
-    void run(value, region, category, image);
+    void run(value, region, category, image, guided);
   }
 
   if (status === 'submitting') {
@@ -386,6 +396,10 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
           ))}
         </div>
       </fieldset>
+
+      {isGuidedCategory(category) ? (
+        <GuidedForm category={category} state={guided} onChange={setGuided} />
+      ) : null}
 
       <div className="flex flex-col gap-2">
         <label htmlFor="check-region" className="text-small font-medium text-text">
