@@ -14,6 +14,12 @@
 export type ClockTick = (nowMs: number, dtSeconds: number) => void;
 
 const subscribers = new Set<ClockTick>();
+let log: ((event: string, detail?: Record<string, unknown>) => void) | null = null;
+
+/** `?shield=debug` only: reports who drives the clock (fallback rAF, or Lenis' tick). */
+export function setClockLogger(fn: typeof log): void {
+  log = fn;
+}
 let external = false;
 let raf = 0;
 let last = 0;
@@ -38,6 +44,7 @@ function ensure() {
     return;
   last = 0;
   raf = requestAnimationFrame(loop);
+  log?.('fallback-rAF-started', { subscribers: subscribers.size });
 }
 
 /** Runs `cb` once per frame, in registration order. Returns the unsubscribe function. */
@@ -62,6 +69,7 @@ export function attachClock(): {
   detach: () => void;
 } {
   external = true;
+  log?.('attached-to-lenis', { subscribers: subscribers.size, fallbackWasRunning: raf !== 0 });
   if (raf) {
     cancelAnimationFrame(raf);
     raf = 0;
@@ -73,12 +81,16 @@ export function attachClock(): {
       run(nowMs);
     },
     detach() {
+      log?.('detached-from-lenis');
       external = false;
       smoothed = null;
       ensure();
     },
   };
 }
+
+/** True while Lenis' tick drives the clock (debug output only). */
+export const isClockAttached = (): boolean => external;
 
 /** The scroll position for this frame: Lenis' smoothed value when attached, else the page's. */
 export function readScroll(): number {

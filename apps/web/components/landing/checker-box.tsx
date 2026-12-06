@@ -30,7 +30,6 @@ export function CheckerBox() {
       <Textarea
         id="hero-check"
         rows={4}
-        data-lenis-prevent
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder="Paste a message, link or email you're unsure about"

@@ -75,6 +75,38 @@ export function nextDpr(
   return avgFps < threshold ? min : current;
 }
 
+export type DprWindow = { frames: number; ms: number };
+/** A frame gap longer than this restarts the fps window (tab hidden, scene paused). */
+export const DPR_GAP_RESET_S = 0.25;
+
+/**
+ * Feeds one frame into the fps window. `deltaS` must be the TRUE time since the last frame: the
+ * 100 ms cap used for motion integration must not be applied here, or a 200 ms stall would count
+ * as 100 ms and a long gap would never restart the window. Returns the average fps once a full
+ * window (`windowMs`) has been collected, else null.
+ */
+export function stepDprWindow(
+  win: DprWindow,
+  deltaS: number,
+  windowMs = DPR_WINDOW_MS,
+): number | null {
+  if (deltaS > DPR_GAP_RESET_S) {
+    win.frames = 0;
+    win.ms = 0;
+    return null;
+  }
+  win.frames += 1;
+  win.ms += deltaS * 1000;
+  if (win.ms < windowMs) return null;
+  const fps = (win.frames * 1000) / win.ms;
+  win.frames = 0;
+  win.ms = 0;
+  return fps;
+}
+
+/** Longest step the scene's motion integrates in one frame (idle spin, reveal timer). */
+export const MAX_MOTION_STEP_S = 0.1;
+
 export function initialDpr(devicePixelRatio: number): number {
   const d = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? devicePixelRatio : 1;
   return Math.min(d, DPR_MAX);

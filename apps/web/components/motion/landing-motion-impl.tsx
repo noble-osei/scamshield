@@ -14,7 +14,10 @@ export default function LandingMotionImpl() {
 
     // Reduced motion: no smooth scroll, no scroll-linked effects (CSS handles the fade).
     mm.add('(prefers-reduced-motion: no-preference)', () => {
-      const lenis = new Lenis({ anchors: true });
+      const lenis = // allowNestedScroll: a textarea (the hero checker) takes the wheel only when it can scroll in
+        // that direction; otherwise Lenis smooths the page. `data-lenis-prevent` on it made Lenis drop
+        // every wheel event over the box, so the page then scrolled natively, out of step with Lenis.
+        new Lenis({ anchors: true, allowNestedScroll: true });
       lenis.on('scroll', ScrollTrigger.update);
       // One clock (scroll-clock.ts): Lenis steps first, then everything that follows scroll (poster
       // motion, the 3D scene) runs in this same tick and reads the value Lenis just produced.
