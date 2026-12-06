@@ -90,10 +90,10 @@ function buildLinks(
 }
 
 export const SCREENSHOT_UNREADABLE_LINE =
-  "We couldn't make out the text in the screenshot, so only the pasted text was checked.";
+  "We couldn't make out the text in the screenshot, so only the text and link you sent were checked.";
 const MIN_TRANSCRIPT_CHARS = 3;
 export const SCREENSHOT_NOT_READ_LINE =
-  'We could not read the screenshot, so only the pasted text was checked.';
+  'We could not read the screenshot, so only the text and link you sent were checked.';
 
 interface PlacedSegment {
   start: number;
@@ -330,6 +330,7 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
       text: text || undefined,
       textLength: text ? text.length : undefined,
       degraded,
+      imageUnreadable: screenshotUnreadable,
       supersedes: buildSupersedesMap(region),
     },
     catalog.scoring,

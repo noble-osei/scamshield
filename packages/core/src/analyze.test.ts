@@ -1002,6 +1002,13 @@ describe('analyze: screenshots (spec _root/0002)', () => {
       expect(seen).toBe(f.text);
       expect(a.inputType).toBe('mixed');
       expect(a.engine.degraded).toBe(false);
+      // CodeRabbit on #65: an unreadable screenshot must cost confidence, like a short text does.
+      const CONF = ['low', 'medium', 'high'];
+      const textOnly = await analyze(
+        { text: f.text, category: f.category },
+        { catalog, region: ghPack, ai: fakeAi(review()) },
+      );
+      expect(CONF.indexOf(a.confidence)).toBeLessThan(CONF.indexOf(textOnly.confidence));
       expect(a.unverified).toContain(SCREENSHOT_UNREADABLE_LINE);
       expect(a.unverified).not.toContain(SCREENSHOT_NOT_READ_LINE);
       expect(a.flags.length).toBeGreaterThan(0);
