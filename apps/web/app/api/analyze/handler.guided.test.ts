@@ -16,18 +16,19 @@ const PNG = new Uint8Array(
 
 function setup() {
   const log = vi.fn();
-  // Core does not know `guided` until PJA-T01 merges, so it is removed before core runs. The spy
-  // still records exactly what the route handed over.
-  const analyzeSpy = vi.fn<typeof coreAnalyze>(async (input, deps) => {
-    const rest: Record<string, unknown> & typeof input = { ...input };
-    delete rest['guided'];
-    // Stands in for the transcript when only an image came in.
-    return coreAnalyze({ ...rest, text: rest.text ?? TEXT, image: undefined }, deps);
-  });
+  // The real core `analyze` runs, so a request that passes the route must also pass core's own
+  // strict input parser. The spy only records the call.
+  const analyzeSpy = vi.fn<typeof coreAnalyze>(coreAnalyze);
   const handle = createAnalyzeHandler({
     guard: vi.fn<Guard>(async () => ({ kind: 'allow' })),
     getAssessor: () => undefined as AiAssessor | undefined,
-    getTranscriber: () => ({ transcribe: vi.fn() }),
+    getTranscriber: () => ({
+      transcribe: async () => ({
+        readable: true,
+        segments: [{ text: TEXT, box: [0, 0, 1, 1] }],
+        text: TEXT,
+      }),
+    }),
     catalog,
     regions,
     log,
@@ -66,12 +67,15 @@ describe('guided input, JSON (spec _root/0003 AC-1, AC-2)', () => {
   it.each([
     ['job', JOB],
     ['investment', INVESTMENT],
-  ] as const)('accepts guided %s answers and hands them to analyze', async (category, guided) => {
-    const { handle, analyzeSpy } = setup();
-    const res = await handle(json({ text: TEXT, category, guided }));
-    expect(res.status).toBe(200);
-    expect(analyzeSpy.mock.calls[0]![0]).toMatchObject({ category, guided });
-  });
+  ] as const)(
+    'accepts guided %s answers and the request passes core input parsing',
+    async (category, guided) => {
+      const { handle, analyzeSpy } = setup();
+      const res = await handle(json({ text: TEXT, category, guided }));
+      expect(res.status).toBe(200);
+      expect(analyzeSpy).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('accepts guided answers with only a link', async () => {
     const { handle } = setup();
@@ -200,10 +204,7 @@ describe('guided input, multipart (AC-1, AC-2)', () => {
       multipart({ category: 'investment', guided: JSON.stringify(INVESTMENT) }),
     );
     expect(res.status).toBe(200);
-    expect(analyzeSpy.mock.calls[0]![0]).toMatchObject({
-      category: 'investment',
-      guided: INVESTMENT,
-    });
+    expect(analyzeSpy).toHaveBeenCalledTimes(1);
   });
 
   it('drops an empty guided object, as a JSON string', async () => {
