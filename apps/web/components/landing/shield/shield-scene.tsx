@@ -18,12 +18,13 @@ import {
   type Texture,
   type WebGLRenderer,
 } from 'three';
+import { isClockAttached, readScroll, subscribeClock } from '../../motion/scroll-clock';
 import { isShieldDebug } from './fps-guard';
 import {
   CAMERA_FOV_DEG,
   CAMERA_Z,
   CROSSFADE_MS,
-  DPR_WINDOW_MS,
+  MAX_MOTION_STEP_S,
   IDLE_DEG_PER_S,
   floatOffset,
   type MotionState,
@@ -31,6 +32,7 @@ import {
   initialDpr,
   motionRamp,
   nextDpr,
+  stepDprWindow,
 } from './motion';
 import { STREAKS, STREAK_DEPTH, STREAK_INTENSITY, STREAK_WIDTH } from './inclusions';
 import { createShieldGeometry } from './shield-geometry';
@@ -96,13 +98,15 @@ function Shield({
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
-  const hero = useRef<HTMLElement | null>(null);
-  const scroll = useRef(0);
+  // Length of the hero exit in px (60% of the hero), cached: reading layout every frame is costly.
+  const exitSpan = useRef(1);
   const idle = useRef(POSTER_POSE.y); // start where the poster is posed so the handoff does not jump
   // Ms since the reveal, accumulated from frame deltas: R3F resets clock.elapsedTime when the
   // frameloop pauses/resumes (hero off-screen), so the clock cannot be used as a timeline.
   const sinceRevealMs = useRef(0);
   const revealedRef = useRef(revealed);
+  const firstFrame = useRef(false);
+  const frameCount = useRef(0);
   const compiled = useRef(false);
   const readyDone = useRef(false);
   // Poster capture is scripted (software GL): only wait for compile + a few frames, not stability.
@@ -136,25 +140,32 @@ function Shield({
 
   useEffect(() => {
     if (poster) return;
-    hero.current = document.querySelector<HTMLElement>('[data-hero]');
-    const onScroll = () => {
-      const span = (hero.current?.offsetHeight ?? window.innerHeight) * 0.6;
-      scroll.current = MathUtils.clamp(window.scrollY / span, 0, 1);
+    const hero = document.querySelector<HTMLElement>('[data-hero]');
+    const measure = () => {
+      exitSpan.current = Math.max(1, (hero?.offsetHeight ?? window.innerHeight) * 0.6);
     };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-    };
+    measure();
+    if (!hero || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(hero);
+    return () => ro.disconnect();
   }, [poster]);
 
   useFrame((state, delta) => {
     const g = group.current;
     if (!g) return;
+    if (!firstFrame.current) {
+      firstFrame.current = true;
+      debugLog({
+        firstFrame: { deltaMs: Math.round(delta * 1000), elapsedS: state.clock.elapsedTime },
+      });
+    }
     if (poster) {
       g.rotation.set(POSTER_POSE.x, POSTER_POSE.y, 0);
     } else {
-      if (revealedRef.current) sinceRevealMs.current += Math.min(delta, 0.1) * 1000;
+      // `delta` is the true frame gap; only the motion is capped (the governor needs the real one).
+      const step = Math.min(delta, MAX_MOTION_STEP_S);
+      if (revealedRef.current) sinceRevealMs.current += step * 1000;
       // Motion eases in after the crossfade (design.md §7.2); scroll pose below is never delayed.
       const sinceReveal = Math.max(0, sinceRevealMs.current - CROSSFADE_MS);
       const ramp = motionRamp(sinceReveal);
@@ -162,14 +173,30 @@ function Shield({
       // Tilt, parallax and float come from the state the CSS poster already follows, so the
       // first revealed frame equals the poster's current pose. Only the spin ramps in.
       const m = motion.current;
-      idle.current += IDLE_SPEED * ramp * delta;
+      idle.current += IDLE_SPEED * ramp * step;
 
       // Scroll is never ramped: if the scene becomes ready mid-scroll it starts at the current pose.
-      const s = scroll.current;
+      // The value Lenis smoothed in this same tick (scroll-clock.ts), never a stale event value.
+      const s = MathUtils.clamp(readScroll() / exitSpan.current, 0, 1);
       g.rotation.set(POSTER_POSE.x + m.tiltX, idle.current + m.tiltY + s * EXIT_ROTATION, 0);
       g.position.x = m.px;
       g.position.y = -m.py + floatOffset(m.floatT);
       g.position.z = -s * EXIT_PUSH_BACK;
+      frameCount.current += 1;
+      if (frameCount.current === 240) {
+        // ~4 s in: is the scene advancing, and is the spin running? (?shield=debug only)
+        debugLog({
+          sample: {
+            deltaMs: Math.round(delta * 1000),
+            revealed: revealedRef.current,
+            sinceRevealMs: Math.round(sinceRevealMs.current),
+            ramp: Number(ramp.toFixed(2)),
+            spinDeg: Math.round((idle.current / DEG) % 360),
+            scroll: Number(s.toFixed(2)),
+            lenisClock: isClockAttached(),
+          },
+        });
+      }
     }
     if (!readyDone.current && compiled.current && gate.push(delta * 1000)) {
       readyDone.current = true;
@@ -276,6 +303,39 @@ function Studio({ accent }: { accent: string }) {
 }
 
 /**
+ * Renders the scene from the shared scroll clock instead of R3F's own rAF loop, so the shield is
+ * drawn in the same tick as Lenis and the poster motion and sees the same scroll value
+ * (scroll-clock.ts). `frameloop="never"` + `advance`. While the hero is off-screen nothing is
+ * drawn. The scene's time only moves while it renders, in steps of at most 100 ms, so a long pause
+ * (tab hidden, hero off-screen) never produces a jump.
+ */
+function ClockDriver({ active }: { active: boolean }) {
+  const advance = useThree((s) => s.advance);
+  const activeRef = useRef(active);
+  const time = useRef(0);
+  const first = useRef(true);
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
+  useEffect(
+    () =>
+      subscribeClock((_now, dt) => {
+        if (!activeRef.current) return;
+        // The TRUE elapsed time: R3F derives each frame's `delta` from it, and the fps governor
+        // needs real gaps. (Motion caps its own step: see MAX_MOTION_STEP_S.)
+        time.current += dt;
+        if (first.current) {
+          first.current = false;
+          debugLog({ firstAdvance: { t: time.current, dtMs: Math.round(dt * 1000) } });
+        }
+        advance(time.current); // seconds
+      }),
+    [advance],
+  );
+  return null;
+}
+
+/**
  * Drops the render scale to 1 once, if the average fps over one second is under 55.
  * Frames after a long gap (tab hidden, scene paused) restart the window.
  */
@@ -291,18 +351,8 @@ function DprGovernor({
   const win = useRef({ frames: 0, ms: 0 });
   useFrame((_, delta) => {
     if (!enabled) return;
-    const w = win.current;
-    if (delta > 0.25) {
-      w.frames = 0;
-      w.ms = 0;
-      return;
-    }
-    w.frames += 1;
-    w.ms += delta * 1000;
-    if (w.ms < DPR_WINDOW_MS) return;
-    const fps = (w.frames * 1000) / w.ms;
-    w.frames = 0;
-    w.ms = 0;
+    const fps = stepDprWindow(win.current, delta);
+    if (fps === null) return;
     const next = nextDpr(current, fps);
     if (next < current) onStepDown(next, fps);
   });
@@ -316,7 +366,8 @@ export default function ShieldScene({ active, poster, revealed, motion, onReady 
   return (
     <Canvas
       dpr={dpr}
-      frameloop={poster || active ? 'always' : 'never'}
+      // Poster capture draws on its own; the live scene is stepped by the shared clock (ClockDriver).
+      frameloop={poster ? 'always' : 'never'}
       camera={{ position: [0, 0, CAMERA_Z], fov: CAMERA_FOV_DEG }}
       gl={{
         alpha: true,
@@ -328,6 +379,7 @@ export default function ShieldScene({ active, poster, revealed, motion, onReady 
       aria-hidden="true"
     >
       <Studio accent={accent} />
+      {poster ? null : <ClockDriver active={active} />}
       <Shield
         poster={poster}
         revealed={revealed}

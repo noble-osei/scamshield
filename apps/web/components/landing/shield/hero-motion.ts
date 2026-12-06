@@ -1,3 +1,4 @@
+import { subscribeClock } from '../../motion/scroll-clock';
 import { normalizePointer, posterTransform, stepMotion, type MotionState } from './motion';
 
 export type HeroMotion = {
@@ -21,15 +22,13 @@ type Options = {
 /**
  * Drives the poster with the same float and pointer tilt as the 3D scene, from first paint, so
  * the poster is never frozen. The scene reads the same `state`, so the handoff has no jump.
- * Runs a tiny rAF loop (no three.js); does nothing when ineligible or inactive.
+ * Steps on the shared scroll clock (no three.js); does nothing when ineligible or inactive.
  */
 export function startHeroMotion(opts: Options): HeroMotion {
   const { state, box, poster } = opts;
   let eligible = opts.isEligible();
   let pointer: { x: number; y: number } | null = null;
   let hero: HTMLElement | null = null;
-  let last = 0;
-  let raf = 0;
   let stopped = false;
   let size = box.clientHeight;
 
@@ -53,11 +52,10 @@ export function startHeroMotion(opts: Options): HeroMotion {
     if (!was && eligible) poster.style.willChange = 'transform';
   };
 
-  const tick = (now: number) => {
+  // One clock with Lenis and the 3D scene (scroll-clock.ts): stepped in the same tick, before the
+  // scene reads the state.
+  const tick = (_now: number, dt: number) => {
     if (stopped) return;
-    raf = requestAnimationFrame(tick);
-    const dt = last ? (now - last) / 1000 : 0;
-    last = now;
     if (!eligible || document.hidden || !opts.isActive()) return;
     hero ??= document.querySelector<HTMLElement>('[data-hero]');
     const rect = hero?.getBoundingClientRect();
@@ -80,13 +78,13 @@ export function startHeroMotion(opts: Options): HeroMotion {
   window.addEventListener('resize', refresh);
   motionQuery.addEventListener('change', refresh);
   if (eligible) poster.style.willChange = 'transform';
-  raf = requestAnimationFrame(tick);
+  const unsubscribe = subscribeClock(tick);
 
   return {
     refresh,
     stop() {
       stopped = true;
-      cancelAnimationFrame(raf);
+      unsubscribe();
       ro?.disconnect();
       window.removeEventListener('pointermove', onMove);
       document.documentElement.removeEventListener('pointerleave', onLeave);

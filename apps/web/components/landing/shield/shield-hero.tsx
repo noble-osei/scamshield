@@ -2,6 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
+import { setClockLogger } from '../../motion/scroll-clock';
 import { decideShield, detectShieldEnv } from './eligibility';
 import { isShieldDebug, monitorFrameRate, readForcePoster, writeForcePoster } from './fps-guard';
 import { startHeroMotion, type HeroMotion } from './hero-motion';
@@ -74,6 +75,8 @@ export function ShieldHero({ className = '' }: { className?: string }) {
   }, [visible]);
 
   useEffect(() => {
+    if (isShieldDebug(window.location.search))
+      setClockLogger((event, detail) => console.info('[shield]', { clock: event, ...detail }));
     const next = readMode(true);
     if (next === 'poster') return;
     let expired = false;
