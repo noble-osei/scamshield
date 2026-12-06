@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import type { Feature } from './features';
-import { EvidenceSchema, LinkInfoSchema, ClaimSchema } from './schemas/assessment';
+import {
+  EvidenceSchema,
+  LinkInfoSchema,
+  ClaimSchema,
+  type SafeBrowsingThreat,
+} from './schemas/assessment';
 import {
   AssessmentCategorySchema,
   InputTypeSchema,
@@ -182,6 +187,9 @@ export interface LinkNetworkInfo {
   hops: number;
   domainAgeDays?: number;
   safeBrowsing: 'flagged' | 'not-flagged' | 'unavailable';
+  /** Set with `flagged`: the threat type and when Google's cached answer ends (ISO time). */
+  safeBrowsingThreat?: SafeBrowsingThreat;
+  safeBrowsingExpiresAt?: string;
 }
 
 export interface UrlIntelClient {
