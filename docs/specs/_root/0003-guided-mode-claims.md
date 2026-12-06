@@ -5,7 +5,7 @@
 
 ## Summary
 
-This spec decides how Phase 4 assesses opportunities. A person checking a job or an investment offer can answer a few optional questions. The answers travel as a typed `guided` object, separate from the message, and never mix into the quoted content. Core builds **claims** in two ways. Deterministic builders cover the cases the product rules care most about: a name on an official list, an organisation we can't confirm, being asked to pay for a job, guaranteed or very high returns. The AI adds any other claims it finds. Core then enforces the rules on every claim: `verified` needs an official source from the region pack, otherwise it becomes `unverifiable`. Official list claims use the issuer's wording ("named in an official warning by …"). Nothing ever certifies an organisation. `/result` shows a claims table and a "How to verify this yourself" panel, built from new `howToVerify` entries in the region pack.
+This spec decides how Phase 4 assesses opportunities. A person checking a job or an investment offer can answer a few optional questions. The answers travel as a typed `guided` object, separate from the message, and never mix into the quoted content. Core builds **claims** in two ways. Deterministic builders cover the cases the product rules care most about: a name on an official list, an organisation we can't confirm, being asked to pay for a job, guaranteed or very high returns. The AI adds any other claims it finds. Core then enforces the rules on every claim: an AI claim is never `verified`, an AI claim that certifies or accuses an organisation is dropped, and only official region pack URLs survive as sources. Official list claims use the issuer's wording ("named in an official warning by …"). Nothing ever certifies an organisation. `/result` shows a claims table and a "How to verify this yourself" panel, built from new `howToVerify` entries in the region pack.
 
 Scope features: core 5 (guided claims), web 10 (guided input on the route), web 11 (guided forms), web 12 (claims table and verify panel).
 
@@ -33,21 +33,22 @@ Product rules (AGENTS.md, `docs/project.md` §3): never certify an organisation.
 - As the product owner, I want no screen ever to say an organisation is legitimate, so that we never vouch for a scam.
 
 **Acceptance criteria**:
-- **AC-1**: `POST /api/analyze` (JSON and multipart) accepts an optional `guided` object. It's validated strictly per category (schema below). `guided` with `category` other than `job` or `investment`, a wrong type, an unknown field or a too long answer gets `400 invalid_input`. Requests without `guided` behave exactly as before.
-- **AC-2**: Every guided field is optional. An empty `guided` object counts as no `guided` at all. Guided answers alone, with no message, link or image, are refused (`400 invalid_input`: "Paste the message or add a screenshot too.").
+- **AC-1**: `POST /api/analyze` (JSON and multipart) accepts an optional `guided` object. It's validated strictly per category (schema below). `guided` with `category` other than `job` or `investment`, a wrong type, an unknown field or a too long answer gets `400 invalid_input`. Requests without `guided` stay valid with the same input shape. Their claims still go through AC-7, so the claims returned can differ from before.
+- **AC-2**: Every guided field is optional. An empty `guided` object (`{}`, no keys) counts as no `guided` at all: the route drops it before parsing, so it never reaches `GuidedSchema`. A non empty object must carry `kind` and pass the strict schema. Guided answers alone, with no message, link or image, are refused (`400 invalid_input`: "Paste the message or add a screenshot too.").
 - **AC-3**: Guided answers are never part of the content: no text highlights, no quote verification against them and no offsets. They go to the AI in their own delimited, labelled data block ("The person's answers"), marked as the person's account, not the sender's.
 - **AC-4**: The organisation answer, if given, is matched against the region pack's official lists like message text, with the list's `matchRule`. An `investment` category or guided form counts as investment context.
 - **AC-5**: Deterministic claims (core, no AI needed):
   - (a) Each official list match gives a `suspicious` claim: text "A scheme using the name <matched name> was named in an official warning by <issuer>.", `sourceUrl` = the entry's source.
   - (b) An organisation named (guided answer or the AI's claim subject) with no official list match gives an `unverifiable` claim: "We couldn't confirm who is behind this offer." Its note points to the verify panel.
   - (c) Job with `askedToPay = yes`, or a confirmed upfront fee indicator, gives a `suspicious` claim: "You're asked to pay before starting work. Genuine employers don't charge you to get a job."
-  - (d) Investment with a promised return of 10% or more per month, or any "guaranteed" return (guided answer or a confirmed returns indicator), gives a `suspicious` claim: "Guaranteed or very high returns are a common sign of investment fraud."
-- **AC-6**: AI claims are merged after the deterministic ones. An AI claim that duplicates a deterministic one (same claim kind, or a text match) is dropped. The deterministic one wins.
+  - (d) Investment with a promised return of 10% or more per month, or any "guaranteed" return (guided answer or a confirmed returns indicator), gives a `suspicious` claim: "Promises of fixed or very high returns are a common sign of investment fraud."
+- **AC-6**: AI claims are merged after the deterministic ones. The AI labels each claim with a `kind` from the same set as the deterministic ones (`official-list | organisation | pay-to-work | returns | other`, default `other`). An AI claim with the same kind as a deterministic claim, or whose normalised text matches one, is dropped. The deterministic one wins. Two AI claims of kind `other` are deduped by normalised text only.
 - **AC-7**: Claim enforcement (core, after the merge):
-  - (a) `verified` stays only if `sourceUrl` is an `official` source URL from the region pack (`sources`, `officialLists` entries or `reportTo`). Otherwise it becomes `unverifiable`, with the note "We couldn't confirm this from an official source."
-  - (b) A `verified` claim whose text says an organisation is legitimate, licensed, registered, genuine or safe always becomes `unverifiable`, whatever its source.
-  - (c) Claims capped at 6.
-  - (d) A non official `sourceUrl` is removed.
+  - (a) An AI claim is never `verified`. Core can't read the source page (it never fetches pages), so it can't check that the page supports the claim. An AI `verified` becomes `unverifiable`, with the note "We couldn't confirm this from an official source." No P4 claim is `verified`; the status stays in the schema for later phases.
+  - (b) An AI claim whose text contains a certification word (Value sourcing) is dropped, whatever its status. Rewriting it could still leave a certification in the text. Deterministic claim copy is fixed by this spec and is exempt.
+  - (c) An AI claim whose text contains an accusation word (`scam`, `fraud`, `fraudulent`, `fake`, `ponzi`, `illegal`, `unlicensed`, whole words, case insensitive) is dropped. Only deterministic claim (a) says a named scheme was in an official warning, in the issuer's terms and with its link.
+  - (d) A `sourceUrl` that isn't an official region pack source URL (`sources`, `officialLists` entries or `reportTo`, each with `sourceType: 'official'`) is removed.
+  - (e) Claims capped at 6, deterministic first.
 - **AC-8**: With the AI unavailable, deterministic claims still appear.
 - **AC-9**: `/check` shows the job form when "Job offer" is selected and the investment form when "Investment" is. Each has 3 to 5 short questions, all skippable, on a phone without horizontal scrolling. Answers go with the check (JSON or multipart). Switching category keeps the answers until submit, but only the selected category's answers are sent.
 - **AC-10**: `/result` shows a "Claims" table when claims exist: claim text, status in words with an icon (not colour alone), note, and the source link when present. `news` and `state-news` sources say "Reported by <source>". Copy never says "safe", "legit", "verified company" or "guaranteed".
@@ -105,7 +106,7 @@ export const InvestmentGuidedSchema = z.strictObject({
 export const GuidedSchema = z.discriminatedUnion('kind', [JobGuidedSchema, InvestmentGuidedSchema]);
 ```
 
-`AnalyzeInput.guided?: Guided`, and `guided.kind` must equal `category`. `Claim` stays as is. Internally, claims carry a `kind` (`official-list | organisation | pay-to-work | returns | ai`) used for dedupe and eval, not shown in the API. `RegionPack.howToVerify` is as in AC-12.
+`AnalyzeInput.guided?: Guided`, and `guided.kind` must equal `category`. `Claim` stays as is. Internally, claims carry a `kind` (`official-list | organisation | pay-to-work | returns | other`) used for dedupe and eval, not shown in the API. The AI output schema gains an optional `kind` on each claim with the same enum (default `other`). The route drops an empty `guided` object before parsing (AC-2). `RegionPack.howToVerify` is as in AC-12.
 
 **API surface**: `POST /api/analyze` JSON gets `guided` as an object. Multipart gets `guided` as one JSON string field, parsed and validated the same way. No other routes.
 
@@ -119,7 +120,7 @@ export const GuidedSchema = z.discriminatedUnion('kind', [JobGuidedSchema, Inves
 | Verify panel | entries | `region.howToVerify` filtered by `for` including the category |
 | Claim text and notes | copy | this spec (AC-5, AC-7) |
 
-**Key invariants**: no claim says an organisation is legitimate. Every `sourceUrl` on a claim is an official region source. Guided answers never become evidence quotes or highlights, and are never logged.
+**Key invariants**: no claim says an organisation is legitimate, and no AI claim calls one a scam. Every `sourceUrl` on a claim is an official region source. Guided answers never become evidence quotes or highlights, and are never logged.
 
 **Security model**: the answers are untrusted user text, delimited in the prompt like content. Same Arcjet guarded route, and length caps keep the prompt small.
 
@@ -132,7 +133,7 @@ export const GuidedSchema = z.discriminatedUnion('kind', [JobGuidedSchema, Inves
 - No guided → unchanged (AC-1, AC-2).
 - The organisation "Ghstore" with category investment → (a) with the CSA source. The same name with category job → no official list claim (AC-4, AC-5a).
 - `askedToPay: yes` → (c). "40% monthly" → (d). "8% per year" → no (d) (AC-5).
-- AI claim `verified` with no source → unverifiable. AI claim "XYZ Ltd is a licensed company" `verified` with an official URL → unverifiable (AC-7).
+- AI claim `verified` with an official URL → unverifiable (AC-7a). AI claim "XYZ Ltd is a licensed company" at any status → dropped (AC-7b). AI claim "XYZ is a scam" → dropped (AC-7c). AI pay to work paraphrase labelled `pay-to-work` next to deterministic (c) → only (c) remains (AC-6). `guided: {}` → treated as absent (AC-2).
 - AI down → deterministic claims present (AC-8).
 - Demo-2 and demo-5 claim kinds (AC-13).
 
