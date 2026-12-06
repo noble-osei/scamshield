@@ -61,13 +61,13 @@ Ten screenshot samples with their expected risk level, flags and evidence boxes,
 - [ ] Test it: `/test screenshot fixtures`
 spec [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) · code in `packages/core/scripts/`, `data/eval/`
 
-### 3. Vision path · GA
+### 3. Vision path · GA · in-progress
 For an image, the model reads the screenshot directly, returns the text it sees plus evidence boxes, and then the normal rules pipeline runs on that text. No separate OCR service.
 **Done when:** a scam SMS screenshot returns flags whose image evidence boxes point at the right words; extracted text quotes are verified against the extracted text, and boxes are checked to be inside the image; an unreadable image gives low confidence and says so; an AI failure on an image degrades honestly; the screenshot fixtures reach their expected levels.
 - [x] Design it (spec): [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) (shared with web feature 7 and core feature 4)
-- [ ] Build it: `/develop vision path` (spec build plan step 1)
-  - [ ] `ImageTranscriber` contract and Google transcriber with box conversion
-  - [ ] `analyze()` transcribe step, combined rules text, typed errors, quote to box mapping
+- [x] Build it: `/develop vision path` (spec build plan step 1)
+  - [x] `ImageTranscriber` contract and Google transcriber with box conversion
+  - [x] `analyze()` transcribe step, combined rules text, typed errors, quote to box mapping
 - [ ] Verify it: `/check verify vision path`
 - [ ] Review it: `/check review vision path`
 - [ ] Test it: `/test vision path`

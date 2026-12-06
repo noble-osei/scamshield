@@ -4,10 +4,20 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { AiAssessError } from './ai/assessor';
-import { analyze, LOW_RISK_LINE, type AnalyzeInput } from './analyze';
+import { analyze, LOW_RISK_LINE, SCREENSHOT_NOT_READ_LINE, type AnalyzeInput } from './analyze';
 import { loadCoreCatalog, loadRegionPack } from './catalog/loaders';
 import { AssessmentSchema } from './schemas/assessment';
-import type { AiAssessor, AiReview, AnalyzeDeps, LinkNetworkInfo, UrlIntelClient } from './types';
+import {
+  ImageUnreadableError,
+  TranscriptionFailedError,
+  type AiAssessor,
+  type AiReview,
+  type AnalyzeDeps,
+  type ImageTranscriber,
+  type ImageTranscript,
+  type LinkNetworkInfo,
+  type UrlIntelClient,
+} from './types';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const read = (rel: string): unknown => JSON.parse(readFileSync(join(root, rel), 'utf8'));
@@ -738,5 +748,234 @@ describe('analyze: the link host is the one a browser would open (A11)', () => {
     for (const f of a.flags)
       for (const e of f.evidence)
         if (e.kind === 'text') expect(text.slice(e.start, e.end)).toBe(e.quote);
+  });
+});
+
+describe('analyze: screenshots (spec _root/0002)', () => {
+  const png = { mimeType: 'image/webp', data: new Uint8Array([1, 2, 3]) };
+  const seg = (text: string, box: [number, number, number, number]) => ({ text, box });
+  const transcriptOf = (
+    segments: { text: string; box: [number, number, number, number] }[],
+    readable = true,
+  ): ImageTranscript => ({ readable, segments, text: segments.map((s) => s.text).join('\n') });
+  const fakeVision = (t: ImageTranscript): ImageTranscriber & { calls: number } => ({
+    calls: 0,
+    async transcribe() {
+      this.calls++;
+      return t;
+    },
+  });
+  const failingVision: ImageTranscriber = {
+    async transcribe() {
+      throw new Error('429 quota');
+    },
+  };
+  const scam = transcriptOf([
+    seg('SecureBank Alert: Unusual login detected on your account.', [0.1, 0.1, 0.8, 0.1]),
+    seg('To avoid suspension, reply with the 6-digit code we just sent you', [0.1, 0.25, 0.6, 0.1]),
+    seg('within 15 minutes.', [0.1, 0.4, 0.4, 0.1]),
+  ]);
+  const spanning = (quote: string) =>
+    fakeAi(
+      review({
+        extraFlags: [
+          {
+            slug: 'pin-demand',
+            title: 'PIN demand',
+            why: 'Nobody legitimate asks for your PIN.',
+            severity: 'high',
+            quotes: [quote],
+          },
+        ],
+      }),
+    );
+  const imageEvidence = (a: Awaited<ReturnType<typeof analyze>>, id = 'ai:pin-demand') =>
+    a.flags
+      .filter((f) => f.indicatorId === id)
+      .flatMap((f) => f.evidence.filter((e) => e.kind === 'image'));
+
+  it('runs the rules on the transcript like pasted text and reports inputType image', async () => {
+    const a = await analyze({ image: png }, { catalog, region: ghPack, vision: fakeVision(scam) });
+    expect(a.inputType).toBe('image');
+    expect(a.engine.degraded).toBe(true); // no assessor injected
+    expect(a.flags.length).toBeGreaterThan(0);
+  });
+
+  it('combines pasted text and transcript for the rules (inputType mixed)', async () => {
+    let seen = '';
+    const ai: AiAssessor = {
+      async assess(req) {
+        seen = req.text ?? '';
+        return review();
+      },
+    };
+    const a = await analyze(
+      { image: png, text: 'Hi from Kofi' },
+      { catalog, vision: fakeVision(scam), ai },
+    );
+    expect(a.inputType).toBe('mixed');
+    expect(seen).toBe(`Hi from Kofi\n\n${scam.text}`);
+  });
+
+  it('does not resend the image to the assessor', async () => {
+    let image: unknown = 'unset';
+    const ai: AiAssessor = {
+      async assess(req) {
+        image = req.image;
+        return review();
+      },
+    };
+    await analyze({ image: png }, { catalog, vision: fakeVision(scam), ai });
+    expect(image).toBeUndefined();
+  });
+
+  it('gives a flag quote spanning two segments the union box (AC-7)', async () => {
+    const a = await analyze(
+      { image: png },
+      {
+        catalog,
+        vision: fakeVision(scam),
+        ai: spanning('6-digit code we just sent you\nwithin 15 minutes'),
+      },
+    );
+    const boxes = imageEvidence(a).map((e) => (e.kind === 'image' ? e.box : undefined));
+    expect(boxes).toHaveLength(1);
+    [0.1, 0.25, 0.6, 0.25].forEach((n, i) => expect(boxes[0]?.[i]).toBeCloseTo(n));
+  });
+
+  it('gives a one-segment quote that segment box', async () => {
+    const a = await analyze(
+      { image: png },
+      { catalog, vision: fakeVision(scam), ai: spanning('reply with the 6-digit code') },
+    );
+    const flag = a.flags.find((f) => f.indicatorId === 'ai:pin-demand');
+    const [img] = flag?.evidence.filter((e) => e.kind === 'image') ?? [];
+    expect(img?.kind === 'image' ? img.box : undefined).toBeDefined();
+    [0.1, 0.25, 0.6, 0.1].forEach((n, i) =>
+      expect(img?.kind === 'image' ? img.box?.[i] : undefined).toBeCloseTo(n),
+    );
+  });
+
+  it('clamps boxes to the image and drops empty ones', async () => {
+    const t = transcriptOf([
+      seg('Send your PIN to 0244000000 now', [0.8, 0.9, 0.5, 0.5]),
+      seg('PIN request again', [0.5, 0.5, 0, 0.2]),
+    ]);
+    const clamped = await analyze(
+      { image: png },
+      { catalog, vision: fakeVision(t), ai: spanning('Send your PIN') },
+    );
+    const [e] = imageEvidence(clamped);
+    expect(e?.kind === 'image' && e.box?.map((n) => Math.round(n * 100) / 100)).toEqual([
+      0.8, 0.9, 0.2, 0.1,
+    ]);
+    const empty = await analyze(
+      { image: png },
+      { catalog, vision: fakeVision(t), ai: spanning('PIN request again') },
+    );
+    expect(imageEvidence(empty)).toEqual([]);
+  });
+
+  it('adds no image evidence for quotes that sit in pasted text', async () => {
+    const a = await analyze(
+      { image: png, text: 'Send your PIN to me' },
+      {
+        catalog,
+        vision: fakeVision(transcriptOf([seg('Lovely weather today', [0, 0, 1, 1])])),
+        ai: spanning('Send your PIN'),
+      },
+    );
+    expect(a.flags.some((f) => f.indicatorId === 'ai:pin-demand')).toBe(true);
+    expect(imageEvidence(a)).toEqual([]);
+  });
+
+  it('adds no boxes to text-only input', async () => {
+    const a = await analyze(
+      { text: 'Send your PIN now' },
+      { catalog, ai: spanning('Send your PIN') },
+    );
+    expect(imageEvidence(a)).toEqual([]);
+  });
+
+  it('every image box belongs to a flag that also has text evidence (AC-7 invariant)', async () => {
+    const a = await analyze(
+      { image: png },
+      {
+        catalog,
+        region: ghPack,
+        vision: fakeVision(scam),
+        ai: spanning('reply with the 6-digit code'),
+      },
+    );
+    for (const f of a.flags) {
+      if (f.evidence.some((e) => e.kind === 'image')) {
+        expect(f.evidence.some((e) => e.kind === 'text')).toBe(true);
+      }
+    }
+  });
+
+  it.each([
+    ['readable false', transcriptOf([seg('Some text here', [0, 0, 1, 1])], false)],
+    ['fewer than 3 characters', transcriptOf([seg(' a ', [0, 0, 1, 1]), seg('  ', [0, 0, 1, 1])])],
+    ['no segments', transcriptOf([])],
+  ])('throws ImageUnreadableError without calling the assessor: %s (AC-8)', async (_n, t) => {
+    let called = false;
+    const ai: AiAssessor = {
+      async assess() {
+        called = true;
+        return review();
+      },
+    };
+    await expect(
+      analyze({ image: png }, { catalog, vision: fakeVision(t), ai }),
+    ).rejects.toBeInstanceOf(ImageUnreadableError);
+    expect(called).toBe(false);
+  });
+
+  it('throws TranscriptionFailedError for image only input when vision fails or is missing (AC-9)', async () => {
+    await expect(
+      analyze({ image: png }, { catalog, vision: failingVision }),
+    ).rejects.toBeInstanceOf(TranscriptionFailedError);
+    await expect(analyze({ image: png }, { catalog })).rejects.toBeInstanceOf(
+      TranscriptionFailedError,
+    );
+  });
+
+  it('with pasted text, a failed transcription degrades to rules on the pasted text and says so (AC-9)', async () => {
+    let called = false;
+    const ai: AiAssessor = {
+      async assess() {
+        called = true;
+        return review();
+      },
+    };
+    const f = fixture('demo-1');
+    const a = await analyze(
+      { image: png, text: f.text, category: f.category },
+      { catalog, region: ghPack, vision: failingVision, ai },
+    );
+    expect(called).toBe(false);
+    expect(a.inputType).toBe('mixed');
+    expect(a.engine.degraded).toBe(true);
+    expect(a.confidence).toBe('low');
+    expect(a.unverified).toContain(SCREENSHOT_NOT_READ_LINE);
+    expect(a.flags.length).toBeGreaterThan(0);
+  });
+
+  it('keeps the boxes when the assessment fails after transcription (AC-10)', async () => {
+    const a = await analyze(
+      { image: png },
+      { catalog, region: ghPack, vision: fakeVision(scam), ai: failingAi },
+    );
+    expect(a.engine.degraded).toBe(true);
+    expect(a.unverified).not.toContain(SCREENSHOT_NOT_READ_LINE);
+    expect(a.flags.length).toBeGreaterThan(0);
+    expect(a.flags.some((f) => f.evidence.some((e) => e.kind === 'image'))).toBe(true);
+  });
+
+  it('does not call vision for text-only input', async () => {
+    const v = fakeVision(scam);
+    await analyze({ text: 'hello there' }, { catalog, vision: v });
+    expect(v.calls).toBe(0);
   });
 });

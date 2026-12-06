@@ -15,7 +15,16 @@ import {
 import type { CoreCatalog, RegionPack } from './schemas/catalog';
 import { AssessmentCategorySchema, type InputType, type RiskLevel } from './schemas/common';
 import { score } from './score';
-import type { AiReview, AnalyzeDeps, LinkNetworkInfo, RuleHit } from './types';
+import {
+  ImageUnreadableError,
+  TranscriptionFailedError,
+  type AiReview,
+  type AnalyzeDeps,
+  type ImageTranscript,
+  type LinkNetworkInfo,
+  type NormalizedBox,
+  type RuleHit,
+} from './types';
 import { formatRulesVersion } from './version';
 
 /** Engine version reported in `engine.version`. */
@@ -78,6 +87,70 @@ function buildLinks(
       safeBrowsing: net?.safeBrowsing ?? 'unavailable',
     };
   });
+}
+
+const MIN_TRANSCRIPT_CHARS = 3;
+export const SCREENSHOT_NOT_READ_LINE =
+  'We could not read the screenshot, so only the pasted text was checked.';
+
+interface PlacedSegment {
+  start: number;
+  end: number;
+  box: NormalizedBox;
+}
+
+/** Where each segment sits in the combined rules text (segments are joined with one `\n`). */
+function placeSegments(transcript: ImageTranscript, offset: number): PlacedSegment[] {
+  let at = offset;
+  return transcript.segments.map((s) => {
+    const placed = { start: at, end: at + s.text.length, box: s.box };
+    at = placed.end + 1;
+    return placed;
+  });
+}
+
+function clampBox([x, y, w, h]: NormalizedBox): NormalizedBox | null {
+  const x0 = Math.min(1, Math.max(0, x));
+  const y0 = Math.min(1, Math.max(0, y));
+  const x1 = Math.min(1, Math.max(0, x + w));
+  const y1 = Math.min(1, Math.max(0, y + h));
+  return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : null;
+}
+
+/** Union of the boxes of the segments a text range overlaps, or null when none has an area. */
+function boxForRange(
+  segments: readonly PlacedSegment[],
+  start: number,
+  end: number,
+): NormalizedBox | null {
+  const boxes = segments
+    .filter((s) => s.start < end && s.end > start)
+    .map((s) => clampBox(s.box))
+    .filter((b): b is NormalizedBox => b !== null);
+  if (boxes.length === 0) return null;
+  const x0 = Math.min(...boxes.map((b) => b[0]));
+  const y0 = Math.min(...boxes.map((b) => b[1]));
+  const x1 = Math.max(...boxes.map((b) => b[0] + b[2]));
+  const y1 = Math.max(...boxes.map((b) => b[1] + b[3]));
+  return [x0, y0, x1 - x0, y1 - y0];
+}
+
+/** Adds a `kind: 'image'` evidence item for each text evidence that lies in the transcript (AC-7). */
+function withImageBoxes(
+  flag: Flag,
+  segments: readonly PlacedSegment[],
+  transcriptStart: number,
+): Flag {
+  const extra: Evidence[] = [];
+  const seen = new Set<string>();
+  for (const e of flag.evidence) {
+    if (e.kind !== 'text' || e.end <= transcriptStart) continue;
+    const box = boxForRange(segments, e.start, e.end);
+    if (!box || seen.has(box.join())) continue;
+    seen.add(box.join());
+    extra.push({ kind: 'image', description: 'Where this appears in the screenshot', box });
+  }
+  return extra.length > 0 ? { ...flag, evidence: [...flag.evidence, ...extra] } : flag;
 }
 
 const SEVERITY_RANK = { critical: 0, high: 1, medium: 2, low: 3 } as const;
@@ -174,8 +247,32 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
   const { catalog, region } = deps;
 
   // Not trimmed: evidence offsets must index the submitted text (whitespace-only parts are skipped).
-  const text = [input.text, input.url].filter((p) => p?.trim()).join('\n');
-  const inputType = inputTypeOf(input, text);
+  const pasted = [input.text, input.url].filter((p) => p?.trim()).join('\n');
+  const inputType = inputTypeOf(input, pasted);
+
+  // Screenshot: one vision call turns it into text, and the rules then see pasted text and
+  // transcript together. The image goes no further (it is not sent to the assessor).
+  let transcript: ImageTranscript | undefined;
+  let transcriptionFailed = false;
+  if (input.image) {
+    try {
+      if (!deps.vision) throw new TranscriptionFailedError();
+      transcript = await deps.vision.transcribe(input.image);
+    } catch {
+      if (!pasted.trim()) throw new TranscriptionFailedError();
+      transcriptionFailed = true;
+    }
+  }
+  if (transcript) {
+    const segments = transcript.segments.filter((s) => s.text.trim());
+    transcript = { ...transcript, segments, text: segments.map((s) => s.text).join('\n') };
+    if (!transcript.readable || transcript.text.trim().length < MIN_TRANSCRIPT_CHARS) {
+      throw new ImageUnreadableError();
+    }
+  }
+  const transcriptStart = pasted ? pasted.length + 2 : 0;
+  const text = transcript ? (pasted ? `${pasted}\n\n${transcript.text}` : transcript.text) : pasted;
+  const placed = transcript ? placeSegments(transcript, transcriptStart) : [];
   const features = extract(text, { brands: [...catalog.brands, ...(region?.brands ?? [])] });
 
   const toInspect = features.urls.filter((u) => features.urlsToAnalyze.includes(u.href));
@@ -198,11 +295,10 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
   );
 
   let review: AiReview | undefined;
-  if (deps.ai) {
+  if (deps.ai && !transcriptionFailed) {
     try {
       review = await deps.ai.assess({
         text: text || undefined,
-        image: input.image,
         inputType,
         category: input.category,
         region: region?.code ?? 'global',
@@ -232,10 +328,12 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
   const flags = [
     ...result.confirmed.flatMap((h) => hitToFlag(h, catalog, deps) ?? []),
     ...verified.flags,
-  ].sort(
-    (a, b) =>
-      SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || firstStart(a) - firstStart(b),
-  );
+  ]
+    .map((f) => (transcript ? withImageBoxes(f, placed, transcriptStart) : f))
+    .sort(
+      (a, b) =>
+        SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || firstStart(a) - firstStart(b),
+    );
 
   const { recommendations, reportTo } = recommend(
     result.confirmed,
@@ -256,6 +354,7 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
     unverified.push('We could not tell how old the linked websites are.');
   }
   if (degraded) unverified.push('The AI review was not available, so only automatic checks ran.');
+  if (transcriptionFailed) unverified.push(SCREENSHOT_NOT_READ_LINE);
 
   const now = deps.now?.() ?? new Date();
   return AssessmentSchema.parse({
