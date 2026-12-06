@@ -923,6 +923,7 @@ describe('analyze: screenshots (spec _root/0002)', () => {
   it.each([
     ['readable false', transcriptOf([seg('Some text here', [0, 0, 1, 1])], false)],
     ['fewer than 3 characters', transcriptOf([seg(' a ', [0, 0, 1, 1]), seg('  ', [0, 0, 1, 1])])],
+    ['3 characters but only 2 non-whitespace', transcriptOf([seg('a b', [0, 0, 1, 1])])],
     ['no segments', transcriptOf([])],
   ])('throws ImageUnreadableError without calling the assessor: %s (AC-8)', async (_n, t) => {
     let called = false;
@@ -1006,6 +1007,45 @@ describe('analyze: screenshots (spec _root/0002)', () => {
       expect(a.flags.some((x) => x.evidence.some((e) => e.kind === 'image'))).toBe(false);
     },
   );
+
+  it('a link alone counts as input to fall back on, not as image only (AC-8, AC-9)', async () => {
+    const url = 'http://parcelgo-redelivery.help/pay';
+    const unreadable = await analyze(
+      { image: png, url },
+      { catalog, vision: fakeVision(transcriptOf([seg('a b', [0, 0, 1, 1])])) },
+    );
+    expect(unreadable.inputType).toBe('mixed');
+    expect(unreadable.unverified).toContain(SCREENSHOT_UNREADABLE_LINE);
+    expect(unreadable.links.map((l) => l.domain)).toContain('parcelgo-redelivery.help');
+    const failed = await analyze({ image: png, url }, { catalog, vision: failingVision });
+    expect(failed.unverified).toContain(SCREENSHOT_NOT_READ_LINE);
+    expect(failed.links.map((l) => l.domain)).toContain('parcelgo-redelivery.help');
+  });
+
+  it('starts the assessment only after link intel answers, with the rule hits and links (order)', async () => {
+    const order: string[] = [];
+    const urlIntel: UrlIntelClient = {
+      async inspect(urls) {
+        await new Promise((r) => setTimeout(r, 20));
+        order.push('intel');
+        return urls.map((input) => ({ input, hops: 0, safeBrowsing: 'not-flagged' as const }));
+      },
+    };
+    let req: { hits: number; links: number } | undefined;
+    const ai: AiAssessor = {
+      async assess(r) {
+        order.push('assess');
+        req = { hits: r.ruleHits.length, links: r.links.length };
+        return review();
+      },
+    };
+    const t = transcriptOf([
+      seg('Pay now at parcelgo-redelivery.help/pay or lose it', [0, 0, 1, 1]),
+    ]);
+    await analyze({ image: png }, { catalog, vision: fakeVision(t), urlIntel, ai });
+    expect(order).toEqual(['intel', 'assess']);
+    expect(req?.links).toBe(1);
+  });
 
   it('does not call vision for text-only input', async () => {
     const v = fakeVision(scam);

@@ -269,7 +269,7 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
   if (transcript) {
     const segments = transcript.segments.filter((s) => s.text.trim());
     transcript = { ...transcript, segments, text: segments.map((s) => s.text).join('\n') };
-    if (!transcript.readable || transcript.text.trim().length < MIN_TRANSCRIPT_CHARS) {
+    if (!transcript.readable || transcript.text.replace(/\s/g, '').length < MIN_TRANSCRIPT_CHARS) {
       // Image only: an error, because a verdict on nothing would look like reassurance. With
       // pasted text, check that text normally and say the screenshot could not be read.
       if (!pasted.trim()) throw new ImageUnreadableError();

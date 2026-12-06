@@ -3,8 +3,8 @@ import { generateText, Output } from 'ai';
 import { z } from 'zod';
 import type { ImageTranscriber, ImageTranscript, NormalizedBox, TranscriptSegment } from '../types';
 
-/** Transcription is capped at 5 s (spec _root/0002 AC-11). */
-export const VISION_TIMEOUT_MS = 5_000;
+/** Transcription is capped at 4 s (spec _root/0002 AC-11). */
+export const VISION_TIMEOUT_MS = 4_000;
 
 const Coord = z.number().min(0).max(1000);
 
@@ -61,7 +61,7 @@ export type VisionGenerateFn = (args: {
 
 export interface CreateTranscriberOptions {
   generate: VisionGenerateFn;
-  /** Defaults to 5 s. */
+  /** Defaults to 4 s. */
   timeoutMs?: number;
 }
 
