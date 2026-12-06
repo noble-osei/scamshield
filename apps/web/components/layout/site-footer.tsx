@@ -1,11 +1,5 @@
 import { Logo } from '../brand/logo';
-import { NAV_LINKS } from './nav-links';
-
-const LEGAL_LINKS = [
-  // Placeholder until the destinations exist.
-  { label: 'Privacy', href: '#' },
-  { label: 'Sources', href: '#' },
-] as const;
+import { NAV_LINKS, TRUST_LINKS } from './nav-links';
 
 const linkClass = 'text-small text-text-muted transition-colors duration-[180ms] hover:text-text';
 
@@ -35,20 +29,22 @@ export function SiteFooter() {
           </ul>
         </nav>
 
-        <nav aria-label="Legal">
-          <h2 className="mb-3 text-small font-medium uppercase tracking-[0.08em] text-text-muted">
-            Trust
-          </h2>
-          <ul className="flex flex-col gap-2">
-            {LEGAL_LINKS.map((l) => (
-              <li key={l.label}>
-                <a href={l.href} className={linkClass}>
-                  {l.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        {TRUST_LINKS.length > 0 && (
+          <nav aria-label="Legal">
+            <h2 className="mb-3 text-small font-medium uppercase tracking-[0.08em] text-text-muted">
+              Trust
+            </h2>
+            <ul className="flex flex-col gap-2">
+              {TRUST_LINKS.map((l) => (
+                <li key={l.label}>
+                  <a href={l.href} className={linkClass}>
+                    {l.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
 
         <div>
           <label

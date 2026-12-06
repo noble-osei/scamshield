@@ -12,3 +12,7 @@ export const NAV_LINKS = [
 ] as const;
 
 export const CHECK_HREF = '/check';
+
+// Footer "Trust" column. Privacy (P5) and Sources are hidden until their pages exist; the column
+// is not rendered while this is empty. Add { label, href } entries here when they ship.
+export const TRUST_LINKS: readonly { label: string; href: string }[] = [];
