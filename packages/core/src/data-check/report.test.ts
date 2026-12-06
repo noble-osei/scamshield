@@ -95,8 +95,8 @@ describe('control characters in printed values', () => {
       ],
     },
   ];
-  const noControl = (text: string) =>
-    expect(text).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]/);
+  // Tab is allowed to be absent too: nothing but plain printable text may remain.
+  const noControl = (text: string) => expect(stripControl(text)).toBe(text);
 
   it('stripControl removes C0, DEL, C1 and line separators but keeps ordinary text', () => {
     expect(stripControl('a\nb\rc\u0000d\u001be\u007ff\u0085g\u2028h\u2029i')).toBe('abcdefghi');

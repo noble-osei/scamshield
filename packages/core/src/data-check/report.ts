@@ -34,7 +34,11 @@ export const exitCodeFor = (results: readonly LinkResult[]): 0 | 1 =>
  * from the data files or the network, so it cannot forge log lines or workflow commands.
  */
 export const stripControl = (value: string): string =>
-  value.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '');
+  [...value].filter((ch) => !isControl(ch.codePointAt(0)!)).join('');
+
+/** C0 controls, DEL, C1 controls and the Unicode line and paragraph separators. */
+const isControl = (c: number): boolean =>
+  c <= 0x1f || (c >= 0x7f && c <= 0x9f) || c === 0x2028 || c === 0x2029;
 
 export const formatRef = (ref: SourceRef): string =>
   stripControl(`${ref.file} › ${ref.path}${ref.id !== undefined ? ` (${ref.id})` : ''}`);
