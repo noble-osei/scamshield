@@ -45,8 +45,8 @@ Product rules (AGENTS.md, `docs/project.md` §3): never certify an organisation.
 - **AC-6**: AI claims are merged after the deterministic ones. The AI labels each claim with a `kind` from the same set as the deterministic ones (`official-list | organisation | pay-to-work | returns | other`, default `other`). An AI claim with the same kind as a deterministic claim, or whose normalised text matches one, is dropped. The deterministic one wins. Two AI claims of kind `other` are deduped by normalised text only.
 - **AC-7**: Claim enforcement (core, after the merge):
   - (a) An AI claim is never `verified`. Core can't read the source page (it never fetches pages), so it can't check that the page supports the claim. An AI `verified` becomes `unverifiable`, with the note "We couldn't confirm this from an official source." No P4 claim is `verified`; the status stays in the schema for later phases.
-  - (b) An AI claim whose text contains a certification word (Value sourcing) is dropped, whatever its status. Rewriting it could still leave a certification in the text. Deterministic claim copy is fixed by this spec and is exempt.
-  - (c) An AI claim whose text contains an accusation word (`scam`, `fraud`, `fraudulent`, `fake`, `ponzi`, `illegal`, `unlicensed`, whole words, case insensitive) is dropped. Only deterministic claim (a) says a named scheme was in an official warning, in the issuer's terms and with its link.
+  - (b) An AI claim whose `text` or `note` contains a certification word (Value sourcing) is dropped, whatever its status. Rewriting it could still leave a certification in the text. Deterministic claim copy is fixed by this spec and is exempt.
+  - (c) An AI claim whose `text` or `note` contains an accusation word (`scam`, `fraud`, `fraudulent`, `fake`, `ponzi`, `illegal`, `unlicensed`, whole words, case insensitive) is dropped. Only deterministic claim (a) says a named scheme was in an official warning, in the issuer's terms and with its link.
   - (d) A `sourceUrl` that isn't an official region pack source URL (`sources`, `officialLists` entries or `reportTo`, each with `sourceType: 'official'`) is removed.
   - (e) Claims capped at 6, deterministic first.
 - **AC-8**: With the AI unavailable, deterministic claims still appear.
@@ -114,7 +114,7 @@ export const GuidedSchema = z.discriminatedUnion('kind', [JobGuidedSchema, Inves
 
 | Action | Value | Source |
 |---|---|---|
-| Returns test | monthly percent | the first `NN%` in `promisedReturn` or the extracted percentages. "per month", "monthly" or no period count as monthly. "per year" or "annual" divide by 12. "daily" multiplies by 30. "guaranteed" anywhere counts on its own |
+| Returns test | monthly percent | every `NN%` in `promisedReturn` (or in the extracted percentages) converted to a monthly rate; the highest one counts, so a fee percentage before the return can't hide it ("5% fee, then 40% monthly" gives 40%). "per month", "monthly" or no period count as monthly. "per year" or "annual" divide by 12. "daily" multiplies by 30. "guaranteed" anywhere counts on its own |
 | Official sources | URL set | region pack `sources[]` with `sourceType: 'official'`, `officialLists[].entries[].sourceUrl`, and `reportTo[]` with `sourceType: 'official'` |
 | Certification words | list | `legitimate`, `licensed`, `registered`, `genuine`, `safe`, `approved`, `authori[sz]ed`, matched case insensitively as whole words in claim text |
 | Verify panel | entries | `region.howToVerify` filtered by `for` including the category |
@@ -133,7 +133,7 @@ export const GuidedSchema = z.discriminatedUnion('kind', [JobGuidedSchema, Inves
 - No guided → unchanged (AC-1, AC-2).
 - The organisation "Ghstore" with category investment → (a) with the CSA source. The same name with category job → no official list claim (AC-4, AC-5a).
 - `askedToPay: yes` → (c). "40% monthly" → (d). "8% per year" → no (d) (AC-5).
-- AI claim `verified` with an official URL → unverifiable (AC-7a). AI claim "XYZ Ltd is a licensed company" at any status → dropped (AC-7b). AI claim "XYZ is a scam" → dropped (AC-7c). AI pay to work paraphrase labelled `pay-to-work` next to deterministic (c) → only (c) remains (AC-6). `guided: {}` → treated as absent (AC-2).
+- AI claim `verified` with an official URL → unverifiable (AC-7a). AI claim "XYZ Ltd is a licensed company" at any status → dropped (AC-7b). AI claim "XYZ is a scam" → dropped (AC-7c). AI pay to work paraphrase labelled `pay-to-work` next to deterministic (c) → only (c) remains (AC-6). `guided: {}` → treated as absent (AC-2). `promisedReturn: "5% fee, then 40% monthly"` → (d) fires. AI claim with harmless text and "XYZ is a scam" in its note → dropped (AC-7c).
 - AI down → deterministic claims present (AC-8).
 - Demo-2 and demo-5 claim kinds (AC-13).
 
