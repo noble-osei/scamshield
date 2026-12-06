@@ -30,7 +30,8 @@ describe('expiry (web/0004 AC-9)', () => {
     expect(matchExpired(link({ safeBrowsingExpiresAt: '2026-12-06T11:00:00Z' }), NOW)).toBe(true);
   });
   it('treats a flagged link with no usable expiry as expired', () => {
-    const { safeBrowsingExpiresAt: _drop, ...rest } = link();
+    const rest: Partial<SafeBrowsingLink> = link();
+    delete rest.safeBrowsingExpiresAt;
     expect(matchExpired(rest as SafeBrowsingLink, NOW)).toBe(true);
     expect(matchExpired(link({ safeBrowsingExpiresAt: 'nonsense' }), NOW)).toBe(true);
   });
@@ -80,7 +81,8 @@ describe('Safe Browsing wording (web/0004 table, web/0003 AC-12)', () => {
     }
   });
   it('uses the generic warning when the threat type is missing', () => {
-    const { safeBrowsingThreat: _t, ...rest } = link();
+    const rest: Partial<SafeBrowsingLink> = link();
+    delete rest.safeBrowsingThreat;
     const l = safeBrowsingLine(rest as SafeBrowsingLink);
     expect(l).toMatchObject({ kind: 'flagged', title: 'Suspected unsafe site', learnMore: null });
   });
