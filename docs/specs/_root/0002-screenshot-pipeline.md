@@ -42,7 +42,7 @@ Constraints that shape this decision:
 - **AC-5**: Core transcribes the image with one vision call that returns `readable` plus text segments, each with a box. The transcript (segments joined by newlines) runs through `extract`, the rules and link intel exactly like pasted text. With `text` also given, the rules see the pasted text and the transcript together.
 - **AC-6**: The text assessment then runs on the transcript, inside the usual delimited data block. The image is not sent again.
 - **AC-7**: Every flag quote found in the transcript gets an extra `kind: 'image'` evidence item whose `box` is the union of the boxes of the segments the quote spans, in `[x, y, width, height]` normalized 0..1 with the origin top left. Boxes outside the image are clamped, and empty ones are dropped.
-- **AC-8**: If `readable` is false, or the transcript has fewer than 3 visible characters, the route answers `422 image_unreadable` ("We couldn't make out the text in that image. Try a clearer screenshot or paste the message.") and makes no assessment call.
+- **AC-8**: If `readable` is false, or the transcript has fewer than 3 visible characters, the route answers `422 image_unreadable` ("We couldn't make out the text in that image. Try a clearer screenshot or paste the message.") and makes no assessment call. This applies to image only input. With pasted text as well, the check runs normally on the pasted text alone (assessment included) and adds an `unverified` line saying the screenshot couldn't be read.
 - **AC-9**: If the transcription call fails (quota, overload, timeout, schema, provider): with image only input the route answers `503 ai_unavailable` ("We couldn't read the screenshot right now. Paste the message text instead, or try again later."). With pasted text as well, it degrades as in spec web/0001 AC-6 on the pasted text alone and adds an `unverified` line saying the screenshot was not read.
 - **AC-10**: If the assessment call fails after a successful transcription, the result is the rules only result on the transcript (spec web/0001 AC-6), still with boxes.
 - **AC-11**: Image checks finish within `maxDuration` 15 s: transcription is capped at 5 s, assessment at 5 s, and link intel runs in parallel with the assessment.
@@ -79,7 +79,7 @@ The rules are why ScamShield can explain itself. Option 2 would make screenshot 
 
 The browser shrinks the image first because Vercel refuses bodies over 4.5 MB, and phone screenshots are often 1 to 3 MB as PNG. A 2048 px WebP keeps text readable and is usually under 600 KB. The server still re-encodes, because the browser is not trusted. `sharp` is already a dependency, decodes safely, applies orientation and drops metadata on output by default. Runner up: a JPEG only EXIF stripper (`piexifjs` style). Rejected because it misses PNG and WebP metadata and does not validate the image.
 
-Image only failures are errors, not results, because a `low` verdict on an image nobody could read would look like reassurance. With pasted text, the text still deserves its result.
+Image only failures are errors, not results, because a `low` verdict on an image nobody could read would look like reassurance. With pasted text, the text still deserves its result, whether the image was unreadable (AC-8) or the transcription call failed (AC-9, where the assessor is skipped too because the AI is likely out of quota).
 
 ## Feature design
 
