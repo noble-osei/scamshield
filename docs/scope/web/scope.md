@@ -22,7 +22,7 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | 7 | Image upload on the analyze route | P3 | in-progress |
 | 8 | Screenshot upload on the check page | P3 | in-progress |
 | 9 | Screenshot evidence boxes and link report card | P3 | in-progress |
-| 10 | Guided input on the analyze route | P4 | planned |
+| 10 | Guided input on the analyze route | P4 | in-progress |
 | 11 | Guided forms for job and investment offers | P4 | planned |
 | 12 | Claims table and "How to verify this yourself" | P4 | in-progress |
 
@@ -150,6 +150,7 @@ spec [web/0003](../../specs/web/0003-screenshot-upload-evidence-ui.md) · code i
 `POST /api/analyze` accepts the optional `guided` answers for a job or investment check (JSON and multipart), validates them and passes them to the engine.
 **Done when:** valid guided answers reach `analyze()`; unknown fields, wrong types or answers for the wrong category get `400 invalid_input`; requests without `guided` behave exactly as before; nothing from `guided` is logged.
 - [x] Design it (spec): [_root/0003](../../specs/_root/0003-guided-mode-claims.md) (Proposed)
+- [x] Build it: route validation for `guided` in JSON and multipart (AC-1, AC-2); `apps/web/app/api/analyze/schema.ts`. Passed to `analyze()` now that core accepts `AnalyzeInput.guided` (PJA-T01).
 
 ### 11. Guided forms for job and investment offers · needs a decision
 When someone picks "Job offer" or "Investment" on `/check`, offer 3 to 5 short, skippable questions (who contacted you, what they ask you to pay, what they promise, the organisation's name) next to the message box.
