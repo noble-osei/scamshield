@@ -91,7 +91,7 @@ Image only failures are errors, not results, because a `low` verdict on an image
 | Vision output schema | `packages/core/src/ai/vision.ts` | `readable: boolean`, `segments: { text: string; box_2d: [ymin, xmin, ymax, xmax] }[]` with integers 0..1000 (Gemini's native box format, so boxes are more accurate). Code converts to `[x, y, w, h]` 0..1 |
 | Eval line | `data/eval/synthetic-screenshots-{dev,holdout}.jsonl` | the existing line format plus `image` (path under `data/eval/images/`) and `expectedRegions: { flag: string; region: [x, y, w, h] }[]` |
 
-**State transitions**: request → parse (multipart or JSON) → guard (Arcjet, unchanged) → sniff → sanitize → `analyze()`: transcribe → (unreadable → 422) → extract, rules and link intel on text plus transcript → assess (with rule hits and link facts) → score → boxes attached → `Assessment`.
+**State transitions**: request → parse (multipart or JSON) → guard (Arcjet, unchanged) → sniff → sanitize → `analyze()`: transcribe → (unreadable or failed: image only input → 422 or 503; with pasted text or a `url` → continue on that input alone, with an `unverified` line) → extract, rules and link intel on text plus transcript → assess (with rule hits and link facts) → score → boxes attached → `Assessment`.
 
 **API surface**:
 
