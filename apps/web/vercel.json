@@ -3,7 +3,10 @@
   "ignoreCommand": "sh scripts/vercel-ignore.sh",
   "git": {
     "deploymentEnabled": {
-      "screenshots/**": false
+      "screenshots/**": false,
+      "p*/a-*": false,
+      "p*/c-*": false,
+      "p*/lead-*": false
     }
   }
 }
