@@ -85,6 +85,13 @@ function buildLinks(
       ...(lookalikeOf ? { lookalikeOf } : {}),
       shortener: input.shortener,
       safeBrowsing: net?.safeBrowsing ?? 'unavailable',
+      // The threat and its expiry mean something only on a flagged link.
+      ...(net?.safeBrowsing === 'flagged' && net.safeBrowsingThreat && net.safeBrowsingExpiresAt
+        ? {
+            safeBrowsingThreat: net.safeBrowsingThreat,
+            safeBrowsingExpiresAt: net.safeBrowsingExpiresAt,
+          }
+        : {}),
     };
   });
 }

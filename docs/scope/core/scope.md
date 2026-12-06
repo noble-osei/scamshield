@@ -51,13 +51,13 @@ With AI on, two dev scams (syn-scam-030, syn-scam-031) dropped to low because th
 
 ## Phase 3: links and screenshots
 
-### 4. Screenshot fixtures
+### 4. Screenshot fixtures · in-progress
 Ten screenshot samples with their expected risk level, flags and evidence boxes, so the vision path can be measured the way text is. They are synthetic (decided by the human, 2026-12-05): realistic SMS and WhatsApp screenshots rendered from made up messages, so they hold no real personal data.
 **Done when:** ten samples (scams and normal messages, Ghana relevant) sit beside the existing eval data with expected results; they pass the data schema tests; the holdout rule applies to them too.
 - [x] Design it (spec): [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) (shared with web feature 7 and core feature 3)
-- [ ] Build it: `/develop screenshot fixtures` (spec build plan steps 3 and 4)
-  - [ ] Render script and 10 synthetic screenshots (7 dev, 3 holdout) with expected regions
-  - [ ] `pnpm eval:dev --images --live` with box hits
+- [x] Build it: `/develop screenshot fixtures` (spec build plan steps 3 and 4)
+  - [x] Render script and 10 synthetic screenshots (7 dev, 3 holdout) with expected regions
+  - [x] `pnpm eval:dev --images --live` with box hits
 - [ ] Verify it: `/check verify screenshot fixtures`
 - [ ] Test it: `/test screenshot fixtures`
 spec [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) · code in `packages/core/scripts/`, `data/eval/`

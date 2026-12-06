@@ -33,7 +33,7 @@ ScamShield lets anyone paste a suspicious message, link, screenshot, job offer o
 ## 5. Features (full build, delivered progressively; see plan.md)
 
 ### 5.1 Check (the core)
-- One input that accepts **pasted text**, a **URL**, or a **screenshot/image upload** (PNG/JPG/WebP, ≤ 5 MB). It auto-detects which.
+- One input that accepts **pasted text**, a **URL**, or a **screenshot/image upload** (PNG/JPG/WebP, up to 5 MB from your phone; the page shrinks it to a 2048 px WebP before upload, and the server accepts at most 4 MB). It auto-detects which.
 - Optional **"What is this?" chips**: Message/Email · Link · Job offer · Investment · Other. These tune the analysis.
 - **Guided modes** for *Job offer* and *Investment* ask a few structured questions (who contacted you, what they're asking you to pay, what returns are promised, the company name). This helps the engine assess claims.
 - **Region:** auto-suggested from the browser locale/timezone, changeable, default "Global". It controls which region pack is used.
@@ -90,7 +90,7 @@ input → normalize → extract → [rules] + [url intel] + [ai assessment] → 
 1. **normalize:** detect input type; for images, the AI model reads the image directly (vision). There's no separate OCR service.
 2. **extract:** URLs, phone numbers, email addresses, money amounts, percentages/returns, organisation names, deadlines/time pressure. All deterministic code.
 3. **rules:** match the extracted features and keyword signals against the indicator catalog (core + active region pack). Deterministic, testable, explainable. Each hit carries its evidence span.
-4. **url intel** (for each URL, max 5): resolve redirects with a HEAD/GET-without-body and a strict timeout (3 s, max 5 hops, never execute or render); check Google Safe Browsing Lookup API v4; domain age via **RDAP**; look-alike detection (edit distance + homoglyphs vs the brand list in core + region pack); known shorteners.
+4. **url intel** (for each URL, max 5): resolve redirects with a HEAD/GET-without-body and a strict timeout (3 s, max 5 hops, never execute or render); check Google Safe Browsing Lookup API v4 for the submitted address and the one it lands on (at most two requests per check: all submitted addresses at the start, all final addresses once the redirects end; 4 threat types, any platform, 2 s timeout, in parallel with the redirects; a match is cached for its full `cacheDuration`, each match for its own window (a link's warning ends at the earliest of its matches), a clean answer for 5 min; the cache holds 2000 entries per server instance and, if every entry is an unexpired match, a new answer is returned but not cached, so a repeat may ask Google again; a missing key, error or timeout is `unavailable`, never clean); domain age via **RDAP**; look-alike detection (edit distance + homoglyphs vs the brand list in core + region pack); known shorteners.
 5. **ai assessment:** one call to the vision-capable model through the **Vercel AI SDK** using structured output (`generateText` with `output: Output.object({ schema })`; `generateObject` is deprecated since AI SDK 6) with a Zod schema. The prompt includes the content, the rule hits, the URL intel and the region pack summary. The model must (a) confirm or reject each rule hit with a reason, (b) add flags it sees with **verbatim evidence quotes** (rejected if the quote isn't in the input), (c) sort job/investment claims into verified / unverifiable / suspicious, and (d) never invent facts about organisations.
 6. **score:** deterministic combination.
    - Any `critical` indicator confirmed (e.g. asks for PIN/OTP/password, Safe Browsing hit, matches an official regulator warning list) → `high`.
@@ -179,7 +179,7 @@ Row Level Security on every table. Users read and delete only their own submissi
 
 | Method | Route | Auth | Purpose |
 |---|---|---|---|
-| POST | `/api/analyze` | public, rate-limited | Body: JSON `{ text?, url?, category?, region?, guided? }` or multipart with `image`. Returns `Assessment`. |
+| POST | `/api/analyze` | public, rate-limited | Body: JSON `{ text?, url?, category?, region?, guided? }`, or `multipart/form-data` with one `image` file (PNG, JPEG or WebP by its real bytes, up to 4 MB; the whole body up to 4.2 MB) plus optional `text`, `url`, `category`, `region`. Returns `Assessment`. The server re-encodes the image as WebP with no metadata and keeps it in memory only. Errors: `400 invalid_input`, `413 payload_too_large`, `415 unsupported_media_type`, `422 image_unreadable` (the text could not be made out), `429 rate_limited`, `503 ai_unavailable` (image only and the screenshot could not be read), `503 unavailable`. With pasted text too, core answers on the text and says the screenshot was not read, so these two errors are for an image alone (no text and no link). |
 | GET | `/api/assessments/:id` | owner or share id | Fetch a stored assessment (P5) |
 | DELETE | `/api/assessments/:id` | owner | Delete (P5) |
 | POST | `/api/feedback` | public, rate-limited | `{ assessmentId, helpful, note? }` |
@@ -192,7 +192,7 @@ CORS on `/api/analyze`: our own origin + the extension origin only (P8).
 
 ## 10. Security rules
 - **Arcjet** on every public route: rate limit `/api/analyze` (start: 10 requests/min and 60/day per IP; tune later), bot protection, shield. Rate limiting goes live **before** the first public deploy of `/api/analyze`.
-- Validate every input with Zod. Max text length 10,000 chars, max 5 URLs analysed, max image 5 MB, allowed MIME types only.
+- Validate every input with Zod. Max text length 10,000 chars, max 5 URLs analysed, max image 4 MB on the server (the page shrinks phone screenshots first), PNG, JPEG and WebP only, decided from the file's bytes.
 - **Never** fetch a suspicious URL's body or render it. Redirect resolution only, with timeout, no cookies, and a fixed user agent.
 - Secrets only in env vars (Vercel + local `.env.local`, never committed). Agents never see production keys.
 - **Prompt-injection defence:** user content goes to the model inside clearly delimited data blocks, the system prompt says content is untrusted data, the output is schema-validated, and AI evidence quotes are checked against the input.

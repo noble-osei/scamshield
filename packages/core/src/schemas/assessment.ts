@@ -68,6 +68,15 @@ export const ClaimSchema = z.strictObject({
 });
 export type Claim = z.infer<typeof ClaimSchema>;
 
+/** Google's threat types for a Safe Browsing match (Lookup API v4), in the order we word them. */
+export const SafeBrowsingThreatSchema = z.enum([
+  'SOCIAL_ENGINEERING',
+  'MALWARE',
+  'UNWANTED_SOFTWARE',
+  'POTENTIALLY_HARMFUL_APPLICATION',
+]);
+export type SafeBrowsingThreat = z.infer<typeof SafeBrowsingThreatSchema>;
+
 export const LinkInfoSchema = z.strictObject({
   input: z.string().min(1),
   finalUrl: z.string().min(1).optional(),
@@ -77,6 +86,10 @@ export const LinkInfoSchema = z.strictObject({
   lookalikeOf: z.string().min(1).optional(),
   shortener: z.boolean(),
   safeBrowsing: z.enum(['flagged', 'not-flagged', 'unavailable']),
+  /** Only on a flagged link: Google's threat type, which decides the warning wording. */
+  safeBrowsingThreat: SafeBrowsingThreatSchema.optional(),
+  /** Only on a flagged link: when Google's cached answer ends. The warning must not show after it. */
+  safeBrowsingExpiresAt: z.iso.datetime({ offset: true }).optional(),
 });
 export type LinkInfo = z.infer<typeof LinkInfoSchema>;
 

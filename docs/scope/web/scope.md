@@ -18,8 +18,8 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | 3 | Result view | P2 | done |
 | 4 | Link intel client | P2 | done |
 | 5 | Regions API | P2 | done |
-| 6 | Safe Browsing client | P3 | planned |
-| 7 | Image upload on the analyze route | P3 | planned |
+| 6 | Safe Browsing client | P3 | in-progress |
+| 7 | Image upload on the analyze route | P3 | in-progress |
 | 8 | Screenshot upload on the check page | P3 | planned |
 | 9 | Screenshot evidence boxes and link report card | P3 | planned |
 | 10 | Guided input on the analyze route | P4 | planned |
@@ -99,12 +99,12 @@ spec [_root/0001](../../specs/_root/0001-link-intel.md) · code in `apps/web/lib
 ## Phase 3: links and screenshots
 
 ### 6. Safe Browsing client · GA
-Look up each link in Google Safe Browsing (Lookup API v4) and hand the result to the engine as the `safeBrowsing` fact it already understands. Results are cached for at most 30 minutes.
-**Done when:** a Safe Browsing listed test URL comes back `flagged` and the result is `high` with that link as evidence; a clean URL is `not-flagged`; a missing key, quota error or timeout gives `unavailable` (never an error and never a slower check than the link deadline); repeated lookups inside 30 minutes reuse the cache; the key never reaches the browser.
+Look up each link in Google Safe Browsing (Lookup API v4) and hand the result to the engine as the `safeBrowsing` fact it already understands. A match is cached for Google's `cacheDuration` and a clean result for 5 minutes.
+**Done when:** a Safe Browsing listed test URL comes back `flagged` and the result is `high` with that link as evidence; a clean URL is `not-flagged`; a missing key, quota error or timeout gives `unavailable` (never an error and never a slower check than the link deadline); repeated lookups inside a match's `cacheDuration` (or 5 minutes for a clean result) reuse the cache, except when all 2000 cache entries are unexpired matches (then a new answer is not cached); the key never reaches the browser.
 - [x] Design it (spec): [web/0004](../../specs/web/0004-safe-browsing-client.md)
-- [ ] Build it: `/develop safe browsing client`
-  - [ ] Core contract: threat type and expiry on link facts
-  - [ ] Lookup v4 client with caches, wired into link intel inside the deadline, live proof
+- [x] Build it: `/develop safe browsing client`
+  - [x] Core contract: threat type and expiry on link facts
+  - [x] Lookup v4 client with caches, wired into link intel inside the deadline, live proof
 - [ ] Verify it: `/check verify safe browsing client`
 - [ ] Review it: `/check review safe browsing client`
 - [ ] Test it: `/test safe browsing client`
@@ -115,8 +115,8 @@ spec [web/0004](../../specs/web/0004-safe-browsing-client.md) · code in `apps/w
 **Done when:** PNG, JPG and WebP files up to 5 MB can be checked from the browser, which shrinks them before upload; the route itself accepts files up to 4 MB (bodies up to 4.2 MB, under Vercel's 4.5 MB limit) and refuses larger ones with `413`. Types are decided by the file's real bytes and not its name or declared type; anything else gets a `{ error }` with the right status; metadata (EXIF and the like) is stripped before the image goes anywhere; nothing is written to disk, storage or logs; the route keeps its Arcjet protection, and image checks meet p95 under 12 s or degrade honestly.
 - [x] Design it (spec): [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) (shared with core features 3 and 4)
 - [ ] Build it: `/develop image upload route` (spec build plan step 2)
-  - [ ] Multipart parse with size caps, byte sniffing
-  - [ ] `sharp` sanitize (orientation, 2048 px, WebP, no metadata), vision injected, new error codes
+  - [x] Multipart parse with size caps, byte sniffing
+  - [x] `sharp` sanitize (orientation, 2048 px, WebP, no metadata), vision injected, new error codes
 - [ ] Verify it: `/check verify image upload route`
 - [ ] Review it: `/check review image upload route`
 - [ ] Test it: `/test image upload route`

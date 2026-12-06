@@ -63,6 +63,16 @@ describe('resolveChain, requests (AC-8)', () => {
     expect(state.hops).toBe(5);
     expect(state.finalUrl).toBe('https://a.test/5');
     expect(calls).toHaveLength(6);
+    // The sixth redirect's destination was never learned, so the chain is unresolved.
+    expect(state.unresolved).toBe(true);
+  });
+
+  it('exactly 5 redirects ending on a normal answer is a resolved chain', async () => {
+    let n = 0;
+    const { state } = await run('https://a.test/0', ({ url }) =>
+      url === 'https://a.test/5' ? ok : redirect(`https://a.test/${++n}`),
+    );
+    expect(state).toEqual({ hops: 5, finalUrl: 'https://a.test/5' });
   });
 
   it('caps a redirect loop', async () => {
@@ -144,7 +154,8 @@ describe('resolveChain, requests (AC-8)', () => {
 
   it('stops on a redirect with no Location', async () => {
     const { state } = await run('https://a.test/', () => ({ status: 302 }));
-    expect(state).toEqual({ hops: 0 });
+    // The redirect's destination is unknown.
+    expect(state).toEqual({ hops: 0, unresolved: true });
   });
 
   it('stops on an unparsable input', async () => {
@@ -204,7 +215,7 @@ describe('resolveChain, refused targets (AC-9)', () => {
       if (/^https?:/.test(target)) {
         expect(state).toEqual({ hops: 1, finalUrl: new URL(target).href, refused: true });
       } else {
-        expect(state).toEqual({ hops: 0 });
+        expect(state).toEqual({ hops: 0, unresolved: true });
       }
     },
   );

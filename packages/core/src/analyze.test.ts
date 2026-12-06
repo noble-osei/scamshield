@@ -12,7 +12,7 @@ import {
   type AnalyzeInput,
 } from './analyze';
 import { loadCoreCatalog, loadRegionPack } from './catalog/loaders';
-import { AssessmentSchema } from './schemas/assessment';
+import { AssessmentSchema, LinkInfoSchema } from './schemas/assessment';
 import {
   ImageUnreadableError,
   TranscriptionFailedError,
@@ -156,6 +156,80 @@ describe('analyze: the 5 demo samples', () => {
     expect(a.risk).toBe('high');
     expect(a.flags.find((f) => f.indicatorId === 'safe-browsing-flagged')?.evidence[0]?.kind).toBe(
       'url',
+    );
+  });
+});
+
+describe('analyze: Safe Browsing threat and expiry (web/0004)', () => {
+  const EXPIRES = '2026-12-06T10:30:00.000Z';
+  const intel = (extra: Record<string, unknown>): UrlIntelClient => ({
+    async inspect(urls) {
+      return urls.map((input) => ({ input, hops: 0, ...extra }) as never);
+    },
+  });
+
+  it('a flagged link is high, its evidence points at the link, and the threat and expiry travel on it', async () => {
+    const a = await run(fixture('demo-4'), {
+      urlIntel: intel({
+        safeBrowsing: 'flagged',
+        safeBrowsingThreat: 'SOCIAL_ENGINEERING',
+        safeBrowsingExpiresAt: EXPIRES,
+      }),
+    });
+    expect(a.risk).toBe('high');
+    const flag = a.flags.find((f) => f.indicatorId === 'safe-browsing-flagged');
+    const evidence = flag?.evidence[0];
+    expect(evidence?.kind).toBe('url');
+    const link = a.links.find((l) => l.safeBrowsing === 'flagged');
+    expect(link).toMatchObject({
+      safeBrowsingThreat: 'SOCIAL_ENGINEERING',
+      safeBrowsingExpiresAt: EXPIRES,
+    });
+    expect(evidence && evidence.kind === 'url' ? evidence.url : undefined).toBe(link?.input);
+    expect(AssessmentSchema.safeParse(a).success).toBe(true);
+  });
+
+  it('a threat or expiry on a link that is not flagged is dropped', async () => {
+    const a = await run(fixture('demo-4'), {
+      urlIntel: intel({
+        safeBrowsing: 'not-flagged',
+        safeBrowsingThreat: 'MALWARE',
+        safeBrowsingExpiresAt: EXPIRES,
+      }),
+    });
+    for (const l of a.links) {
+      expect(l).not.toHaveProperty('safeBrowsingThreat');
+      expect(l).not.toHaveProperty('safeBrowsingExpiresAt');
+    }
+  });
+
+  it('a flagged link without both fields carries neither, so no warning is shown without an expiry', async () => {
+    const a = await run(fixture('demo-4'), {
+      urlIntel: intel({ safeBrowsing: 'flagged', safeBrowsingThreat: 'MALWARE' }),
+    });
+    const link = a.links.find((l) => l.safeBrowsing === 'flagged');
+    expect(link).toBeDefined();
+    expect(link).not.toHaveProperty('safeBrowsingThreat');
+  });
+
+  it('the schema takes the two fields and refuses a bad threat or a non-ISO expiry', () => {
+    const base = {
+      input: 'http://x.example/',
+      hops: 0,
+      domain: 'x.example',
+      shortener: false,
+      safeBrowsing: 'flagged',
+    };
+    expect(
+      LinkInfoSchema.safeParse({
+        ...base,
+        safeBrowsingThreat: 'MALWARE',
+        safeBrowsingExpiresAt: EXPIRES,
+      }).success,
+    ).toBe(true);
+    expect(LinkInfoSchema.safeParse({ ...base, safeBrowsingThreat: 'NOPE' }).success).toBe(false);
+    expect(LinkInfoSchema.safeParse({ ...base, safeBrowsingExpiresAt: 'tomorrow' }).success).toBe(
+      false,
     );
   });
 });
