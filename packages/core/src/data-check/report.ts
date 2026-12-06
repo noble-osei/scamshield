@@ -29,8 +29,15 @@ export const totalsLine = (results: readonly LinkResult[]): string => {
 export const exitCodeFor = (results: readonly LinkResult[]): 0 | 1 =>
   results.some((r) => r.status === 'dead') ? 1 : 0;
 
+/**
+ * Removes control characters (newlines included) and Unicode line separators from a value that came
+ * from the data files or the network, so it cannot forge log lines or workflow commands.
+ */
+export const stripControl = (value: string): string =>
+  value.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '');
+
 export const formatRef = (ref: SourceRef): string =>
-  `${ref.file} › ${ref.path}${ref.id !== undefined ? ` (${ref.id})` : ''}`;
+  stripControl(`${ref.file} › ${ref.path}${ref.id !== undefined ? ` (${ref.id})` : ''}`);
 
 const ORDER: Record<LinkStatus, number> = { dead: 0, unreachable: 1, ok: 2 };
 const bySeverity = (results: readonly LinkResult[]): LinkResult[] =>
@@ -40,7 +47,7 @@ const bySeverity = (results: readonly LinkResult[]): LinkResult[] =>
 export function formatTable(results: readonly LinkResult[]): string {
   const lines: string[] = [];
   for (const r of bySeverity(results)) {
-    lines.push(`${r.status.padEnd(11)} ${r.url}  [${r.detail}]`);
+    lines.push(`${r.status.padEnd(11)} ${stripControl(r.url)}  [${stripControl(r.detail)}]`);
     for (const ref of r.refs) lines.push(`            ${formatRef(ref)}`);
   }
   lines.push('', totalsLine(results));
@@ -53,8 +60,8 @@ export function formatJson(results: readonly LinkResult[]): string {
       totals: totals(results),
       links: bySeverity(results).map((r) => ({
         status: r.status,
-        url: r.url,
-        detail: r.detail,
+        url: stripControl(r.url),
+        detail: stripControl(r.detail),
         places: r.refs.map(formatRef),
       })),
     },
@@ -63,7 +70,7 @@ export function formatJson(results: readonly LinkResult[]): string {
   );
 }
 
-const cell = (s: string): string => s.replaceAll('|', '\\|').replaceAll('\n', ' ');
+const cell = (s: string): string => stripControl(s).replaceAll('|', '\\|');
 
 /** Markdown for the job summary: only the dead and unreachable links, then the totals. */
 export function formatSummaryMarkdown(results: readonly LinkResult[]): string {

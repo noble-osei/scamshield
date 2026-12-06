@@ -133,7 +133,7 @@ describe('attemptOnce', () => {
     },
   );
 
-  it('a redirect with no Location, a bad one, or to a non-http scheme is unreachable', async () => {
+  it('a redirect with no Location, or an unparsable one, is unreachable', async () => {
     expect((await attemptOnce('https://a.example/', deps(fakeNetwork([302]).fetch).d)).status).toBe(
       'unreachable',
     );
@@ -141,7 +141,7 @@ describe('attemptOnce', () => {
       (
         await attemptOnce(
           'https://a.example/',
-          deps(fakeNetwork([{ status: 302, location: 'ftp://x.example/' }]).fetch).d,
+          deps(fakeNetwork([{ status: 302, location: 'http://[' }]).fetch).d,
         )
       ).detail,
     ).toBe('bad-redirect');
@@ -278,5 +278,74 @@ describe('runPool', () => {
         async () => 1,
       ),
     ).toEqual([]);
+  });
+});
+
+describe('blocked redirects', () => {
+  const blocked = [
+    'ftp://x.example/',
+    'file:///etc/passwd',
+    'javascript:alert(1)',
+    'http://localhost/',
+    'http://LOCALHOST:8080/x',
+    'http://app.localhost/',
+    'http://127.0.0.1/',
+    'http://127.1/',
+    'http://2130706433/',
+    'http://0x7f.0.0.1/',
+    'http://0.0.0.0/',
+    'http://10.1.2.3/',
+    'http://100.64.0.1/',
+    'http://172.16.0.1/',
+    'http://172.31.255.255/',
+    'http://192.168.1.1/',
+    'http://169.254.169.254/latest/meta-data',
+    'http://[::1]/',
+    'http://[::]/',
+    'http://[fc00::1]/',
+    'http://[fd12:3456::1]/',
+    'http://[fe80::1]/',
+    'http://[febf::1]/',
+    'http://[::ffff:127.0.0.1]/',
+    'http://[::ffff:10.0.0.1]/',
+    'http://[::ffff:169.254.169.254]/',
+  ];
+
+  it.each(blocked)('refuses a redirect to %s without connecting to it', async (target) => {
+    const net = fakeNetwork([{ status: 302, location: target }, 200]);
+    const out = await attemptOnce('https://a.example/', deps(net.fetch).d);
+    expect(out).toEqual({ status: 'unreachable', detail: 'blocked-redirect' });
+    expect(net.calls.map((c) => c.url)).toEqual(['https://a.example/']);
+  });
+
+  it('refuses at any hop of a chain, and never marks it dead', async () => {
+    const net = fakeNetwork([
+      { status: 301, location: 'https://b.example/' },
+      { status: 301, location: 'http://10.0.0.5/admin' },
+      404,
+    ]);
+    const out = await checkUrl('https://a.example/', deps(net.fetch).d);
+    expect(out).toEqual({ status: 'unreachable', detail: 'blocked-redirect' });
+    expect(net.calls.some((c) => c.url.includes('10.0.0.5'))).toBe(false);
+  });
+
+  it.each([
+    'https://gov.example/page',
+    'http://8.8.8.8/',
+    'http://172.15.0.1/',
+    'http://172.32.0.1/',
+    'http://100.63.0.1/',
+    'http://100.128.0.1/',
+    'http://193.168.1.1/',
+    'http://[2001:db8::1]/',
+    'http://[2606:4700::1111]/',
+    'http://[fec0::1]/',
+    'http://notlocalhost.example/',
+    'http://localhost.example.com/',
+  ])('follows a redirect to the public target %s', async (target) => {
+    const net = fakeNetwork([{ status: 302, location: target }, 200]);
+    const out = await attemptOnce('https://a.example/', deps(net.fetch).d);
+    expect(out.status).toBe('ok');
+    expect(net.calls).toHaveLength(2);
   });
 });

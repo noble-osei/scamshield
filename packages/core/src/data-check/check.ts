@@ -1,3 +1,5 @@
+import { isBlockedHost } from './blocked';
+
 export type LinkStatus = 'ok' | 'dead' | 'unreachable';
 
 export interface LinkOutcome {
@@ -122,8 +124,9 @@ export async function attemptOnce(startUrl: string, deps: CheckDeps): Promise<Li
       } catch {
         return { status: 'unreachable', detail: 'bad-redirect' };
       }
-      if (next.protocol !== 'http:' && next.protocol !== 'https:')
-        return { status: 'unreachable', detail: 'bad-redirect' };
+      // Redirects can lead anywhere: only public web targets are followed.
+      if ((next.protocol !== 'http:' && next.protocol !== 'https:') || isBlockedHost(next.hostname))
+        return { status: 'unreachable', detail: 'blocked-redirect' };
       url = next.href;
       continue;
     }

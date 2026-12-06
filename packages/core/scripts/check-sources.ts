@@ -13,9 +13,11 @@ import {
   collectUrls,
   exitCodeFor,
   findMalformed,
+  formatRef,
   formatJson,
   formatTable,
   runPool,
+  stripControl,
   writeStepSummary,
   type CheckDeps,
   type DataFile,
@@ -27,7 +29,7 @@ const DATA_DIRS = ['data/indicators', 'data/regions'];
 const CONCURRENCY = 4;
 
 function fail(message: string): never {
-  console.error(message);
+  console.error(stripControl(message));
   process.exit(2);
 }
 
@@ -65,9 +67,7 @@ if (malformed.length > 0) {
   fail(
     [
       'These links in data/ are not valid URLs:',
-      ...malformed.flatMap((m) =>
-        m.refs.map((r) => `  ${r.file} › ${r.path}${r.id !== undefined ? ` (${r.id})` : ''}`),
-      ),
+      ...malformed.flatMap((m) => m.refs.map((r) => `  ${formatRef(r)}`)),
     ].join('\n'),
   );
 }

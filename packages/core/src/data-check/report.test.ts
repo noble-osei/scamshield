@@ -4,6 +4,7 @@ import {
   formatJson,
   formatSummaryMarkdown,
   formatTable,
+  stripControl,
   totalsLine,
   writeStepSummary,
   type LinkResult,
@@ -75,5 +76,54 @@ describe('report', () => {
     expect(writeStepSummary(results, { GITHUB_STEP_SUMMARY: '/tmp/s.md' }, append)).toBe(true);
     expect(writes[0]?.[0]).toBe('/tmp/s.md');
     expect(writes[0]?.[1]).toContain('Source link check');
+  });
+});
+
+describe('control characters in printed values', () => {
+  const FORGED = '::error::pwned';
+  const evil: LinkResult[] = [
+    {
+      url: `https://a.example/x\n${FORGED}\r\u001b[31m\u2028`,
+      status: 'dead',
+      detail: `404\n${FORGED}`,
+      refs: [
+        {
+          file: `data/regions/gh.json\n${FORGED}`,
+          path: `a\nb.url`,
+          id: `x\r\n::set-output name=a::b`,
+        },
+      ],
+    },
+  ];
+  const noControl = (text: string) =>
+    expect(text).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]/);
+
+  it('stripControl removes C0, DEL, C1 and line separators but keeps ordinary text', () => {
+    expect(stripControl('a\nb\rc\u0000d\u001be\u007ff\u0085g\u2028h\u2029i')).toBe('abcdefghi');
+    expect(stripControl('https://gov.gh/página › x (id)')).toBe('https://gov.gh/página › x (id)');
+  });
+
+  it('the table has no control characters, and a value cannot start a new line', () => {
+    const table = formatTable(evil);
+    noControl(table.replaceAll('\n', ''));
+    expect(table.split('\n').filter((l) => l.startsWith('::'))).toEqual([]);
+    expect(table.split('\n')).toHaveLength(4);
+  });
+
+  it('the summary markdown has no control characters or injected lines', () => {
+    const md = formatSummaryMarkdown(evil);
+    noControl(md.replaceAll('\n', ''));
+    expect(md.split('\n').filter((l) => l.startsWith('::'))).toEqual([]);
+    const row = md.split('\n').filter((l) => l.startsWith('| dead'));
+    expect(row).toHaveLength(1);
+  });
+
+  it('the JSON output carries the stripped values', () => {
+    const out = JSON.parse(formatJson(evil)) as {
+      links: { url: string; detail: string; places: string[] }[];
+    };
+    const link = out.links[0]!;
+    for (const v of [link.url, link.detail, ...link.places]) noControl(v);
+    expect(link.detail).toBe(`404${FORGED}`);
   });
 });
