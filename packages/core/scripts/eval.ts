@@ -23,6 +23,7 @@ import {
 } from '../src/index.ts';
 import {
   computeMetrics,
+  assertImageModeForScreenshots,
   EvalUsageError,
   misclassified,
   parseEvalJsonl,
@@ -125,6 +126,12 @@ try {
         : String(err),
     1,
   );
+}
+try {
+  assertImageModeForScreenshots(items, values.images);
+} catch (err) {
+  if (err instanceof EvalUsageError) fail(err.message);
+  throw err;
 }
 
 // Live mode: this script (not core src/) reads the env and injects the assessor.
@@ -246,6 +253,12 @@ try {
     loadImage,
     vision,
     imageOnly: values.images,
+    afterUnscored: values.live
+      ? () => {
+          // A missing vision model would fail every remaining screenshot: stop before the next request.
+          if (live.fatal) fail(live.fatal.message, 1);
+        }
+      : undefined,
     afterItem: values.live
       ? (item) => {
           if (live.fatal) fail(live.fatal.message, 1);

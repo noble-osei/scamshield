@@ -46,6 +46,8 @@ export interface RunDeps {
    */
   imageOnly?: boolean;
   /** Called after each item with its result (live mode uses it to note why an item degraded). */
+  /** Called when a screenshot gets no verdict; may throw to stop the run (e.g. a missing vision model). */
+  afterUnscored?: (item: Readonly<UnscoredItem>) => void | Promise<void>;
   afterItem?: (scored: Readonly<ScoredItem>) => void | Promise<void>;
 }
 
@@ -101,6 +103,7 @@ export async function runEval(items: readonly EvalItem[], deps: RunDeps): Promis
       else if (err instanceof TranscriptionFailedError)
         unscored.push({ id: item.id, reason: 'transcription-failed' });
       else throw err;
+      await deps.afterUnscored?.(unscored[unscored.length - 1]!);
       continue;
     }
     const boxHits = item.expectedRegions?.map((r) =>

@@ -57,3 +57,17 @@ export function resolveEvalTarget(flags: EvalFlags): EvalTarget {
   }
   return { set: 'dev', file: flags.file ?? files.dev, aggregateOnly: false };
 }
+
+/**
+ * Screenshot records only make sense as an image eval. Run without `--images`, the image is never
+ * read and the record is scored from its ground-truth `text`, which would look like an image result.
+ */
+export function assertImageModeForScreenshots(
+  items: readonly { image?: string | undefined }[],
+  images: boolean,
+): void {
+  if (!images && items.some((i) => i.image !== undefined))
+    throw new EvalUsageError(
+      'This file has screenshot records: run it with --images --live (without --images the images are never read).',
+    );
+}

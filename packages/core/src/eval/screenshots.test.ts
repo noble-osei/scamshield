@@ -8,6 +8,7 @@ import { loadCoreCatalog, loadRegionPack } from '../catalog/loaders';
 import type { ImageTranscriber } from '../types';
 import { ImageUnreadableError, TranscriptionFailedError } from '../types';
 import {
+  assertImageModeForScreenshots,
   boxHit,
   computeMetrics,
   EvalUsageError,
@@ -255,5 +256,64 @@ describe('runEval on screenshots (fakes only)', () => {
     expect(b.unscored).toEqual([{ id: 'img-1', reason: 'transcription-failed' }]);
     expect(new ImageUnreadableError()).toBeInstanceOf(Error);
     expect(new TranscriptionFailedError()).toBeInstanceOf(Error);
+  });
+
+  it('afterUnscored runs for each refused screenshot and can stop the run', async () => {
+    const failing: ImageTranscriber = {
+      async transcribe() {
+        throw new Error('404');
+      },
+    };
+    const seen: string[] = [];
+    await expect(
+      runEval([item({ id: 'a' }), item({ id: 'b' })], {
+        ...base,
+        vision: failing,
+        imageOnly: true,
+        afterUnscored: (u) => {
+          seen.push(u.id);
+          throw new Error('fatal model');
+        },
+      }),
+    ).rejects.toThrow('fatal model');
+    expect(seen).toEqual(['a']); // the second screenshot never started
+  });
+});
+
+describe('screenshot records without --images', () => {
+  it('are refused: the image would never be read', () => {
+    expect(() => assertImageModeForScreenshots(dev, false)).toThrow(EvalUsageError);
+    expect(() => assertImageModeForScreenshots(dev, true)).not.toThrow();
+  });
+  it('leave text-only datasets alone', () => {
+    const text = parseEvalJsonl(read('data/eval/synthetic-dev.jsonl'), 'synthetic-dev.jsonl');
+    expect(() => assertImageModeForScreenshots(text, false)).not.toThrow();
+  });
+});
+
+describe('ExpectedRegionSchema bounds', () => {
+  const parse = (region: number[]) =>
+    parseEvalJsonl(
+      JSON.stringify({
+        id: 'r1',
+        category: 'message',
+        region: 'gh',
+        expected: 'high',
+        text: 'x',
+        image: 'images/r1.png',
+        expectedRegions: [{ flag: 'urgency-pressure', region }],
+      }),
+      'r.jsonl',
+    );
+  it('accepts a region that ends on the image edge', () => {
+    expect(() => parse([0.1, 0.2, 0.9, 0.8])).not.toThrow();
+  });
+  it.each([
+    ['zero width', [0.1, 0.1, 0, 0.5]],
+    ['zero height', [0.1, 0.1, 0.5, 0]],
+    ['past the right edge', [0.75, 0.25, 0.5, 0.5]],
+    ['past the bottom edge', [0.25, 0.75, 0.5, 0.5]],
+  ])('rejects %s', (_name, region) => {
+    expect(() => parse(region)).toThrow();
   });
 });

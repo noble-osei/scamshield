@@ -1,15 +1,26 @@
 import { z } from 'zod';
 import { AssessmentCategorySchema, RegionSchema, RiskLevelSchema } from '../schemas/common';
 
+/** Float slack for regions that end exactly on the image edge (e.g. 0.1 + 0.9). */
+const EDGE_EPSILON = 1e-9;
+
 /** A key quote's expected place on a screenshot: `[x, y, width, height]`, normalized 0..1, origin top left. */
 export const ExpectedRegionSchema = z.strictObject({
   flag: z.string().min(1),
-  region: z.tuple([
-    z.number().min(0).max(1),
-    z.number().min(0).max(1),
-    z.number().min(0).max(1),
-    z.number().min(0).max(1),
-  ]),
+  region: z
+    .tuple([
+      z.number().min(0).max(1),
+      z.number().min(0).max(1),
+      z.number().min(0).max(1),
+      z.number().min(0).max(1),
+    ])
+    .refine(
+      ([x, y, w, h]) => w > 0 && h > 0 && x + w <= 1 + EDGE_EPSILON && y + h <= 1 + EDGE_EPSILON,
+      {
+        message:
+          'region must have positive width and height and stay inside the image (x + w <= 1, y + h <= 1)',
+      },
+    ),
 });
 export type ExpectedRegion = z.infer<typeof ExpectedRegionSchema>;
 
