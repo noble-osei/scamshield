@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadCoreCatalog } from '../catalog/loaders';
+import { loadCoreCatalog, loadRegionPack } from '../catalog/loaders';
 import { readFileSync } from 'node:fs';
 import {
   accuracy,
@@ -207,5 +207,66 @@ describe('runEval images', () => {
   it('refuses to score an image item as text-only', async () => {
     if (!core.ok) throw new Error('catalog');
     await expect(runEval([item], { ...base, catalog: core.data })).rejects.toThrow('no loadImage');
+  });
+});
+
+describe('runEval: guided answers and expectedClaims (spec _root/0003 AC-13)', () => {
+  const region = loadRegionPack(
+    JSON.parse(readFileSync(new URL('../../../../data/regions/gh.json', import.meta.url), 'utf8')),
+  );
+  const core = loadCoreCatalog(
+    JSON.parse(
+      readFileSync(new URL('../../../../data/indicators/core.json', import.meta.url), 'utf8'),
+    ),
+  );
+  const line = (over: Record<string, unknown>) =>
+    parseEvalJsonl(
+      JSON.stringify({
+        id: 'c1',
+        category: 'job',
+        region: 'gh',
+        expected: 'high',
+        text: 'You are shortlisted for the Armed Forces. Pay GH₵350 for your medical and uniform before Friday.',
+        ...over,
+      }),
+    );
+  const deps = () => {
+    if (!core.ok || !region.ok) throw new Error('data');
+    return {
+      catalog: core.data,
+      regions: { gh: region.data },
+      ai: unavailableAi,
+      urlIntel: quietUrlIntel,
+    };
+  };
+
+  it('reads guided and expectedClaims from a line, and rejects an unknown claim kind', () => {
+    expect(
+      line({ guided: { kind: 'job', organisation: 'X' }, expectedClaims: ['organisation'] }),
+    ).toHaveLength(1);
+    expect(() => line({ expectedClaims: ['made-up'] })).toThrow();
+    expect(() => line({ expectedClaims: [] })).toThrow();
+    expect(() => line({ guided: { kind: 'job', bogus: 1 } })).toThrow();
+  });
+
+  it('reports no missing claims when every expected kind is produced (guided answers reach analyze)', async () => {
+    const { scored } = await runEval(
+      line({
+        guided: { kind: 'job', organisation: 'Armed Forces' },
+        expectedClaims: ['pay-to-work', 'organisation'],
+      }),
+      deps(),
+    );
+    expect(scored[0]?.missingClaims).toEqual([]);
+  });
+
+  it('lists the expected kinds that were not produced', async () => {
+    const { scored } = await runEval(line({ expectedClaims: ['organisation', 'returns'] }), deps());
+    expect(scored[0]?.missingClaims).toEqual(['organisation', 'returns']);
+  });
+
+  it('leaves missingClaims off for lines with no expectedClaims', async () => {
+    const { scored } = await runEval(line({}), deps());
+    expect(scored[0]).not.toHaveProperty('missingClaims');
   });
 });

@@ -1,7 +1,7 @@
 {
   "code": "gh",
   "name": "Ghana",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "lastReviewed": "2026-12-05",
   "currency": "GHS",
   "summary": "Common patterns: mobile-money (MoMo) social engineering (PIN/OTP requests, fake 'wrong transfer', fake blocking, fake promotions), fake recruitment into security services and companies with fees, fraudulent online investment schemes with frequently changing names promoted on social media and paid via MoMo, WhatsApp account takeovers via verification codes, and business impersonation through fake online listings.",
@@ -587,6 +587,58 @@
         }
       ],
       "sourceUrl": "https://csa.gov.gh/cert-gh-alert40.php",
+      "sourceType": "official"
+    }
+  ],
+  "howToVerify": [
+    {
+      "id": "gh-verify-job-csa-recruitment",
+      "for": [
+        "job"
+      ],
+      "title": "Check a recruitment advert with the agency itself",
+      "body": "The Cyber Security Authority advises checking recruitment adverts through official government websites or by contacting the agency directly, and says genuine employers do not charge fees for applications, tests or training.",
+      "sourceUrl": "https://csa.gov.gh/cert-gh-alert40.php",
+      "sourceType": "official"
+    },
+    {
+      "id": "gh-verify-invest-sec-signs",
+      "for": [
+        "investment"
+      ],
+      "title": "Know how fraudulent investment schemes operate",
+      "body": "The Securities and Exchange Commission describes the warning signs: adverts that borrow the photos or names of public figures, faceless social media accounts with no address, licence number or contact person, and unreasonably high promised returns.",
+      "sourceUrl": "https://sec.gov.gh/investment-scam-alert-rise-of-fraudulent-investment-schemes-in-ghana/",
+      "sourceType": "official"
+    },
+    {
+      "id": "gh-verify-invest-sec-licensees",
+      "for": [
+        "investment"
+      ],
+      "title": "Look for the firm on the SEC licensee register",
+      "body": "The Securities and Exchange Commission lists its licensees by operator type, such as fund managers, broker dealers and investment advisers. If you cannot find the firm there, ask the SEC before you pay anything.",
+      "sourceUrl": "https://licensees.sec.gov.gh/",
+      "sourceType": "official"
+    },
+    {
+      "id": "gh-verify-invest-sec-unlicensed",
+      "for": [
+        "investment"
+      ],
+      "title": "Read the SEC list of entities operating without a licence",
+      "body": "The Securities and Exchange Commission publishes a notice naming entities that promote unlicensed investment products. A name that is not on the list tells you nothing either way, so check with the SEC before you pay.",
+      "sourceUrl": "https://sec.gov.gh/public-notice-list-of-entities-operating-without-a-license/",
+      "sourceType": "official"
+    },
+    {
+      "id": "gh-verify-invest-csa",
+      "for": [
+        "investment"
+      ],
+      "title": "Check the offer through official channels",
+      "body": "The Cyber Security Authority advises checking investment opportunities through official channels or recognised regulatory bodies, and staying out of WhatsApp groups that reach you unasked.",
+      "sourceUrl": "https://csa.gov.gh/cert-gh-alert45.php",
       "sourceType": "official"
     }
   ],

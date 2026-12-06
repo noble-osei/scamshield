@@ -209,3 +209,39 @@ describe('loadRegionPack', () => {
     }
   });
 });
+
+describe('howToVerify (spec _root/0003 AC-12)', () => {
+  const entry = {
+    id: 'gh-verify-x',
+    for: ['job'],
+    title: 'Check it',
+    body: 'Check with the agency.',
+    sourceUrl: 'https://csa.gov.gh/cert-gh-alert40.php',
+    sourceType: 'official',
+  };
+  const withEntries = (...entries: Json[]) => ({ ...makeRegion(), howToVerify: entries });
+
+  it('is optional and defaults to none', () => {
+    const r = loadRegionPack(makeRegion());
+    expect(r.ok && r.data.howToVerify).toEqual([]);
+  });
+  it('accepts an official https entry for job and investment', () => {
+    expect(
+      loadRegionPack(withEntries(entry, { ...entry, id: 'y', for: ['job', 'investment'] })).ok,
+    ).toBe(true);
+  });
+  it.each([
+    ['a non-official source', { sourceType: 'news' }],
+    ['no source type', { sourceType: undefined }],
+    ['no sourceUrl', { sourceUrl: undefined }],
+    ['an http sourceUrl', { sourceUrl: 'http://csa.gov.gh/x' }],
+    ['an empty for list', { for: [] }],
+    ['another category', { for: ['message'] }],
+    ['an unknown field', { extra: 1 }],
+  ])('rejects %s', (_n, over) => {
+    expect(loadRegionPack(withEntries({ ...entry, ...over })).ok).toBe(false);
+  });
+  it('rejects a duplicate id', () => {
+    expect(loadRegionPack(withEntries(entry, entry)).ok).toBe(false);
+  });
+});

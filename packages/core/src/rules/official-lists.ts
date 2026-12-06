@@ -12,7 +12,8 @@ export interface OfficialListMatch {
   evidence: Evidence[];
 }
 
-function matchEntries(n: NormalizedText, list: OfficialList): OfficialListMatch[] {
+/** The entries of one list that are named in the text (the caller applies `matchRule`). */
+export function matchListEntries(n: NormalizedText, list: OfficialList): OfficialListMatch[] {
   const out: OfficialListMatch[] = [];
   for (const entry of list.entries) {
     for (const name of [entry.name, ...(entry.aliases ?? [])]) {
@@ -51,7 +52,7 @@ export function matchOfficialLists(
   const hits: RuleHit[] = [];
   for (const list of lists) {
     if (list.matchRule === 'investment-context-only' && !context.investment) continue;
-    const matches = matchEntries(n, list);
+    const matches = matchListEntries(n, list);
     if (matches.length === 0) continue;
     hits.push({
       indicatorId: list.id,
