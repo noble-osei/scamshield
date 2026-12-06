@@ -63,7 +63,9 @@ export function preflightImages(items: readonly EvalItem[], deps: PreflightDeps)
     if (item.image === undefined) continue;
     const path = normalize(item.image);
     const expected = deps.fixtures.get(path);
-    if (expected === undefined || !deps.contained(path))
+    // The loader reads `item.image` as written, so it must be exactly the path checked here
+    // (a backslash or `..` spelling would be a different file on POSIX).
+    if (path !== item.image || expected === undefined || !deps.contained(path))
       refuse(
         `${item.id}: ${item.image} is not one of the synthetic fixtures in data/eval/${FIXTURE_IMAGE_DIR}/. ` +
           'Live image eval only uploads our own synthetic screenshots (no metadata stripping in core).',

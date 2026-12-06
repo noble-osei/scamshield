@@ -76,6 +76,8 @@ type Region = [number, number, number, number];
 const round = (n: number): number => Math.round(n * 10_000) / 10_000;
 
 async function main(): Promise<void> {
+  // A run that stopped mid-swap can leave the previous PNGs only in oldDir: put them back first.
+  if (!existsSync(imagesDir) && existsSync(oldDir)) renameSync(oldDir, imagesDir);
   rmSync(stageDir, { recursive: true, force: true });
   rmSync(oldDir, { recursive: true, force: true });
   mkdirSync(join(stageDir, 'images'), { recursive: true });

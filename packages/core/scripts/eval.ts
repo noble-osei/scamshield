@@ -160,7 +160,12 @@ if (values.images && values.live) {
       withhold: target.aggregateOnly,
     });
   } catch (err) {
-    if (err instanceof EvalUsageError) fail(err.message);
+    if (err instanceof EvalUsageError)
+      fail(
+        target.aggregateOnly
+          ? 'A screenshot was refused (details withheld by design).'
+          : err.message,
+      );
     throw err;
   }
 }

@@ -343,6 +343,7 @@ describe('live upload preflight and fixture hashes (T27)', () => {
     ['a path outside data/eval', '../../../etc/hosts.png'],
     ['a real photo path', 'real/images/me.jpg'],
     ['a png under images/ that no fixture line names', 'images/extra.png'],
+    ['a backslash spelling of a fixture (a different file on POSIX)', 'images\\shot-dev-001.png'],
     ['a traversal back into a fixture name', 'images/../real/images/shot-dev-001.png'],
   ])('refuses %s with a usage error', (_n, image) => {
     const item = { ...dev[0]!, image };
@@ -371,13 +372,9 @@ describe('live upload preflight and fixture hashes (T27)', () => {
 
   it('holdout refusals name no item or path', () => {
     const item = { ...holdout[0]!, image: 'real/images/x.jpg' };
-    try {
-      preflightImages([item], { ...deps, withhold: true });
-      throw new Error('should refuse');
-    } catch (e) {
-      expect((e as Error).message).not.toContain(item.id);
-      expect((e as Error).message).not.toContain('x.jpg');
-    }
+    const run = (): void => preflightImages([item], { ...deps, withhold: true });
+    expect(run).toThrow(EvalUsageError);
+    expect(run).toThrow('A screenshot was refused (details withheld by design).');
   });
 
   it('a fixture record without a hash is an error', () => {
