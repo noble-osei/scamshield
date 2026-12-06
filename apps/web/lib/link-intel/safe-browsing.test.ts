@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   CLEAN_CACHE_MS,
   createSafeBrowsingClient,
-  MATCH_CACHE_MAX_MS,
   mergeFacts,
   SAFE_BROWSING_ENDPOINT,
   SAFE_BROWSING_TIMEOUT_MS,
@@ -183,10 +182,42 @@ describe('caches', () => {
     expect(fake.calls).toHaveLength(2);
   });
 
-  it('a match is never kept longer than 30 minutes, whatever Google says', async () => {
-    const { client, now } = setup(() => phishing('86400s'));
+  it('a 3600 s match is cached for the full 3600 s with no re-query, then asked again', async () => {
+    const { client, fake, advance, now } = setup(() => phishing('3600s'));
+    const t0 = now();
     const facts = await client.lookup(URL_A);
-    expect(facts).toMatchObject({ expiresAt: new Date(now() + MATCH_CACHE_MAX_MS).toISOString() });
+    expect(facts).toMatchObject({ expiresAt: new Date(t0 + 3_600_000).toISOString() });
+    advance(3_599_000);
+    expect(await client.lookup(URL_A)).toEqual(facts);
+    expect(fake.calls).toHaveLength(1);
+    advance(2_000);
+    await client.lookup(URL_A);
+    expect(fake.calls).toHaveLength(2);
+  });
+
+  it('a link takes the earliest expiry: input at t=0 for 300 s and final at t=240 for 300 s gives t=300', async () => {
+    const URL_FINAL = 'https://landing.example.org/page';
+    const { client, advance, now } = setup((body) => {
+      const first = (body as { threatInfo: { threatEntries: { url: string }[] } }).threatInfo
+        .threatEntries[0]!.url;
+      return {
+        status: 200,
+        json: {
+          matches: [{ threatType: 'MALWARE', threat: { url: first }, cacheDuration: '300s' }],
+        },
+      };
+    });
+    const t0 = now();
+    const input = await client.lookup(URL_A);
+    advance(240_000);
+    const final = await client.lookup(URL_FINAL);
+    const merged = mergeFacts([input, final]);
+    expect(merged).toMatchObject({
+      status: 'flagged',
+      expiresAt: new Date(t0 + 300_000).toISOString(),
+    });
+    // Not t=540: the warning must not outlive the first answer.
+    expect(Date.parse((merged as { expiresAt: string }).expiresAt)).toBeLessThan(t0 + 540_000);
   });
 
   it('a clean answer is kept for 5 minutes', async () => {
@@ -342,7 +373,7 @@ describe('batching (AC-1, AC-4)', () => {
     expect(fake.calls).toHaveLength(2);
   });
 
-  it('expiry is the smallest cacheDuration among the matches, capped at 30 minutes', async () => {
+  it('expiry is the smallest cacheDuration among the matches, uncapped', async () => {
     const { client, now } = setup(() => ({
       status: 200,
       json: {

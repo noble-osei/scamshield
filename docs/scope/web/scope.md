@@ -96,8 +96,8 @@ spec [_root/0001](../../specs/_root/0001-link-intel.md) · code in `apps/web/lib
 ## Phase 3: links and screenshots
 
 ### 6. Safe Browsing client · GA
-Look up each link in Google Safe Browsing (Lookup API v4) and hand the result to the engine as the `safeBrowsing` fact it already understands. Results are cached for at most 30 minutes.
-**Done when:** a Safe Browsing listed test URL comes back `flagged` and the result is `high` with that link as evidence; a clean URL is `not-flagged`; a missing key, quota error or timeout gives `unavailable` (never an error and never a slower check than the link deadline); repeated lookups inside 30 minutes reuse the cache; the key never reaches the browser.
+Look up each link in Google Safe Browsing (Lookup API v4) and hand the result to the engine as the `safeBrowsing` fact it already understands. A match is cached for Google's `cacheDuration` and a clean result for 5 minutes.
+**Done when:** a Safe Browsing listed test URL comes back `flagged` and the result is `high` with that link as evidence; a clean URL is `not-flagged`; a missing key, quota error or timeout gives `unavailable` (never an error and never a slower check than the link deadline); repeated lookups inside a match's `cacheDuration` (or 5 minutes for a clean result) reuse the cache; the key never reaches the browser.
 - [x] Design it (spec): [web/0004](../../specs/web/0004-safe-browsing-client.md)
 - [x] Build it: `/develop safe browsing client`
   - [x] Core contract: threat type and expiry on link facts

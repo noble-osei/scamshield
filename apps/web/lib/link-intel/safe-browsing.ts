@@ -5,8 +5,6 @@ import type { FetchFn } from './types';
 /** Google Safe Browsing Lookup API v4. The URL goes to Google as data. It is never fetched by us. */
 export const SAFE_BROWSING_ENDPOINT = 'https://safebrowsing.googleapis.com/v4/threatMatches:find';
 export const SAFE_BROWSING_TIMEOUT_MS = 2000;
-/** A match is kept for the `cacheDuration` Google sends, but never longer than this (their terms). */
-export const MATCH_CACHE_MAX_MS = 30 * 60 * 1000;
 export const CLEAN_CACHE_MS = 5 * 60 * 1000;
 export const MAX_CACHE_ENTRIES = 2000;
 
@@ -189,15 +187,12 @@ export function createSafeBrowsingClient(options: SafeBrowsingOptions): SafeBrow
             ? b
             : a,
         );
-        // The smallest window Google gave, capped at 30 minutes. Without one, the clean window
-        // applies so a stale warning is not kept long.
+        // The smallest window Google gave, in full: a listed URL is never asked about again before
+        // Google allows it. Without a window, the clean window applies so a warning is not kept long.
         const known = matches
           .map((m) => parseDurationMs(m.cacheDuration))
           .filter((w): w is number => w !== undefined);
-        const ttl = Math.min(
-          known.length ? Math.min(...known) : CLEAN_CACHE_MS,
-          MATCH_CACHE_MAX_MS,
-        );
+        const ttl = known.length ? Math.min(...known) : CLEAN_CACHE_MS;
         const facts: SafeBrowsingFacts = {
           status: 'flagged',
           threat: worst.threatType as SafeBrowsingThreat,
