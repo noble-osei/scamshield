@@ -16,7 +16,7 @@ import type { Assessment, ReportTo } from '@scamshield/core';
 import { COPY } from '../../lib/check/copy';
 import type { StoredImage } from '../../lib/check/storage';
 import { buildSegments } from '../../lib/check/highlights';
-import { boxToPercent, buildMarks, type Mark } from '../../lib/check/marks';
+import { boxToPercent, buildMarks, groupLabel, groupMarks, type Mark } from '../../lib/check/marks';
 import { channelAction, domainAgeText, hostOf, reportedBy } from '../../lib/check/report';
 import {
   ADVISORY_TEXT,
@@ -79,8 +79,8 @@ function Screenshot({
 }: {
   image: StoredImage;
   marks: Mark[];
-  active: number | null;
-  onActive: (flagIndex: number | null) => void;
+  active: readonly number[];
+  onActive: (flagIndexes: readonly number[]) => void;
   onOpen: (flagIndex: number) => void;
 }) {
   return (
@@ -98,28 +98,28 @@ function Screenshot({
           alt="The screenshot you sent"
           className="elevated block h-auto max-h-[70vh] w-auto max-w-full rounded-card"
         />
-        {marks.map((m) => (
+        {groupMarks(marks).map((g) => (
           <button
-            key={m.n}
+            key={g.ns[0]}
             type="button"
-            aria-label={`Mark ${m.n}: ${m.title}`}
-            data-mark={m.n}
-            style={boxToPercent(m.box)}
-            onClick={() => onOpen(m.flagIndex)}
-            onMouseEnter={() => onActive(m.flagIndex)}
-            onMouseLeave={() => onActive(null)}
-            onFocus={() => onActive(m.flagIndex)}
-            onBlur={() => onActive(null)}
+            aria-label={groupLabel(g)}
+            data-mark={g.ns[0]}
+            style={boxToPercent(g.box)}
+            onClick={() => onOpen(g.flagIndexes[0]!)}
+            onMouseEnter={() => onActive(g.flagIndexes)}
+            onMouseLeave={() => onActive([])}
+            onFocus={() => onActive(g.flagIndexes)}
+            onBlur={() => onActive([])}
             className={cn(
               'absolute cursor-pointer rounded-[2px] outline-2 outline-accent shadow-[0_0_0_1px_var(--bg)]',
-              active === m.flagIndex && 'bg-accent/20 outline-4',
+              g.flagIndexes.some((i) => active.includes(i)) && 'bg-accent/20 outline-4',
             )}
           >
             <span
               aria-hidden="true"
               className="absolute left-0 top-0 grid min-w-5 place-items-center rounded-br-[4px] bg-accent px-1 text-small font-semibold leading-5 text-accent-ink"
             >
-              {m.n}
+              {g.ns.join(', ')}
             </span>
           </button>
         ))}
@@ -207,7 +207,7 @@ export function ResultContent({
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [pulseId, setPulseId] = useState<number | null>(null);
-  const [activeFlag, setActiveFlag] = useState<number | null>(null);
+  const [activeFlags, setActiveFlags] = useState<readonly number[]>([]);
   const [clock, setClock] = useState(() => now ?? Date.now());
   const currentTime = now ?? clock;
 
@@ -281,13 +281,7 @@ export function ResultContent({
           ) : null}
         </section>
         {image ? (
-          <Screenshot
-            image={image}
-            marks={[]}
-            active={null}
-            onActive={() => {}}
-            onOpen={() => {}}
-          />
+          <Screenshot image={image} marks={[]} active={[]} onActive={() => {}} onOpen={() => {}} />
         ) : null}
         {content ? (
           <section aria-labelledby="content-heading">
@@ -367,8 +361,8 @@ export function ResultContent({
         <Screenshot
           image={image}
           marks={marks}
-          active={activeFlag}
-          onActive={setActiveFlag}
+          active={activeFlags}
+          onActive={setActiveFlags}
           onOpen={jumpTo}
         />
       ) : imageOmitted ? (
@@ -419,15 +413,15 @@ export function ResultContent({
                 id={`flag-${index}`}
                 tabIndex={-1}
                 style={{ ['--i' as string]: position }}
-                onMouseEnter={() => setActiveFlag(index)}
-                onMouseLeave={() => setActiveFlag(null)}
-                onFocus={() => setActiveFlag(index)}
-                onBlur={() => setActiveFlag(null)}
+                onMouseEnter={() => setActiveFlags([index])}
+                onMouseLeave={() => setActiveFlags([])}
+                onFocus={() => setActiveFlags([index])}
+                onBlur={() => setActiveFlags([])}
                 className={cn(
                   styles.flag,
                   'elevated scroll-mt-24 rounded-card p-4',
                   pulseId === index && styles.pulse,
-                  activeFlag === index
+                  activeFlags.includes(index)
                     ? 'outline-2 -outline-offset-2 outline-accent'
                     : 'outline-none',
                 )}

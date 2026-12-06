@@ -251,6 +251,20 @@ describe('redirect copy (observed, not confirmed)', () => {
       expect(html).not.toContain('Mark 3');
     });
 
+    it('draws one mark labelled "2, 3" for two flags with the same box, named after both', () => {
+      const a = withBoxes();
+      a.flags[1]!.evidence = [
+        { kind: 'image', description: 'Same line', box: [0.1, 0.2, 0.5, 0.25] },
+      ];
+      const html = renderImg(a);
+      expect((html.match(/data-mark=/g) ?? []).length).toBe(1);
+      expect(html).toContain('aria-label="Marks 1, 2: Fake login page, Pressure to act fast"');
+      expect(html).toMatch(/>1, 2<\/span>/);
+      // The cards keep their own numbers.
+      expect(text(html)).toContain('Marked on your screenshot: 1');
+      expect(text(html)).toContain('Marked on your screenshot: 2');
+    });
+
     it('says the marks are approximate', () => {
       expect(text(renderImg())).toContain('Marks show roughly where each warning sign appears.');
     });
