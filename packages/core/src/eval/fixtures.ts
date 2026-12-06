@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import { EvalUsageError } from './guard';
-import type { EvalItem } from './schema';
+import { parseEvalJsonl, type EvalItem } from './schema';
 
 /** Repo-relative-to-data/eval folder that holds the synthetic fixture PNGs. */
 export const FIXTURE_IMAGE_DIR = 'images';
@@ -34,6 +34,44 @@ export function fixtureHashes(fixtureItems: readonly EvalItem[]): Map<string, st
   return map;
 }
 
+export const WITHHELD_REFUSAL = 'A screenshot was refused (details withheld by design).';
+
+export interface FixtureManifest {
+  /** Repo-relative path, for messages about a non-holdout manifest. */
+  file: string;
+  holdout: boolean;
+}
+
+/** The normalised image paths the items reference. */
+export function neededImagePaths(items: readonly EvalItem[]): string[] {
+  return [...new Set(items.flatMap((i) => (i.image === undefined ? [] : [normalize(i.image)])))];
+}
+
+/**
+ * Loads fixture manifests one at a time, in the given order, and stops as soon as every needed
+ * image path is known, so a dev run never opens the holdout manifest. A holdout manifest that
+ * fails to load never reveals its content: if it is `required` (the run is the holdout run) the
+ * refusal is the constant one, otherwise it is skipped as if it held no fixtures.
+ */
+export function loadFixtureHashes(
+  needed: readonly string[],
+  manifests: readonly (FixtureManifest & { required?: boolean })[],
+  readManifest: (file: string) => string,
+): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const m of manifests) {
+    if (needed.every((p) => map.has(p))) break;
+    try {
+      for (const [path, hash] of fixtureHashes(parseEvalJsonl(readManifest(m.file), m.file)))
+        map.set(path, hash);
+    } catch (err) {
+      if (!m.holdout) throw err;
+      if (m.required) throw new EvalUsageError(WITHHELD_REFUSAL);
+    }
+  }
+  return map;
+}
+
 export interface PreflightDeps {
   fixtures: ReadonlyMap<string, string>;
   /** Reads the bytes of an image path relative to data/eval/ (after the containment check). */
@@ -55,9 +93,7 @@ export interface PreflightDeps {
  */
 export function preflightImages(items: readonly EvalItem[], deps: PreflightDeps): void {
   const refuse = (message: string): never => {
-    throw new EvalUsageError(
-      deps.withhold ? 'A screenshot was refused (details withheld by design).' : message,
-    );
+    throw new EvalUsageError(deps.withhold ? WITHHELD_REFUSAL : message);
   };
   for (const item of items) {
     if (item.image === undefined) continue;
