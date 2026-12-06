@@ -166,6 +166,6 @@ Lane C's task starts after the core contract change (task 2) merges, or codes ag
 ## Follow-up
 
 - [ ] Update `docs/specs/p1-engine.md` for the new `UrlIntelClient` contract (task 2).
-- [ ] P3: Safe Browsing fills `safeBrowsing` through the same client.
+- [x] P3: Safe Browsing fills `safeBrowsing` through the same client (`lib/link-intel/safe-browsing.ts`, spec web/0004). Threat type and cache expiry travel on the link facts.
 - [ ] Revisit the matching rule after the P7 eval on real samples (mid token brands).
 - [ ] Look for a `.gh` registry WHOIS or RDAP source later (none public today).
