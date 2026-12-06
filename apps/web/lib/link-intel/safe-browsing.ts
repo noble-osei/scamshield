@@ -116,12 +116,27 @@ export function createSafeBrowsingClient(options: SafeBrowsingOptions): SafeBrow
   const cache = new Map<string, { facts: SafeBrowsingFacts; expires: number }>();
   const inflight = new Map<string, Batch>();
 
+  /**
+   * Keeps an answer for `ttlMs`. The cache is per server instance, which is a known limit until a
+   * shared store arrives in P5. When it is full: expired entries go first, then the oldest clean
+   * result. An unexpired match is never dropped, because losing it would re-query a listed URL before
+   * Google allows. If everything left is an unexpired match, the new answer is simply not cached.
+   */
   function remember(url: string, facts: SafeBrowsingFacts, ttlMs: number): void {
     cache.delete(url);
     if (cache.size >= MAX_CACHE_ENTRIES) {
-      const oldest = cache.keys().next();
-      if (!oldest.done) cache.delete(oldest.value);
+      const t = now();
+      for (const [key, entry] of cache) if (entry.expires <= t) cache.delete(key);
     }
+    if (cache.size >= MAX_CACHE_ENTRIES) {
+      for (const [key, entry] of cache) {
+        if (entry.facts.status !== 'flagged') {
+          cache.delete(key);
+          break;
+        }
+      }
+    }
+    if (cache.size >= MAX_CACHE_ENTRIES) return;
     cache.set(url, { facts, expires: now() + ttlMs });
   }
 
