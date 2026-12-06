@@ -37,7 +37,11 @@ const claims: Claim[] = [
     note: 'Check the notice yourself.',
     sourceUrl: SEC,
   },
-  { text: "We couldn't confirm who is behind this offer.", status: 'unverifiable', note: 'See below.' },
+  {
+    text: "We couldn't confirm who is behind this offer.",
+    status: 'unverifiable',
+    note: 'See below.',
+  },
   { text: 'Listed by an official body.', status: 'verified', note: 'Matches the register.' },
   { text: 'Reported by a paper.', status: 'suspicious', note: 'n', sourceUrl: NEWS },
 ];
@@ -100,6 +104,14 @@ describe('How to verify this yourself (AC-11)', () => {
     expect(html.indexOf('Check a recruitment advert')).toBeLessThan(
       html.indexOf('Ask or report here'),
     );
+  });
+
+  it('keeps source attribution beside each report channel', () => {
+    const html = render(highAssessment({ category: 'job' }));
+    const panel = html.slice(html.indexOf('Ask or report here'));
+    expect(text(panel)).toContain('Reported by news.example');
+    expect(panel).toContain('href="https://www.news.example/story"');
+    expect(panel).toContain('href="https://bank.example/security"');
   });
 
   it('lists the investment entries for investment checks', () => {

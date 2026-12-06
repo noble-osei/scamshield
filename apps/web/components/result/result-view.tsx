@@ -145,7 +145,9 @@ export function ResultView({ verifyByRegion = {} }: { verifyByRegion?: VerifyByR
       content={result.content}
       assessment={result.assessment}
       focusHeading
-      {...(verifyByRegion[result.assessment.region] ? { verify: verifyByRegion[result.assessment.region]! } : {})}
+      {...(verifyByRegion[result.assessment.region]
+        ? { verify: verifyByRegion[result.assessment.region]! }
+        : {})}
       {...(result.image ? { image: result.image } : {})}
       imageOmitted={result.imageOmitted === true}
       onRecheck={cooling ? undefined : () => void onRecheck()}

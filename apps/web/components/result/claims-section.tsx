@@ -8,7 +8,7 @@ import {
   type ClaimStatusView,
   type VerifyData,
 } from '../../lib/check/claims';
-import { channelAction, hostOf } from '../../lib/check/report';
+import { channelAction, hostOf, reportedBy } from '../../lib/check/report';
 import { cn } from '../../lib/utils';
 
 const STATUS_ICON = {
@@ -104,13 +104,7 @@ export function ClaimsTable({ claims, data }: { claims: readonly Claim[]; data?:
 }
 
 /** AC-11: region `howToVerify` entries for the category, then the relevant report channels. */
-export function VerifyPanel({
-  assessment,
-  data,
-}: {
-  assessment: Assessment;
-  data?: VerifyData;
-}) {
+export function VerifyPanel({ assessment, data }: { assessment: Assessment; data?: VerifyData }) {
   if (!showVerifyPanel(assessment, data)) return null;
   const entries = verifyEntries(assessment.category, data);
   return (
@@ -161,6 +155,17 @@ export function VerifyPanel({
                     </span>
                   );
                 })}
+                {reportedBy(r) ? <span className="block">{reportedBy(r)}</span> : null}
+                <span className="block">
+                  <a
+                    href={r.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline underline-offset-4 hover:text-text"
+                  >
+                    Source: {hostOf(r.sourceUrl) ?? r.sourceUrl}
+                  </a>
+                </span>
               </li>
             ))}
           </ul>

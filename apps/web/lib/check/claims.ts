@@ -41,10 +41,7 @@ export function claimSourceNote(claim: Pick<Claim, 'sourceUrl'>, data?: VerifyDa
 }
 
 /** The verify panel is for job and investment checks only (AC-11). */
-export function verifyEntries(
-  category: Assessment['category'],
-  data?: VerifyData,
-): HowToVerify[] {
+export function verifyEntries(category: Assessment['category'], data?: VerifyData): HowToVerify[] {
   if (category !== 'job' && category !== 'investment') return [];
   return (data?.howToVerify ?? []).filter((v) => v.for.includes(category));
 }
