@@ -14,7 +14,8 @@
     "build": "tsc --noEmit",
     "fixtures": "node --import ./scripts/register.mjs scripts/fixtures.ts",
     "eval": "node --import ./scripts/register.mjs scripts/eval.ts",
-    "render:screenshots": "node --import ./scripts/register.mjs scripts/render-screenshots.ts"
+    "render:screenshots": "node --import ./scripts/register.mjs scripts/render-screenshots.ts",
+    "check-sources": "node --import ./scripts/register.mjs scripts/check-sources.ts"
   },
   "devDependencies": {
     "@types/node": "^24",
