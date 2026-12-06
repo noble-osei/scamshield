@@ -31,7 +31,11 @@ function setup(
 ) {
   const fake = createFakeFetch(handler);
   let now = NOW;
-  const client = createLinkIntelClient({ fetch: fake.fetch, now: () => now });
+  const client = createLinkIntelClient({
+    fetch: fake.fetch,
+    now: () => now,
+    safeBrowsingKey: () => undefined,
+  });
   return { ...fake, client, advance: (ms: number) => (now += ms) };
 }
 

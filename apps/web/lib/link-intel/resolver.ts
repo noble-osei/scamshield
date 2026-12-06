@@ -21,6 +21,12 @@ export interface ChainState {
   /** True when a request threw (timeout, DNS, network). Such a chain may be a blip, so it is not cached. */
   failed?: boolean;
   /**
+   * True when a redirect was received but its destination could not be learned: the hop cap stopped
+   * the chain, or the `Location` was missing, unparsable or not a web link. Where the link really
+   * lands is then unknown, so nothing may report it as clean.
+   */
+  unresolved?: boolean;
+  /**
    * True when the last target was refused under AC-9 (private address, odd port, credentials, or a
    * name that resolved to a non public address). `finalUrl` stays as evidence, but nothing is sent to
    * or about that host, RDAP included.
@@ -112,17 +118,30 @@ export async function resolveChain(
       else state.failed = true;
       return;
     }
-    if (!REDIRECT_STATUSES.has(res.status) || hop >= MAX_HOPS) return;
+    if (!REDIRECT_STATUSES.has(res.status)) return;
+    // The cap stops a redirect whose destination is still unknown. (Exactly `MAX_HOPS` redirects ending
+    // on a normal answer returns above, so it is not unresolved.)
+    if (hop >= MAX_HOPS) {
+      state.unresolved = true;
+      return;
+    }
     const location = res.headers.get('location');
-    if (!location) return;
+    if (!location) {
+      state.unresolved = true;
+      return;
+    }
     let next: URL;
     try {
       next = new URL(location, current);
     } catch {
+      state.unresolved = true;
       return;
     }
     // Only web links are reported: a `javascript:` or `file:` target is never shown as a destination.
-    if (next.protocol !== 'http:' && next.protocol !== 'https:') return;
+    if (next.protocol !== 'http:' && next.protocol !== 'https:') {
+      state.unresolved = true;
+      return;
+    }
     state.hops = hop + 1;
     state.finalUrl = next.href;
     current = next;
