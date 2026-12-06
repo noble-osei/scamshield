@@ -20,7 +20,7 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | 5 | Regions API | P2 | done |
 | 6 | Safe Browsing client | P3 | in-progress |
 | 7 | Image upload on the analyze route | P3 | in-progress |
-| 8 | Screenshot upload on the check page | P3 | planned |
+| 8 | Screenshot upload on the check page | P3 | in progress (steps 1-2 built, PTC-T23) |
 | 9 | Screenshot evidence boxes and link report card | P3 | planned |
 
 ## Existing

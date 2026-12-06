@@ -6,15 +6,36 @@ import { STORAGE_KEYS } from './constants';
  * `validateStored` (lib/check/validate.ts, which carries core's zod schema) has checked it, so the
  * schema stays out of the /check bundle.
  */
-export type StoredResult = { content: string; assessment: Assessment; createdAt: string };
-export type RawStoredResult = { content: string; assessment: unknown; createdAt: string };
+export type StoredImage = { dataUrl: string; width: number; height: number };
+export type StoredResult = {
+  content: string;
+  assessment: Assessment;
+  createdAt: string;
+  /** The shrunk screenshot, kept in this tab only (spec web/0003, AC-8). */
+  image?: StoredImage;
+  /** A screenshot was checked but couldn't be kept, so /result says so. */
+  imageOmitted?: true;
+};
+export type RawStoredResult = {
+  content: string;
+  assessment: unknown;
+  createdAt: string;
+  image?: unknown;
+  imageOmitted?: boolean;
+};
 
 function parseRaw(value: unknown): RawStoredResult | null {
   if (typeof value !== 'object' || value === null) return null;
   const v = value as Record<string, unknown>;
   if (typeof v.content !== 'string' || typeof v.createdAt !== 'string') return null;
   if (typeof v.assessment !== 'object' || v.assessment === null) return null;
-  return { content: v.content, assessment: v.assessment, createdAt: v.createdAt };
+  return {
+    content: v.content,
+    assessment: v.assessment,
+    createdAt: v.createdAt,
+    ...(v.image !== undefined ? { image: v.image } : {}),
+    ...(v.imageOmitted === true ? { imageOmitted: true } : {}),
+  };
 }
 
 /** Used when session storage is blocked or full: survives the in-tab navigation only. */
@@ -30,23 +51,41 @@ function session(): Store | null {
   }
 }
 
+/**
+ * Saves the result for /result. With a screenshot, a data URL can be too big for session storage
+ * (AC-8): then the result is saved without it, flagged `imageOmitted`, so /result still shows and
+ * says the screenshot was checked but isn't shown. The image never goes anywhere else.
+ */
 export function saveResult(
   content: string,
   assessment: Assessment,
   store: Store | null = session(),
+  image?: StoredImage,
 ): void {
-  const value: StoredResult = { content, assessment, createdAt: new Date().toISOString() };
-  memoryResult = value;
+  const createdAt = new Date().toISOString();
+  const full: StoredResult = { content, assessment, createdAt, ...(image ? { image } : {}) };
+  memoryResult = full;
   try {
-    store?.setItem(STORAGE_KEYS.result, JSON.stringify(value));
+    store?.setItem(STORAGE_KEYS.result, JSON.stringify(full));
+    return;
   } catch {
-    // Blocked or full: the module level copy above serves this navigation. Drop any older result
-    // so it can never be shown in place of this one.
+    // Blocked or full. Fall through.
+  }
+  if (image) {
+    const slim: StoredResult = { content, assessment, createdAt, imageOmitted: true };
+    memoryResult = slim;
     try {
-      store?.removeItem(STORAGE_KEYS.result);
+      store?.setItem(STORAGE_KEYS.result, JSON.stringify(slim));
+      return;
     } catch {
-      // Readers prefer the newer in memory copy (see `latest`).
+      // Still refused: the in memory copy serves this navigation.
     }
+  }
+  // Drop any older result so it can never be shown in place of this one.
+  try {
+    store?.removeItem(STORAGE_KEYS.result);
+  } catch {
+    // Readers prefer the newer in memory copy (see `latest`).
   }
 }
 

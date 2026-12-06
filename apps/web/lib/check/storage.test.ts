@@ -213,3 +213,47 @@ describe('saved region (AC-3)', () => {
     expect(loadSavedRegion(s)).toBe('gh');
   });
 });
+
+describe('stored screenshot (spec web/0003, AC-8)', () => {
+  const image = { dataUrl: 'data:image/webp;base64,AAAA', width: 100, height: 50 };
+
+  it('round trips the image next to the result and validates it', () => {
+    const s = fakeStore();
+    saveResult(OTP_CONTENT, highAssessment(), s, image);
+    const raw = loadResult(s)!;
+    expect(validateStored(raw)).toMatchObject({ image });
+  });
+
+  it('saves the result without the image, flagged, when storage refuses the big value', () => {
+    const s = fakeStore();
+    s.setItem = (k: string, v: string) => {
+      if (v.includes('data:image')) throw new Error('QuotaExceededError');
+      s.m.set(k, v);
+    };
+    saveResult(OTP_CONTENT, highAssessment(), s, image);
+    const raw = loadResult(s)!;
+    expect(raw.image).toBeUndefined();
+    const v = validateStored(raw)!;
+    expect(v.assessment.risk).toBe('high');
+    expect(v.image).toBeUndefined();
+    expect(v.imageOmitted).toBe(true);
+  });
+
+  it.each([
+    ['a script URL', { dataUrl: 'javascript:alert(1)', width: 10, height: 10 }],
+    ['an svg data URL', { dataUrl: 'data:image/svg+xml;base64,AAAA', width: 10, height: 10 }],
+    ['a non base64 payload', { dataUrl: 'data:image/webp;base64,"><img', width: 10, height: 10 }],
+    ['zero width', { dataUrl: 'data:image/webp;base64,AAAA', width: 0, height: 10 }],
+    ['a string size', { dataUrl: 'data:image/webp;base64,AAAA', width: '10', height: 10 }],
+  ])('drops %s but still shows the result', (_n, bad) => {
+    const v = validateStored({
+      content: OTP_CONTENT,
+      assessment: highAssessment(),
+      createdAt: new Date().toISOString(),
+      image: bad,
+    })!;
+    expect(v.image).toBeUndefined();
+    expect(v.imageOmitted).toBe(true);
+    expect(v.assessment.risk).toBe('high');
+  });
+});

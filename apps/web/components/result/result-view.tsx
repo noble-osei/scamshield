@@ -83,6 +83,8 @@ export function ResultView() {
       content={result.content}
       assessment={result.assessment}
       focusHeading
+      {...(result.image ? { image: result.image } : {})}
+      imageOmitted={result.imageOmitted === true}
       onAgain={() => {
         clearResult();
         router.push('/check');

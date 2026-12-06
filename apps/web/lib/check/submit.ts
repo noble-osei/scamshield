@@ -25,6 +25,26 @@ export function buildRequestBody(
   };
 }
 
+/**
+ * Multipart body for a check with a screenshot (spec web/0003, AC-6). `text` is sent only when there
+ * is some (a lone link goes as text here too: the API has no `url` field next to an image).
+ */
+export function buildFormData(
+  raw: string,
+  region: string,
+  category: AssessmentCategory | undefined,
+  image: Blob,
+): { form: FormData; text: string } {
+  const input = classifyInput(raw);
+  const text = input.kind === 'url' ? input.url : input.text;
+  const form = new FormData();
+  form.append('image', image, image.type === 'image/jpeg' ? 'screenshot.jpg' : 'screenshot.webp');
+  if (text) form.append('text', text);
+  if (category) form.append('category', category);
+  form.append('region', region);
+  return { form, text };
+}
+
 /** Seconds from a Retry-After header; falls back when absent or not a positive number. */
 export function parseRetryAfter(header: string | null): number {
   const n = Number(header);
@@ -41,17 +61,27 @@ export async function submitCheck(
   category: AssessmentCategory | undefined,
   fetchImpl: FetchLike = (input, init) => fetch(input, init),
   signal?: AbortSignal,
+  image?: Blob,
 ): Promise<SubmitResult> {
-  const body = buildRequestBody(raw, region, category);
-  const content = 'url' in body ? body.url! : body.text!;
-  let res: Response;
-  try {
-    res = await fetchImpl('/api/analyze', {
+  let content: string;
+  let init: RequestInit;
+  if (image) {
+    // No content-type header: the browser adds the multipart boundary itself.
+    const built = buildFormData(raw, region, category, image);
+    content = built.text;
+    init = { method: 'POST', body: built.form };
+  } else {
+    const body = buildRequestBody(raw, region, category);
+    content = 'url' in body ? body.url! : body.text!;
+    init = {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
-      ...(signal ? { signal } : {}),
-    });
+    };
+  }
+  let res: Response;
+  try {
+    res = await fetchImpl('/api/analyze', { ...init, ...(signal ? { signal } : {}) });
   } catch {
     return { ok: false, kind: 'network', message: COPY.networkError };
   }

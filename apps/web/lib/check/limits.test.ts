@@ -3,6 +3,12 @@ import { MAX_CHARS } from './constants';
 import { isSubmittable, secondsLeft, shouldAutoSubmit } from './limits';
 
 describe('hand off limit (AC-14, AC-1)', () => {
+  it('allows an empty text with a screenshot, but not an over long one (AC-6)', () => {
+    expect(isSubmittable('', true)).toBe(true);
+    expect(isSubmittable('x'.repeat(MAX_CHARS + 1), true)).toBe(false);
+    expect(isSubmittable('', false)).toBe(false);
+  });
+
   it('auto submits text within the limit', () => {
     expect(shouldAutoSubmit('Send your OTP')).toBe(true);
     expect(shouldAutoSubmit('x'.repeat(MAX_CHARS))).toBe(true);
