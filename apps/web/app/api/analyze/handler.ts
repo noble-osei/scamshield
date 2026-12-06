@@ -259,8 +259,8 @@ export function createAnalyzeHandler(deps: AnalyzeHandlerDeps) {
           url: input.url,
           category: input.category,
           ...(image ? { image } : {}),
-          // `guided` is validated above but not forwarded yet: core's strict input schema refuses it
-          // until PJA-T01 adds `AnalyzeInput.guided`. Then forward `input.guided` here. Never logged.
+          // Never logged: nothing from `guided` reaches `meta`.
+          ...(input.guided ? { guided: input.guided } : {}),
         },
         {
           catalog: deps.catalog,

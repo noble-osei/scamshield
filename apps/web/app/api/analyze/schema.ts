@@ -1,4 +1,4 @@
-import { AssessmentCategorySchema } from '@scamshield/core';
+import { AssessmentCategorySchema, GuidedSchema, type Guided } from '@scamshield/core';
 import { z } from 'zod';
 
 export const MAX_TEXT_CHARS = 10_000;
@@ -20,29 +20,6 @@ const Channel = z.enum([
 ]);
 const YesNo = z.enum(['yes', 'no', 'unsure']);
 
-/**
- * The guided answers (spec _root/0003). Mirrors the spec's `GuidedSchema`, which core exports once
- * PJA-T01 merges; then this block is replaced by that import. Strict: an unknown field is refused.
- */
-export const GuidedSchema = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.literal('job'),
-    contactChannel: Channel.optional(),
-    askedToPay: YesNo.optional(),
-    payAmount: z.string().trim().max(40).optional(),
-    organisation: z.string().trim().max(100).optional(),
-    promise: z.string().trim().max(200).optional(),
-  }),
-  z.strictObject({
-    kind: z.literal('investment'),
-    contactChannel: Channel.optional(),
-    deposit: z.string().trim().max(40).optional(),
-    promisedReturn: z.string().trim().max(100).optional(),
-    organisation: z.string().trim().max(100).optional(),
-    recruitBonus: YesNo.optional(),
-  }),
-]);
-export type Guided = z.infer<typeof GuidedSchema>;
 
 /** Shown when guided answers arrive with nothing to check (spec _root/0003 AC-2). */
 export const GUIDED_ALONE_MESSAGE = 'Paste the message or add a screenshot too.';
