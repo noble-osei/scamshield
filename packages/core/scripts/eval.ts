@@ -24,10 +24,12 @@ import {
 import {
   computeMetrics,
   assertImageModeForScreenshots,
-  fixtureHashes,
+  loadFixtureHashes,
+  neededImagePaths,
   FIXTURE_IMAGE_DIR,
   IMAGE_EVAL_FILES,
   preflightImages,
+  WITHHELD_REFUSAL,
   EvalUsageError,
   misclassified,
   parseEvalJsonl,
@@ -142,12 +144,21 @@ try {
 // match the hash stored with its record (exit 2 otherwise).
 if (values.images && values.live) {
   try {
-    const fixtureItems = Object.values(IMAGE_EVAL_FILES).flatMap((file) =>
-      parseEvalJsonl(readFileSync(join(root, file), 'utf8'), file),
+    // Only the manifest(s) the items need: a dev run reads the holdout manifest only for a path the dev
+    // one does not name, and a broken holdout manifest never surfaces an id.
+    const own = target.set === 'holdout' ? 'holdout' : 'dev';
+    const other = own === 'dev' ? 'holdout' : 'dev';
+    const fixtures = loadFixtureHashes(
+      neededImagePaths(items),
+      [
+        { file: IMAGE_EVAL_FILES[own], holdout: own === 'holdout', required: own === 'holdout' },
+        { file: IMAGE_EVAL_FILES[other], holdout: other === 'holdout' },
+      ],
+      (file) => readFileSync(join(root, file), 'utf8'),
     );
     const imagesReal = realpathSync(join(evalDir, FIXTURE_IMAGE_DIR));
     preflightImages(items, {
-      fixtures: fixtureHashes(fixtureItems),
+      fixtures,
       read: (p) => new Uint8Array(readFileSync(join(evalDir, p))),
       contained: (p) => {
         try {
@@ -160,12 +171,7 @@ if (values.images && values.live) {
       withhold: target.aggregateOnly,
     });
   } catch (err) {
-    if (err instanceof EvalUsageError)
-      fail(
-        target.aggregateOnly
-          ? 'A screenshot was refused (details withheld by design).'
-          : err.message,
-      );
+    if (err instanceof EvalUsageError) fail(target.aggregateOnly ? WITHHELD_REFUSAL : err.message);
     throw err;
   }
 }

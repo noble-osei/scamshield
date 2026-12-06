@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:f
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { installStaged } from './install-staged.ts';
 import {
   SCREENSHOT_SAMPLES,
   sampleText,
@@ -76,10 +77,9 @@ type Region = [number, number, number, number];
 const round = (n: number): number => Math.round(n * 10_000) / 10_000;
 
 async function main(): Promise<void> {
-  // A run that stopped mid-swap can leave the previous PNGs only in oldDir: put them back first.
+  // A run of the older swap-the-folder version that stopped midway can leave the PNGs only in oldDir.
   if (!existsSync(imagesDir) && existsSync(oldDir)) renameSync(oldDir, imagesDir);
   rmSync(stageDir, { recursive: true, force: true });
-  rmSync(oldDir, { recursive: true, force: true });
   mkdirSync(join(stageDir, 'images'), { recursive: true });
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || undefined,
@@ -144,15 +144,9 @@ async function main(): Promise<void> {
       join(stageDir, `synthetic-screenshots-${split}.jsonl`),
       `${lines[split].join('\n')}\n`,
     );
-  // Swap in: the PNG folder first, then the two JSONL files (each rename replaces its target in one step).
-  if (existsSync(imagesDir)) renameSync(imagesDir, oldDir);
-  renameSync(join(stageDir, 'images'), imagesDir);
-  for (const split of ['dev', 'holdout'] as const)
-    renameSync(
-      join(stageDir, `synthetic-screenshots-${split}.jsonl`),
-      join(evalDir, `synthetic-screenshots-${split}.jsonl`),
-    );
-  rmSync(oldDir, { recursive: true, force: true });
+  // Install only what was rendered: each PNG over its namesake, then the two JSONL files. Other files
+  // in data/eval/images/ are left alone.
+  installStaged(stageDir, evalDir);
   rmSync(stageDir, { recursive: true, force: true });
   console.log(`Rendered ${SCREENSHOT_SAMPLES.length} screenshots to data/eval/images/`);
 }

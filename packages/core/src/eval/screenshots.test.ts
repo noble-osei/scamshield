@@ -1,8 +1,18 @@
 /// <reference types="node" />
-import { existsSync, readFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { installStaged } from '../../scripts/install-staged';
 import { SCREENSHOT_SAMPLES, sampleText } from '../../scripts/screenshot-samples';
 import { loadCoreCatalog, loadRegionPack } from '../catalog/loaders';
 import type { ImageTranscriber } from '../types';
@@ -10,6 +20,9 @@ import { ImageUnreadableError, TranscriptionFailedError } from '../types';
 import {
   assertImageModeForScreenshots,
   fixtureHashes,
+  loadFixtureHashes,
+  neededImagePaths,
+  WITHHELD_REFUSAL,
   preflightImages,
   sha256Hex,
   boxHit,
@@ -381,5 +394,142 @@ describe('live upload preflight and fixture hashes (T27)', () => {
     const rest = { ...dev[0]! };
     delete rest.imageSha256;
     expect(() => fixtureHashes([rest])).toThrow(/imageSha256/);
+  });
+});
+
+describe('loading only the needed screenshot manifest (T06)', () => {
+  const manifests = (holdoutRequired = false) => [
+    { file: IMAGE_EVAL_FILES.dev, holdout: false },
+    { file: IMAGE_EVAL_FILES.holdout, holdout: true, required: holdoutRequired },
+  ];
+  const reader = (broken: Record<string, string> = {}) => {
+    const opened: string[] = [];
+    return {
+      opened,
+      read: (file: string) => {
+        opened.push(file);
+        return broken[file] ?? read(file);
+      },
+    };
+  };
+
+  it('a dev run never opens the holdout manifest', () => {
+    const r = reader({ [IMAGE_EVAL_FILES.holdout]: 'not json at all' });
+    const map = loadFixtureHashes(neededImagePaths(dev), manifests(), r.read);
+    expect(r.opened).toEqual([IMAGE_EVAL_FILES.dev]);
+    expect(map.size).toBe(dev.length);
+  });
+
+  it('a broken holdout manifest does not stop a dev run and prints no holdout id', () => {
+    // A holdout record with no hash would name its id in fixtureHashes' own error.
+    const noHash = holdout.map((i) => JSON.stringify({ ...i, imageSha256: undefined })).join('\n');
+    const r = reader({ [IMAGE_EVAL_FILES.holdout]: noHash });
+    const map = loadFixtureHashes(neededImagePaths(dev), manifests(), r.read);
+    expect(() =>
+      preflightImages(dev, {
+        fixtures: map,
+        read: (p) => new Uint8Array(readFileSync(join(root, 'data/eval', p))),
+        contained: () => true,
+      }),
+    ).not.toThrow();
+  });
+
+  it('a path the dev manifest does not name falls through to the usual refusal, never a holdout id', () => {
+    const noHash = holdout.map((i) => JSON.stringify({ ...i, imageSha256: undefined })).join('\n');
+    const r = reader({ [IMAGE_EVAL_FILES.holdout]: noHash });
+    const stray = { ...dev[0]!, image: 'images/not-a-fixture.png' };
+    const map = loadFixtureHashes(neededImagePaths([stray]), manifests(), r.read);
+    expect(r.opened).toEqual([IMAGE_EVAL_FILES.dev, IMAGE_EVAL_FILES.holdout]);
+    let message = '';
+    try {
+      preflightImages([stray], {
+        fixtures: map,
+        read: () => new Uint8Array(),
+        contained: () => true,
+      });
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toMatch(/synthetic fixtures/);
+    expect(message).not.toMatch(/holdout/i);
+  });
+
+  it('a holdout run opens its own manifest first, and a broken one is refused with the constant message', () => {
+    const r = reader({ [IMAGE_EVAL_FILES.holdout]: 'garbage with shot-holdout-008' });
+    const order = [
+      { file: IMAGE_EVAL_FILES.holdout, holdout: true, required: true },
+      { file: IMAGE_EVAL_FILES.dev, holdout: false },
+    ];
+    const run = (): unknown => loadFixtureHashes(neededImagePaths(holdout), order, r.read);
+    expect(run).toThrow(EvalUsageError);
+    expect(run).toThrow(WITHHELD_REFUSAL);
+    expect(r.opened.every((f) => f === IMAGE_EVAL_FILES.holdout)).toBe(true);
+  });
+
+  it('a holdout run does not open the dev manifest when its own names every path', () => {
+    const r = reader();
+    const order = [
+      { file: IMAGE_EVAL_FILES.holdout, holdout: true, required: true },
+      { file: IMAGE_EVAL_FILES.dev, holdout: false },
+    ];
+    loadFixtureHashes(neededImagePaths(holdout), order, r.read);
+    expect(r.opened).toEqual([IMAGE_EVAL_FILES.holdout]);
+  });
+
+  it('a broken dev manifest still reports its own error in a dev run', () => {
+    const r = reader({ [IMAGE_EVAL_FILES.dev]: 'nope' });
+    expect(() => loadFixtureHashes(neededImagePaths(dev), manifests(), r.read)).toThrow();
+  });
+});
+
+describe('render installs only what it renders (T06)', () => {
+  const setup = () => {
+    const evalDir = mkdtempSync(join(tmpdir(), 'eval-install-'));
+    const stage = join(evalDir, '.render-stage');
+    mkdirSync(join(evalDir, 'images'), { recursive: true });
+    mkdirSync(join(stage, 'images'), { recursive: true });
+    return { evalDir, stage };
+  };
+
+  it('replaces the rendered PNGs and JSONL files and leaves unrelated files alone', () => {
+    const { evalDir, stage } = setup();
+    try {
+      writeFileSync(join(evalDir, 'images', 'a.png'), 'old a');
+      writeFileSync(join(evalDir, 'images', 'my-notes.txt'), 'keep me');
+      writeFileSync(join(evalDir, 'images', 'other.png'), 'someone elses');
+      writeFileSync(join(evalDir, 'synthetic-screenshots-dev.jsonl'), 'old dev');
+      writeFileSync(join(stage, 'images', 'a.png'), 'new a');
+      writeFileSync(join(stage, 'images', 'b.png'), 'new b');
+      writeFileSync(join(stage, 'synthetic-screenshots-dev.jsonl'), 'new dev');
+      writeFileSync(join(stage, 'synthetic-screenshots-holdout.jsonl'), 'new holdout');
+      const installed = installStaged(stage, evalDir);
+      expect(installed).toEqual([
+        'images/a.png',
+        'images/b.png',
+        'synthetic-screenshots-dev.jsonl',
+        'synthetic-screenshots-holdout.jsonl',
+      ]);
+      const text = (p: string) => readFileSync(join(evalDir, p), 'utf8');
+      expect(text('images/a.png')).toBe('new a');
+      expect(text('images/b.png')).toBe('new b');
+      expect(text('synthetic-screenshots-dev.jsonl')).toBe('new dev');
+      expect(text('images/my-notes.txt')).toBe('keep me');
+      expect(text('images/other.png')).toBe('someone elses');
+      expect(readdirSync(join(stage, 'images'))).toEqual([]);
+    } finally {
+      rmSync(evalDir, { recursive: true, force: true });
+    }
+  });
+
+  it('creates images/ when it does not exist yet', () => {
+    const { evalDir, stage } = setup();
+    try {
+      rmSync(join(evalDir, 'images'), { recursive: true });
+      writeFileSync(join(stage, 'images', 'a.png'), 'x');
+      installStaged(stage, evalDir);
+      expect(readdirSync(join(evalDir, 'images'))).toEqual(['a.png']);
+    } finally {
+      rmSync(evalDir, { recursive: true, force: true });
+    }
   });
 });
