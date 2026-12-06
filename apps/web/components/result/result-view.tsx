@@ -113,6 +113,7 @@ export function ResultView() {
       {...(result.image ? { image: result.image } : {})}
       imageOmitted={result.imageOmitted === true}
       onRecheck={() => void onRecheck()}
+      canRecheck={result.content.trim() !== '' || result.image !== undefined}
       rechecking={rechecking}
       recheckError={recheckError}
       onAgain={() => {

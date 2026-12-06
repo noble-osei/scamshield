@@ -185,6 +185,7 @@ export function ResultContent({
   imageOmitted = false,
   now,
   onRecheck,
+  canRecheck = true,
   rechecking = false,
   recheckError = null,
 }: {
@@ -199,6 +200,8 @@ export function ResultContent({
   now?: number;
   /** Resubmits the stored content (spec web/0004, AC-9). */
   onRecheck?: () => void;
+  /** False when the original input can't be resent (a screenshot-only check whose image was dropped). */
+  canRecheck?: boolean;
   rechecking?: boolean;
   recheckError?: string | null;
 }) {
@@ -211,9 +214,16 @@ export function ResultContent({
   // Switch to the expired view the moment the earliest Google match runs out, without a reload.
   useEffect(() => {
     if (now !== undefined) return;
-    const next = nextExpiry(assessment, Date.now());
+    const current = Date.now();
+    // A match that expired after the last render but before this effect ran is caught up on the
+    // next tick (delay 0); `clock` then shows it as expired, so this runs once and doesn't loop.
+    const stale = hasExpiredMatch(assessment, current) && !hasExpiredMatch(assessment, clock);
+    const next = stale ? current : nextExpiry(assessment, current);
     if (next === null) return;
-    const t = setTimeout(() => setClock(Date.now()), Math.min(next - Date.now() + 50, 2 ** 31 - 1));
+    const t = setTimeout(
+      () => setClock(Date.now()),
+      stale ? 0 : Math.min(next - current + 50, 2 ** 31 - 1),
+    );
     return () => clearTimeout(t);
   }, [assessment, now, clock]);
 
@@ -239,9 +249,18 @@ export function ResultContent({
             {EXPIRED_BANNER}
           </h1>
           <div className="mt-4">
-            <Button size="lg" onClick={onRecheck} disabled={!onRecheck || rechecking}>
-              {rechecking ? 'Checking…' : 'Check again'}
-            </Button>
+            {canRecheck ? (
+              <Button size="lg" onClick={onRecheck} disabled={!onRecheck || rechecking}>
+                {rechecking ? 'Checking…' : 'Check again'}
+              </Button>
+            ) : (
+              <>
+                <p className="mb-3 text-small text-text-muted">{COPY.recheckUnavailable}</p>
+                <Button size="lg" onClick={onAgain}>
+                  Start a new check
+                </Button>
+              </>
+            )}
           </div>
           {recheckError ? (
             <p role="alert" className="mt-3 text-small text-risk-high">
