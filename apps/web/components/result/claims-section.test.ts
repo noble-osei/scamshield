@@ -108,7 +108,7 @@ describe('How to verify this yourself (AC-11)', () => {
 
   it('keeps source attribution beside each report channel', () => {
     const html = render(highAssessment({ category: 'job' }));
-    const panel = html.slice(html.indexOf('Ask or report here'));
+    const panel = html.slice(html.indexOf('Ask or report here'), html.indexOf('What to do now'));
     expect(text(panel)).toContain('Reported by news.example');
     expect(panel).toContain('href="https://www.news.example/story"');
     expect(panel).toContain('href="https://bank.example/security"');
