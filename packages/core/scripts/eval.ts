@@ -326,6 +326,9 @@ const { scored, degraded, unscored } = run;
 const durationS = Math.round((Date.now() - startedAt) / 1000);
 const metrics: EvalMetrics = computeMetrics(scored);
 const wrong = misclassified(scored);
+// Demo lines with `expectedClaims` (spec _root/0003 AC-13): which of them missed an expected claim.
+const withClaims = scored.filter((o) => o.missingClaims !== undefined);
+const claimMisses = withClaims.filter((o) => (o.missingClaims?.length ?? 0) > 0);
 
 if (values.json) {
   console.log(
@@ -342,6 +345,14 @@ if (values.json) {
               unscored: target.aggregateOnly
                 ? { count: unscored.length }
                 : { count: unscored.length, items: unscored },
+            }
+          : {}),
+        ...(!target.aggregateOnly && withClaims.length > 0
+          ? {
+              expectedClaims: {
+                checked: withClaims.length,
+                missing: claimMisses.map((o) => ({ id: o.id, claims: o.missingClaims })),
+              },
             }
           : {}),
         ...(values.live
@@ -437,16 +448,13 @@ if (values.json) {
   }
 }
 
-const claimMisses = scored.filter((o) => (o.missingClaims?.length ?? 0) > 0);
-if (!target.aggregateOnly) {
-  const withClaims = scored.filter((o) => o.missingClaims !== undefined);
-  if (withClaims.length > 0) {
-    console.log(
-      `\nExpected claims: ${withClaims.length - claimMisses.length}/${withClaims.length} items produced all of them`,
-    );
-    for (const o of claimMisses)
-      console.log(`  ${o.id.padEnd(14)} missing claims: ${o.missingClaims?.join(', ')}`);
-  }
+// Text report only: with --json the document must stay the only thing on stdout.
+if (!target.aggregateOnly && !values.json && withClaims.length > 0) {
+  console.log(
+    `\nExpected claims: ${withClaims.length - claimMisses.length}/${withClaims.length} items produced all of them`,
+  );
+  for (const o of claimMisses)
+    console.log(`  ${o.id.padEnd(14)} missing claims: ${o.missingClaims?.join(', ')}`);
 }
 
 if (target.set === 'demo' && (wrong.length > 0 || claimMisses.length > 0)) {
