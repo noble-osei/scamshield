@@ -95,25 +95,51 @@ spec [_root/0001](../../specs/_root/0001-link-intel.md) · code in `apps/web/lib
 
 ## Phase 3: links and screenshots
 
-### 6. Safe Browsing client · GA · needs a decision
+### 6. Safe Browsing client · GA
 Look up each link in Google Safe Browsing (Lookup API v4) and hand the result to the engine as the `safeBrowsing` fact it already understands. Results are cached for at most 30 minutes.
 **Done when:** a Safe Browsing listed test URL comes back `flagged` and the result is `high` with that link as evidence; a clean URL is `not-flagged`; a missing key, quota error or timeout gives `unavailable` (never an error and never a slower check than the link deadline); repeated lookups inside 30 minutes reuse the cache; the key never reaches the browser.
-- [ ] Design it (spec): `/architect safe browsing client`
+- [x] Design it (spec): [web/0004](../../specs/web/0004-safe-browsing-client.md)
+- [ ] Build it: `/develop safe browsing client`
+  - [ ] Core contract: threat type and expiry on link facts
+  - [ ] Lookup v4 client with caches, wired into link intel inside the deadline, live proof
+- [ ] Verify it: `/check verify safe browsing client`
+- [ ] Review it: `/check review safe browsing client`
+- [ ] Test it: `/test safe browsing client`
+spec [web/0004](../../specs/web/0004-safe-browsing-client.md) · code in `apps/web/lib/link-intel/`, `packages/core/src/types.ts`, `packages/core/src/schemas/assessment.ts`
 
-### 7. Image upload on the analyze route · GA · needs a decision
+### 7. Image upload on the analyze route · GA
 `POST /api/analyze` also accepts a multipart body with one `image`, so a screenshot can be checked. The image lives in memory only.
-**Done when:** PNG, JPG and WebP up to 5 MB are accepted, decided by the file's real bytes and not its name or declared type; anything else gets a `{ error }` with the right status; metadata (EXIF and the like) is stripped before the image goes anywhere; nothing is written to disk, storage or logs; the route keeps its Arcjet protection, and image checks meet p95 under 12 s or degrade honestly.
-- [ ] Design it (spec): `/architect screenshot pipeline` (shared with core features 3 and 4)
+**Done when:** PNG, JPG and WebP files up to 5 MB can be checked from the browser, which shrinks them before upload; the route itself accepts files up to 4 MB (bodies up to 4.2 MB, under Vercel's 4.5 MB limit) and refuses larger ones with `413`. Types are decided by the file's real bytes and not its name or declared type; anything else gets a `{ error }` with the right status; metadata (EXIF and the like) is stripped before the image goes anywhere; nothing is written to disk, storage or logs; the route keeps its Arcjet protection, and image checks meet p95 under 12 s or degrade honestly.
+- [x] Design it (spec): [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) (shared with core features 3 and 4)
+- [ ] Build it: `/develop image upload route` (spec build plan step 2)
+  - [ ] Multipart parse with size caps, byte sniffing
+  - [ ] `sharp` sanitize (orientation, 2048 px, WebP, no metadata), vision injected, new error codes
+- [ ] Verify it: `/check verify image upload route`
+- [ ] Review it: `/check review image upload route`
+- [ ] Test it: `/test image upload route`
+spec [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) · code in `apps/web/app/api/analyze/`, `apps/web/lib/engine/`
 
-### 8. Screenshot upload on the check page · needs a decision
+### 8. Screenshot upload on the check page
 Let people add a screenshot on `/check` the way they actually have one: drag and drop, paste from the clipboard, or the camera and photo picker on a phone. The screenshot button hidden in P2 comes back.
 **Done when:** on a phone and a laptop a visitor can add an image by each of the three ways, see a preview, remove it and submit; files over 5 MB or of the wrong type are refused before upload with a plain message; the scan state and errors work as for text; it meets the performance budget on throttled mobile.
-- [ ] Design it (spec): `/architect screenshot upload and evidence ui` (shared with feature 9)
+- [x] Design it (spec): [web/0003](../../specs/web/0003-screenshot-upload-evidence-ui.md) (shared with feature 9)
+- [ ] Build it: `/develop screenshot upload` (spec build plan steps 1 and 2)
+  - [ ] Button, picker, sniff and shrink, multipart submit, image handed to /result
+  - [ ] Drop and paste
+- [ ] Verify it: `/check verify screenshot upload`
+- [ ] Test it: `/test screenshot upload`
+spec [web/0003](../../specs/web/0003-screenshot-upload-evidence-ui.md) · code in `apps/web/components/check/`, `apps/web/lib/check/`
 
-### 9. Screenshot evidence boxes and link report card · needs a decision
+### 9. Screenshot evidence boxes and link report card
 On `/result`, draw each image flag's evidence box over the screenshot, and give each link its own report card: final destination as observed, domain age, look alike match, shortener and the Safe Browsing status with Google's attribution.
 **Done when:** boxes sit on the right part of the screenshot at every width, each one tied to its flag; the copy shown on `/result` is held in the browser only (not saved by the server, which processes the upload in memory per feature 7) and is gone when the tab closes; a Google sourced warning uses qualifying language ("suspected", "may be"), says protection isn't perfect and shows "Advisory provided by Google" with the advisory link, and no other warning shows that attribution.
-- [ ] Design it (spec): `/architect screenshot upload and evidence ui` (shared with feature 8)
+- [x] Design it (spec): [web/0003](../../specs/web/0003-screenshot-upload-evidence-ui.md) (shared with feature 8)
+- [ ] Build it: `/develop screenshot evidence` (spec build plan steps 3 and 4)
+  - [ ] Evidence boxes over the screenshot, numbered and linked to flag cards
+  - [ ] Link report card with the Safe Browsing line (needs spec web/0004)
+- [ ] Verify it: `/check verify screenshot evidence`
+- [ ] Test it: `/test screenshot evidence`
+spec [web/0003](../../specs/web/0003-screenshot-upload-evidence-ui.md) · code in `apps/web/components/result/`, `apps/web/lib/check/`
 
 ## Legend
 - **Next step** is the first unticked box. **needs a decision** means run `/architect` first.
