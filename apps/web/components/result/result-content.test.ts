@@ -188,4 +188,21 @@ describe('redirect copy (observed, not confirmed)', () => {
     expect(text(render(withLink(1, 'not a url')))).not.toContain('Redirects to');
     expect(text(render(withLink(1, undefined)))).not.toContain('Redirects to');
   });
+
+  it('shows the screenshot section, or the not shown note (spec web/0003, AC-8)', () => {
+    const image = { dataUrl: 'data:image/webp;base64,AAAA', width: 100, height: 50 };
+    const base = { content: OTP_CONTENT, assessment: highAssessment(), onAgain: () => {} };
+    const withImage = renderToStaticMarkup(createElement(ResultContent, { ...base, image }));
+    expect(withImage).toContain('Your screenshot');
+    expect(withImage).toContain('data:image/webp;base64,AAAA');
+    const omitted = renderToStaticMarkup(
+      createElement(ResultContent, { ...base, imageOmitted: true }),
+    );
+    expect(omitted).toContain('Your screenshot isn&#x27;t shown here, but it was checked.');
+  });
+
+  it('hides "What you sent" when only a screenshot was sent', () => {
+    const html = render(highAssessment({ flags: [] }), '');
+    expect(html).not.toContain('What you sent');
+  });
 });

@@ -14,6 +14,16 @@ export const COPY = {
   checking: 'Checking…',
   ghDomainAge: 'Domain age: not available for .gh addresses',
   domainAge: 'Domain age: not available',
+  addScreenshot: 'Add screenshot',
+  replaceScreenshot: 'Replace screenshot',
+  removeScreenshot: 'Remove screenshot',
+  dropHere: 'Drop your screenshot here',
+  imageTooBig: 'That image is over 5 MB. Try a smaller screenshot.',
+  imageWrongType: "That file isn't a PNG, JPEG or WebP image.",
+  imageUnreadable: "We couldn't open that image. Try another screenshot.",
+  imageStillTooBig: "We couldn't make that image small enough to send. Try a smaller screenshot.",
+  imagePreparing: 'Preparing your screenshot…',
+  imageOmitted: "Your screenshot isn't shown here, but it was checked.",
 } as const;
 
 export function cooldownMessage(seconds: number): string {

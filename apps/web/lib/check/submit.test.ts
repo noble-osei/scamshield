@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { COPY } from './copy';
 import { OTP_CONTENT, highAssessment } from './test-fixtures';
-import { buildRequestBody, parseRetryAfter, submitCheck } from './submit';
+import { buildFormData, buildRequestBody, parseRetryAfter, submitCheck } from './submit';
 
 const json = (body: unknown, init: ResponseInit = {}) =>
   new Response(JSON.stringify(body), {
@@ -101,5 +101,46 @@ describe('parseRetryAfter', () => {
     expect(parseRetryAfter('1.2')).toBe(2);
     expect(parseRetryAfter(null)).toBe(60);
     expect(parseRetryAfter('soon')).toBe(60);
+  });
+});
+
+describe('multipart submit with a screenshot (AC-6)', () => {
+  const image = new Blob([new Uint8Array(10)], { type: 'image/webp' });
+
+  it('builds FormData with image, text, category and region', () => {
+    const { form, text } = buildFormData(`  ${OTP_CONTENT} `, 'gh', 'message', image);
+    expect(text).toBe(OTP_CONTENT);
+    expect(form.get('text')).toBe(OTP_CONTENT);
+    expect(form.get('category')).toBe('message');
+    expect(form.get('region')).toBe('gh');
+    const file = form.get('image') as File;
+    expect(file.name).toBe('screenshot.webp');
+    expect(file.type).toBe('image/webp');
+  });
+
+  it('leaves text and category out when empty, and names a JPEG .jpg', () => {
+    const jpeg = new Blob([new Uint8Array(3)], { type: 'image/jpeg' });
+    const { form } = buildFormData('   ', 'global', undefined, jpeg);
+    expect(form.has('text')).toBe(false);
+    expect(form.has('category')).toBe(false);
+    expect((form.get('image') as File).name).toBe('screenshot.jpg');
+  });
+
+  it('posts FormData without a content-type header and returns the text sent', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(json(highAssessment()));
+    const r = await submitCheck('', 'gh', undefined, fetchImpl, undefined, image);
+    expect(r).toMatchObject({ ok: true, content: '' });
+    const [, init] = fetchImpl.mock.calls[0]!;
+    expect(init.body).toBeInstanceOf(FormData);
+    expect(init.headers).toBeUndefined();
+  });
+
+  it.each([
+    [422, 'image_unreadable', "We couldn't read that image."],
+    [503, 'ai_unavailable', 'Image checks are unavailable right now.'],
+  ])("shows the API's message on %i", async (status, code, message) => {
+    const fetchImpl = vi.fn().mockResolvedValue(json({ error: { code, message } }, { status }));
+    const r = await submitCheck('', 'gh', undefined, fetchImpl, undefined, image);
+    expect(r).toEqual({ ok: false, kind: 'http', status, message });
   });
 });

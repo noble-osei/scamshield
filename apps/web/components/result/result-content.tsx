@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { Assessment, ReportTo } from '@scamshield/core';
 import { COPY } from '../../lib/check/copy';
+import type { StoredImage } from '../../lib/check/storage';
 import { buildSegments } from '../../lib/check/highlights';
 import { channelAction, domainAgeText, hostOf, reportedBy } from '../../lib/check/report';
 import { cn } from '../../lib/utils';
@@ -60,11 +61,16 @@ export function ResultContent({
   assessment,
   onAgain,
   focusHeading = false,
+  image,
+  imageOmitted = false,
 }: {
   content: string;
   assessment: Assessment;
   onAgain: () => void;
   focusHeading?: boolean;
+  /** The shrunk screenshot from this tab, already validated. Boxes come in a later step. */
+  image?: StoredImage;
+  imageOmitted?: boolean;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [pulseId, setPulseId] = useState<number | null>(null);
@@ -127,33 +133,56 @@ export function ResultContent({
         ) : null}
       </section>
 
-      <section aria-labelledby="content-heading">
-        <h2 id="content-heading" className="mb-3 text-h3 font-medium">
-          What you sent
-        </h2>
-        <p
-          data-testid="content"
-          className="elevated whitespace-pre-wrap break-words rounded-card p-4 font-mono text-code text-text"
-        >
-          {segments.map((seg, i) =>
-            seg.mark ? (
-              <EvidenceMark key={i} severity={seg.mark.severity} className={styles.sweep}>
-                <button
-                  type="button"
-                  aria-label={`${seg.text} (flagged: ${seg.mark.title})`}
-                  onClick={() => jumpTo(seg.mark.flagIndex)}
-                  style={{ ['--i' as string]: markCount++ }}
-                  className="cursor-pointer text-left"
-                >
-                  {seg.text}
-                </button>
-              </EvidenceMark>
-            ) : (
-              <span key={i}>{seg.text}</span>
-            ),
-          )}
+      {image ? (
+        <section aria-labelledby="screenshot-heading">
+          <h2 id="screenshot-heading" className="mb-3 text-h3 font-medium">
+            Your screenshot
+          </h2>
+          {/* A data URL from this tab, validated as WebP/JPEG base64; next/image adds nothing here. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={image.dataUrl}
+            width={image.width}
+            height={image.height}
+            alt="The screenshot you sent"
+            className="elevated block h-auto max-h-[70vh] w-auto max-w-full rounded-card"
+          />
+        </section>
+      ) : imageOmitted ? (
+        <p data-testid="image-omitted" className="text-small text-text-muted">
+          {COPY.imageOmitted}
         </p>
-      </section>
+      ) : null}
+
+      {content ? (
+        <section aria-labelledby="content-heading">
+          <h2 id="content-heading" className="mb-3 text-h3 font-medium">
+            What you sent
+          </h2>
+          <p
+            data-testid="content"
+            className="elevated whitespace-pre-wrap break-words rounded-card p-4 font-mono text-code text-text"
+          >
+            {segments.map((seg, i) =>
+              seg.mark ? (
+                <EvidenceMark key={i} severity={seg.mark.severity} className={styles.sweep}>
+                  <button
+                    type="button"
+                    aria-label={`${seg.text} (flagged: ${seg.mark.title})`}
+                    onClick={() => jumpTo(seg.mark.flagIndex)}
+                    style={{ ['--i' as string]: markCount++ }}
+                    className="cursor-pointer text-left"
+                  >
+                    {seg.text}
+                  </button>
+                </EvidenceMark>
+              ) : (
+                <span key={i}>{seg.text}</span>
+              ),
+            )}
+          </p>
+        </section>
+      ) : null}
 
       {assessment.flags.length > 0 ? (
         <section aria-labelledby="flags-heading">

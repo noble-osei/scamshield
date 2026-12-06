@@ -1,8 +1,11 @@
 import { MAX_CHARS } from './constants';
 
-/** The input can be sent: something to check, and not over the limit (AC-1). */
-export function isSubmittable(text: string): boolean {
-  return text.trim().length > 0 && text.length <= MAX_CHARS;
+/**
+ * The input can be sent: something to check, and not over the limit (AC-1). With a screenshot the
+ * text is optional (spec web/0003, AC-6) but still can't be over the limit.
+ */
+export function isSubmittable(text: string, hasImage = false): boolean {
+  return (hasImage || text.trim().length > 0) && text.length <= MAX_CHARS;
 }
 
 /**

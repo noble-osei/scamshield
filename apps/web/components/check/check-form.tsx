@@ -1,18 +1,20 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowRight, LoaderCircle } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { ArrowRight, ImagePlus, LoaderCircle, X } from 'lucide-react';
 import type { AssessmentCategory } from '@scamshield/core';
 import {
   COUNT_FROM,
   MAX_CHARS,
   CATEGORIES,
+  IMAGE_ACCEPT,
   STEP_MS,
   type RegionOption,
 } from '../../lib/check/constants';
 import { COPY, cooldownMessage } from '../../lib/check/copy';
 import { isSubmittable, secondsLeft, shouldAutoSubmit } from '../../lib/check/limits';
+import type { PreparedImage } from '../../lib/check/image';
 import { guessRegion } from '../../lib/check/region';
 import { loadSavedRegion, saveRegion, saveResult, takeHandoff } from '../../lib/check/storage';
 import { submitCheck } from '../../lib/check/submit';
@@ -23,6 +25,11 @@ import { Textarea } from '../ui/textarea';
 import styles from './check.module.css';
 
 type Status = 'idle' | 'submitting';
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export function CheckForm({ regions }: { regions: RegionOption[] }) {
   const router = useRouter();
@@ -35,11 +42,25 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [now, setNow] = useState(0);
   const [step, setStep] = useState(0);
+  const [image, setImage] = useState<PreparedImage | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const addToken = useRef(0);
+  // True from submit until the check fails, so a paste can't swap the image mid request.
+  const submitting = useRef(false);
   const started = useRef(false);
   const inflight = useRef<AbortController | null>(null);
 
   const run = useCallback(
-    async (raw: string, regionCode: string, cat: AssessmentCategory | null) => {
+    async (
+      raw: string,
+      regionCode: string,
+      cat: AssessmentCategory | null,
+      img: PreparedImage | null = null,
+    ) => {
+      submitting.current = true;
       setError(null);
       setSubmitted(raw.trim());
       setStep(0);
@@ -53,14 +74,21 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
         cat ?? undefined,
         undefined,
         controller.signal,
+        img?.blob,
       );
       // The visitor left /check (or started another check): drop this answer.
       if (controller.signal.aborted) return;
       if (result.ok) {
-        saveResult(result.content, result.assessment);
+        saveResult(
+          result.content,
+          result.assessment,
+          undefined,
+          img ? { dataUrl: img.dataUrl, width: img.width, height: img.height } : undefined,
+        );
         router.push('/result');
         return;
       }
+      submitting.current = false;
       setStatus('idle');
       if (result.kind === 'http' && result.status === 429 && result.retryAfterSeconds) {
         const t = Date.now();
@@ -124,15 +152,73 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
     return () => clearInterval(t);
   }, [status]);
 
+  // The image code (sniff, shrink, re-encode) loads only now, so /check's first bundle stays small
+  // (spec web/0003, AC-7). A newer pick replaces an older one still being prepared (AC-3).
+  const addFile = useCallback(async (file: File) => {
+    if (submitting.current) return;
+    const token = ++addToken.current;
+    setImageError(null);
+    setPreparing(true);
+    try {
+      const { prepareImage } = await import('../../lib/check/image');
+      const result = await prepareImage(file);
+      if (token !== addToken.current) return;
+      if (result.ok) setImage(result.image);
+      else setImageError(result.message);
+    } catch {
+      if (token === addToken.current) setImageError(COPY.imageUnreadable);
+    } finally {
+      if (token === addToken.current) setPreparing(false);
+    }
+  }, []);
+
+  // Pasting an image anywhere on the page adds it (AC-2). Pasting text is left alone.
+  useEffect(() => {
+    function onPaste(e: ClipboardEvent) {
+      const file = Array.from(e.clipboardData?.files ?? []).find((f) =>
+        f.type.startsWith('image/'),
+      );
+      if (!file) return;
+      e.preventDefault();
+      void addFile(file);
+    }
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  }, [addFile]);
+
+  const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
+  function onDragOver(e: DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    setDragging(true);
+  }
+  function onDragLeave(e: DragEvent) {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+  }
+  function onDrop(e: DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer.files[0];
+    if (file) void addFile(file);
+  }
+  function removeImage() {
+    addToken.current++;
+    setPreparing(false);
+    setImage(null);
+    setImageError(null);
+  }
+
   const length = value.length;
   const tooLong = length > MAX_CHARS;
   const cooldown = secondsLeft(cooldownUntil, now);
-  const blocked = !isSubmittable(value) || cooldown > 0 || status === 'submitting';
+  const blocked =
+    !isSubmittable(value, image !== null) || preparing || cooldown > 0 || status === 'submitting';
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (blocked) return;
-    void run(value, region, category);
+    void run(value, region, category, image);
   }
 
   if (status === 'submitting') {
@@ -140,9 +226,19 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
       <div className="flex flex-col gap-4" data-state="submitting">
         <div className={cn(styles.scanWrap, 'elevated rounded-panel p-4')}>
           <span aria-hidden="true" className={styles.scanLine} />
-          <p className="max-h-64 overflow-hidden whitespace-pre-wrap break-words font-mono text-code text-text">
-            {submitted}
-          </p>
+          {image ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={image.dataUrl}
+              alt=""
+              className="mb-3 max-h-48 w-auto max-w-full rounded-control"
+            />
+          ) : null}
+          {submitted ? (
+            <p className="max-h-64 overflow-hidden whitespace-pre-wrap break-words font-mono text-code text-text">
+              {submitted}
+            </p>
+          ) : null}
         </div>
         <ol className="flex flex-wrap gap-x-4 gap-y-1 text-small" aria-hidden="true">
           {COPY.steps.map((label, i) => (
@@ -177,16 +273,91 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
         <label htmlFor="check-input" className="text-small font-medium text-text">
           Message, link or email to check
         </label>
-        <Textarea
-          id="check-input"
-          rows={8}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          placeholder="Paste a message, link or email you're unsure about"
-          aria-invalid={tooLong || undefined}
-          aria-describedby="check-count"
-          className="min-h-48"
-        />
+        <div
+          data-dragging={dragging || undefined}
+          onDragOver={onDragOver}
+          onDragEnter={onDragOver}
+          onDragLeave={onDragLeave}
+          onDrop={onDrop}
+          className={cn(
+            'relative flex flex-col gap-3 rounded-card',
+            dragging && 'outline-2 -outline-offset-2 outline-dashed outline-accent',
+          )}
+        >
+          <Textarea
+            id="check-input"
+            rows={8}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder="Paste a message, link or email you're unsure about"
+            aria-invalid={tooLong || undefined}
+            aria-describedby="check-count"
+            className="min-h-48"
+          />
+          {dragging ? (
+            <p
+              aria-hidden="true"
+              className="absolute inset-0 grid place-items-center rounded-card bg-bg/80 text-body font-medium text-text"
+            >
+              {COPY.dropHere}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-3">
+            <input
+              ref={fileInput}
+              type="file"
+              accept={IMAGE_ACCEPT}
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void addFile(file);
+              }}
+            />
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => fileInput.current?.click()}
+              disabled={preparing}
+            >
+              <ImagePlus aria-hidden="true" strokeWidth={1.5} />
+              {image ? COPY.replaceScreenshot : COPY.addScreenshot}
+            </Button>
+            {preparing ? (
+              <p role="status" className="text-small text-text-muted">
+                {COPY.imagePreparing}
+              </p>
+            ) : null}
+            {image && !preparing ? (
+              <div className="flex items-center gap-3" data-testid="screenshot-chip">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={image.dataUrl}
+                  alt="Your screenshot"
+                  width={48}
+                  height={48}
+                  className="size-12 rounded-control border border-border object-cover"
+                />
+                <span className="text-small text-text-muted">{formatBytes(image.size)}</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={removeImage}
+                  aria-label={COPY.removeScreenshot}
+                >
+                  <X aria-hidden="true" strokeWidth={1.5} />
+                </Button>
+              </div>
+            ) : null}
+          </div>
+          {imageError ? (
+            <p role="alert" className="text-small text-risk-high">
+              {imageError}
+            </p>
+          ) : null}
+        </div>
         <p
           id="check-count"
           role="status"
