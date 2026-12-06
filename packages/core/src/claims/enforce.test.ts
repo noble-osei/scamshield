@@ -112,9 +112,25 @@ describe('enforceAiClaim', () => {
     'It was named in an official warning.',
     'The Securities and Exchange Commission published a list that includes it.',
     'See the official advisory.',
+    'Acme appears in a warning from the Securities and Exchange Commission.',
+    'It is on a notice from the Cyber Security Authority.',
   ])('drops an AI paraphrase of an official notice (kind other): %s', (text) => {
     expect(enforceAiClaim(ai({ text }), official)).toBeNull();
     expect(enforceAiClaim(ai({ text: 'Fine offer', note: text }), official)).toBeNull();
+  });
+  it('takes full issuer names from the region pack, in text and note', () => {
+    const issuers = ['Bank of Ghana', 'Securities and Exchange Commission, Ghana'];
+    for (const text of [
+      'Acme appears in a warning from the Bank of Ghana.',
+      'A notice issued by the Securities and Exchange Commission names it.',
+    ]) {
+      expect(enforceAiClaim(ai({ text }), official, issuers)).toBeNull();
+      expect(enforceAiClaim(ai({ text: 'Fine offer', note: text }), official, issuers)).toBeNull();
+    }
+    // Without the issuer the "Bank of Ghana" case is ordinary wording the built-ins don't know.
+    expect(
+      enforceAiClaim(ai({ text: 'Acme appears in a warning from the Bank of Ghana.' }), official),
+    ).not.toBeNull();
   });
   it('keeps ordinary AI claims that merely mention a list or a notice', () => {
     expect(

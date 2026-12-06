@@ -120,7 +120,8 @@ export function buildDeterministicClaims(ctx: ClaimContext): KindedClaim[] {
  */
 export function buildClaims(ctx: ClaimContext): Claim[] {
   const official = officialSourceUrls(ctx.region);
-  const ai = (ctx.review?.claims ?? []).flatMap((c) => enforceAiClaim(c, official) ?? []);
+  const issuers = ctx.region?.officialLists.map((l) => l.issuer) ?? [];
+  const ai = (ctx.review?.claims ?? []).flatMap((c) => enforceAiClaim(c, official, issuers) ?? []);
   return mergeClaims(buildDeterministicClaims(ctx), ai).map((c) => ({
     text: c.text,
     status: c.status,

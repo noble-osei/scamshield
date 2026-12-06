@@ -215,6 +215,19 @@ describe('buildClaims: merge and enforcement', () => {
     ]);
   });
 
+  it('uses the region pack issuer names: a full issuer after a notice word is dropped', () => {
+    const r = review([
+      {
+        text: 'Acme appears in a warning from the Securities and Exchange Commission.',
+        status: 'suspicious',
+        note: '',
+        kind: 'other',
+      },
+      { text: 'Pays GH₵3000 a month.', status: 'unverifiable', note: '', kind: 'other' },
+    ]);
+    expect(buildClaims(ctx({ review: r })).map((c) => c.text)).toEqual(['Pays GH₵3000 a month.']);
+  });
+
   it('an AI official-list claim never survives: only deterministic (a) says a name is on an official list', () => {
     const r = review([
       {

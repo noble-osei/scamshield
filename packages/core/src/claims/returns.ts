@@ -31,7 +31,10 @@ export function maxMonthlyPercent(raw: string): number | undefined {
     const end = m.index + m[0].length;
     const next = matches[i + 1]?.index ?? text.length;
     // The words after the percentage up to the next one say its period; "Annual 12%" puts it before.
-    const after = text.slice(end, Math.min(next, end + 45)).split(/[.;\n]/, 1)[0] ?? '';
+    // A period word that prefixes the next percentage ("Annual 12%, monthly 2%") is not this one's.
+    let gap = text.slice(end, next);
+    if (next < text.length) gap = gap.replace(BEFORE_PERIOD, '');
+    const after = gap.slice(0, 45).split(/[.;\n]/, 1)[0] ?? '';
     // A period word right before the percentage ("Annual 12%"); words further back belong to the previous one.
     const before = BEFORE_PERIOD.exec(text.slice(Math.max(0, m.index - 14), m.index))?.[1];
     const period = PERIOD.exec(after)?.[1] ?? before;
