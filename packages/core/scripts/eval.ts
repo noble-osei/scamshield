@@ -1,6 +1,6 @@
-// Eval runner. Usage (from the repo root): pnpm eval:dev [--demo | --holdout] [--live [--rpm N]] [--json]
+// Eval runner. Usage (from the repo root): pnpm eval:dev [--demo | --holdout] [--live [--rpm N]] [--images --live] [--json]
 // Offline by default: no key, no network. Never tune against --holdout (aggregates only).
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -10,13 +10,24 @@ import {
   AiAssessError,
   createAiAssessor,
   createGoogleGenerate,
+  createGoogleVisionGenerate,
+  createThrottle,
+  createTranscriber,
+  withRetry,
   loadCoreCatalog,
   loadRegionPack,
   ModelNotFoundError,
   withFreeTierLimits,
+  type ImageTranscriber,
+  type VisionGenerateFn,
 } from '../src/index.ts';
 import {
   computeMetrics,
+  assertImageModeForScreenshots,
+  fixtureHashes,
+  FIXTURE_IMAGE_DIR,
+  IMAGE_EVAL_FILES,
+  preflightImages,
   EvalUsageError,
   misclassified,
   parseEvalJsonl,
@@ -76,6 +87,7 @@ const { values } = parseArgs({
     demo: { type: 'boolean', default: false },
     holdout: { type: 'boolean', default: false },
     live: { type: 'boolean', default: false },
+    images: { type: 'boolean', default: false },
     offline: { type: 'boolean', default: false },
     json: { type: 'boolean', default: false },
     file: { type: 'string' },
@@ -83,10 +95,19 @@ const { values } = parseArgs({
   },
 });
 if (values.live && values.offline) fail('Use only one of --live and --offline.');
+if (values.images && !values.live)
+  fail(
+    '--images needs --live: screenshots are read by the real vision model, so there is no offline run.',
+  );
 
 let target;
 try {
-  target = resolveEvalTarget({ demo: values.demo, holdout: values.holdout, file: values.file });
+  target = resolveEvalTarget({
+    demo: values.demo,
+    holdout: values.holdout,
+    file: values.file,
+    images: values.images,
+  });
 } catch (err) {
   if (err instanceof EvalUsageError) fail(err.message);
   throw err;
@@ -110,6 +131,44 @@ try {
     1,
   );
 }
+try {
+  assertImageModeForScreenshots(items, values.images);
+} catch (err) {
+  if (err instanceof EvalUsageError) fail(err.message);
+  throw err;
+}
+
+// Live image eval uploads bytes as they are: only our synthetic fixtures may go out, and each must
+// match the hash stored with its record (exit 2 otherwise).
+if (values.images && values.live) {
+  try {
+    const fixtureItems = Object.values(IMAGE_EVAL_FILES).flatMap((file) =>
+      parseEvalJsonl(readFileSync(join(root, file), 'utf8'), file),
+    );
+    const imagesReal = realpathSync(join(evalDir, FIXTURE_IMAGE_DIR));
+    preflightImages(items, {
+      fixtures: fixtureHashes(fixtureItems),
+      read: (p) => new Uint8Array(readFileSync(join(evalDir, p))),
+      contained: (p) => {
+        try {
+          const rel = relative(imagesReal, realpathSync(join(evalDir, p)));
+          return !rel.startsWith('..') && resolve(rel) !== rel;
+        } catch {
+          return false;
+        }
+      },
+      withhold: target.aggregateOnly,
+    });
+  } catch (err) {
+    if (err instanceof EvalUsageError)
+      fail(
+        target.aggregateOnly
+          ? 'A screenshot was refused (details withheld by design).'
+          : err.message,
+      );
+    throw err;
+  }
+}
 
 // Live mode: this script (not core src/) reads the env and injects the assessor.
 const rpm = values.rpm === undefined ? DEFAULT_RPM : Number(values.rpm);
@@ -119,10 +178,13 @@ interface LiveStats {
   requestsRetried: number;
   fatal?: ModelNotFoundError;
   lastError?: string;
+  /** Distinct vision-call failure kinds (class or HTTP status), never content. */
+  visionErrors: Set<string>;
   degradedItems: { id: string; reason: string }[];
 }
-const live: LiveStats = { requestsRetried: 0, degradedItems: [] };
+const live: LiveStats = { requestsRetried: 0, degradedItems: [], visionErrors: new Set() };
 let ai = unavailableAi;
+let vision: ImageTranscriber | undefined;
 let mode = 'offline';
 let model: string | undefined;
 if (values.live) {
@@ -130,8 +192,10 @@ if (values.live) {
   model = process.env.AI_MODEL;
   if (!apiKey?.trim() || !model?.trim())
     fail('--live needs GOOGLE_GENERATIVE_AI_API_KEY and AI_MODEL in the environment.');
+  // A screenshot costs two calls (read, then assess), so each gets half the budget.
+  const callRpm = values.images ? rpm / 2 : rpm;
   const paced = withFreeTierLimits(createGoogleGenerate({ apiKey, model, maxRetries: 0 }), {
-    rpm,
+    rpm: callRpm,
     now: Date.now,
     sleep,
     model,
@@ -172,7 +236,44 @@ if (values.live) {
       return result.review;
     },
   };
-  mode = 'live';
+  if (values.images) {
+    const readImage = createGoogleVisionGenerate({ apiKey, model, maxRetries: 0 });
+    const wait = createThrottle({ rpm: callRpm, now: Date.now, sleep });
+    const pacedVision: VisionGenerateFn = (args) =>
+      withRetry(
+        async () => {
+          await wait(args.abortSignal);
+          try {
+            return await readImage(args);
+          } catch (err) {
+            const f = classifyProviderError(err);
+            live.lastError = f.status
+              ? `HTTP ${f.status} (${f.kind})`
+              : err instanceof Error
+                ? err.name
+                : 'error';
+            live.visionErrors.add(live.lastError);
+            throw err;
+          }
+        },
+        {
+          sleep,
+          model: model as string,
+          onRetry: (e) => {
+            live.requestsRetried += 1;
+            console.error(
+              `  retry ${e.attempt}/3 in ${(e.delayMs / 1000).toFixed(1)}s (HTTP ${e.failure.status ?? '?'})`,
+            );
+          },
+        },
+        args.abortSignal,
+      ).catch((err: unknown) => {
+        if (err instanceof ModelNotFoundError) live.fatal = err;
+        throw err;
+      });
+    vision = createTranscriber({ generate: pacedVision, timeoutMs: 15 * 60_000 });
+  }
+  mode = values.images ? 'live+images' : 'live';
   console.error(`Live eval: model ${model}, ${rpm} requests/minute (${items.length} items)`);
 }
 
@@ -186,6 +287,14 @@ try {
     ai,
     urlIntel: quietUrlIntel,
     loadImage,
+    vision,
+    imageOnly: values.images,
+    afterUnscored: values.live
+      ? () => {
+          // A missing vision model would fail every remaining screenshot: stop before the next request.
+          if (live.fatal) fail(live.fatal.message, 1);
+        }
+      : undefined,
     afterItem: values.live
       ? (item) => {
           if (live.fatal) fail(live.fatal.message, 1);
@@ -213,7 +322,7 @@ try {
     1,
   );
 }
-const { scored, degraded } = run;
+const { scored, degraded, unscored } = run;
 const durationS = Math.round((Date.now() - startedAt) / 1000);
 const metrics: EvalMetrics = computeMetrics(scored);
 const wrong = misclassified(scored);
@@ -227,6 +336,14 @@ if (values.json) {
         mode,
         ...(model ? { model } : {}),
         degraded,
+        // Screenshots the pipeline refused (excluded from the metrics). Holdout: the count only.
+        ...(values.images
+          ? {
+              unscored: target.aggregateOnly
+                ? { count: unscored.length }
+                : { count: unscored.length, items: unscored },
+            }
+          : {}),
         ...(values.live
           ? {
               live: {
@@ -290,6 +407,20 @@ if (values.json) {
   console.log(
     `\nExpected-flag recall: ${fr.recall === null ? 'n/a' : `${(fr.recall * 100).toFixed(1)}%`} (${fr.found}/${fr.expected} flags, ${fr.itemsWithFlags} items)`,
   );
+
+  if (metrics.boxHits) {
+    console.log(
+      `\nBox hits (predicted box centre inside the expected region): ${rateText(metrics.boxHits)}`,
+    );
+  }
+  if (values.images && unscored.length > 0) {
+    console.log(
+      `\nNOT SCORED: ${unscored.length} of ${items.length} screenshots got no verdict (left out of every number above).`,
+    );
+    if (!target.aggregateOnly) for (const u of unscored) console.log(`  ${u.id}: ${u.reason}`);
+    if (live.visionErrors.size > 0)
+      console.log(`  vision call errors: ${[...live.visionErrors].join('; ')}`);
+  }
 
   if (target.aggregateOnly) {
     console.log('\nHoldout run: aggregate numbers only (no per-item details by design).');

@@ -1,6 +1,8 @@
 import {
   analyze as coreAnalyze,
   ImageUnreadableError,
+  SCREENSHOT_NOT_READ_LINE,
+  SCREENSHOT_UNREADABLE_LINE,
   TranscriptionFailedError,
   type AiAssessor,
   type AnalyzeDeps,
@@ -12,6 +14,7 @@ import {
 import type { AiOutcome } from '../../../lib/engine/assessor';
 import { trackAssessor } from '../../../lib/engine/assessor';
 import { sanitizeImage, sniffImageType } from '../../../lib/engine/image';
+import { imageLimiter, type ConcurrencyLimiter } from '../../../lib/engine/limiter';
 import type { Guard } from './guard';
 import { readMultipart } from './multipart';
 import {
@@ -31,6 +34,8 @@ export interface AnalyzeHandlerDeps {
   getAssessor: (kind?: 'text' | 'image') => AiAssessor | undefined;
   /** Reads a screenshot into text segments. Without it an image check cannot be read (AC-9). */
   getTranscriber?: () => ImageTranscriber | undefined;
+  /** Caps concurrent image sanitizing (2 per instance, 2 s wait). Tests inject a fake. */
+  imageLimiter?: ConcurrencyLimiter;
   /** Network link facts (redirects, domain age). Optional: without it core still checks every link offline. */
   urlIntel?: AnalyzeDeps['urlIntel'];
   analyze?: typeof coreAnalyze;
@@ -58,7 +63,14 @@ interface LogMeta {
   imageBytes?: number;
   imageWidth?: number;
   imageHeight?: number;
-  imageOutcome?: 'read' | 'unreadable' | 'transcription_failed' | 'too_large' | 'bad_type';
+  /** How the request ended, apart from how the screenshot was read (`transcription`). */
+  imageOutcome?:
+    'answered' | 'unreadable' | 'transcription_failed' | 'too_large' | 'bad_type' | 'busy';
+  /**
+   * How reading the screenshot went. `failed` and `unreadable` can still end in a 200 when pasted text
+   * carried the answer. `skipped`: the request was refused before any reading.
+   */
+  transcription?: 'read' | 'unreadable' | 'failed' | 'skipped';
   arcjetError?: 'key_rejected' | 'config' | 'transient';
   errorName?: string;
 }
@@ -152,6 +164,7 @@ export function createAnalyzeHandler(deps: AnalyzeHandlerDeps) {
       if (!form.ok) {
         if (form.code === 'payload_too_large') {
           meta.imageOutcome = 'too_large';
+          meta.transcription = 'skipped';
           return errorResponse('payload_too_large', IMAGE_ERROR_MESSAGE.payload_too_large);
         }
         return errorResponse('invalid_input', ERROR_MESSAGE.invalid_input, { issues: form.issues });
@@ -197,11 +210,19 @@ export function createAnalyzeHandler(deps: AnalyzeHandlerDeps) {
     let image: { mimeType: string; data: Uint8Array<ArrayBuffer> } | undefined;
     if (upload) {
       meta.imageBytes = upload.byteLength;
+      meta.transcription = 'skipped';
       if (!sniffImageType(upload)) {
         meta.imageOutcome = 'bad_type';
         return errorResponse('unsupported_media_type', IMAGE_ERROR_MESSAGE.unsupported_media_type);
       }
-      const clean = await sanitizeImage(upload);
+      // Only a few images are re-encoded at once. A request that waits too long is turned away.
+      const bytes = upload;
+      const slot = await (deps.imageLimiter ?? imageLimiter).run(() => sanitizeImage(bytes));
+      if (!slot.ok) {
+        meta.imageOutcome = 'busy';
+        return errorResponse('ai_unavailable', ERROR_MESSAGE.ai_unavailable);
+      }
+      const clean = slot.value;
       if (!clean.ok) {
         meta.imageOutcome = 'bad_type';
         return errorResponse('unsupported_media_type', IMAGE_ERROR_MESSAGE.unsupported_media_type);
@@ -242,15 +263,25 @@ export function createAnalyzeHandler(deps: AnalyzeHandlerDeps) {
           ...(image ? { vision: deps.getTranscriber?.() } : {}),
         },
       );
-      if (image) meta.imageOutcome = 'read';
+      if (image) {
+        meta.imageOutcome = 'answered';
+        // Core says in `unverified` when it dropped the screenshot, so the log follows its decision.
+        meta.transcription = assessment.unverified.includes(SCREENSHOT_NOT_READ_LINE)
+          ? 'failed'
+          : assessment.unverified.includes(SCREENSHOT_UNREADABLE_LINE)
+            ? 'unreadable'
+            : 'read';
+      }
     } catch (err) {
       // Core throws these for image only input. With pasted text it answers on the text itself.
       if (err instanceof ImageUnreadableError) {
         meta.imageOutcome = 'unreadable';
+        meta.transcription = 'unreadable';
         return errorResponse('image_unreadable', ERROR_MESSAGE.image_unreadable);
       }
       if (err instanceof TranscriptionFailedError) {
         meta.imageOutcome = 'transcription_failed';
+        meta.transcription = 'failed';
         return errorResponse('ai_unavailable', ERROR_MESSAGE.ai_unavailable);
       }
       throw err;

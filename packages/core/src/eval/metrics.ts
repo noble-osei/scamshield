@@ -1,4 +1,5 @@
 import type { AssessmentCategory, RiskLevel } from '../schemas/common';
+import type { NormalizedBox } from '../types';
 
 export const RISK_LEVELS = ['low', 'suspicious', 'high'] as const satisfies readonly RiskLevel[];
 
@@ -11,6 +12,17 @@ export interface EvalOutcome {
   expectedFlags: readonly string[];
   /** indicatorIds of result.flags. */
   firedFlags: readonly string[];
+  /** Screenshot items only: one entry per expected region, true when a predicted box hit it. */
+  boxHits?: readonly boolean[];
+}
+
+/** A box hit (spec _root/0002 AC-13): the predicted box's centre lies inside the expected region. */
+export function boxHit(predicted: NormalizedBox, region: NormalizedBox): boolean {
+  const cx = predicted[0] + predicted[2] / 2;
+  const cy = predicted[1] + predicted[3] / 2;
+  return (
+    cx >= region[0] && cx <= region[0] + region[2] && cy >= region[1] && cy <= region[1] + region[3]
+  );
 }
 
 /** matrix[expected][got] */
@@ -37,6 +49,8 @@ export interface EvalMetrics {
   /** Expected `suspicious`, scored `high`. */
   overWarned: number;
   flagRecall: { found: number; expected: number; recall: number | null; itemsWithFlags: number };
+  /** Screenshot items: expected regions that a predicted box hit. Absent for text-only runs. */
+  boxHits?: Rate;
 }
 
 const rate = (correct: number, total: number): Rate => ({
@@ -91,8 +105,16 @@ export function flagRecall(outcomes: readonly EvalOutcome[]): EvalMetrics['flagR
   return { found, expected, recall: expected === 0 ? null : found / expected, itemsWithFlags };
 }
 
+export function boxHitRate(outcomes: readonly EvalOutcome[]): Rate | undefined {
+  const hits = outcomes.flatMap((o) => o.boxHits ?? []);
+  return outcomes.some((o) => o.boxHits !== undefined)
+    ? rate(hits.filter(Boolean).length, hits.length)
+    : undefined;
+}
+
 export function computeMetrics(outcomes: readonly EvalOutcome[]): EvalMetrics {
   const confusion = confusionMatrix(outcomes);
+  const boxHits = boxHitRate(outcomes);
   return {
     total: outcomes.length,
     overall: accuracy(outcomes),
@@ -103,6 +125,7 @@ export function computeMetrics(outcomes: readonly EvalOutcome[]): EvalMetrics {
     underWarned: confusion.high.suspicious,
     overWarned: confusion.suspicious.high,
     flagRecall: flagRecall(outcomes),
+    ...(boxHits ? { boxHits } : {}),
   };
 }
 
