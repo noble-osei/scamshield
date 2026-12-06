@@ -89,6 +89,8 @@ function buildLinks(
   });
 }
 
+export const SCREENSHOT_UNREADABLE_LINE =
+  "We couldn't make out the text in the screenshot, so only the pasted text was checked.";
 const MIN_TRANSCRIPT_CHARS = 3;
 export const SCREENSHOT_NOT_READ_LINE =
   'We could not read the screenshot, so only the pasted text was checked.';
@@ -254,6 +256,7 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
   // transcript together. The image goes no further (it is not sent to the assessor).
   let transcript: ImageTranscript | undefined;
   let transcriptionFailed = false;
+  let screenshotUnreadable = false;
   if (input.image) {
     try {
       if (!deps.vision) throw new TranscriptionFailedError();
@@ -267,7 +270,11 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
     const segments = transcript.segments.filter((s) => s.text.trim());
     transcript = { ...transcript, segments, text: segments.map((s) => s.text).join('\n') };
     if (!transcript.readable || transcript.text.trim().length < MIN_TRANSCRIPT_CHARS) {
-      throw new ImageUnreadableError();
+      // Image only: an error, because a verdict on nothing would look like reassurance. With
+      // pasted text, check that text normally and say the screenshot could not be read.
+      if (!pasted.trim()) throw new ImageUnreadableError();
+      transcript = undefined;
+      screenshotUnreadable = true;
     }
   }
   const transcriptStart = pasted ? pasted.length + 2 : 0;
@@ -355,6 +362,7 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
   }
   if (degraded) unverified.push('The AI review was not available, so only automatic checks ran.');
   if (transcriptionFailed) unverified.push(SCREENSHOT_NOT_READ_LINE);
+  if (screenshotUnreadable) unverified.push(SCREENSHOT_UNREADABLE_LINE);
 
   const now = deps.now?.() ?? new Date();
   return AssessmentSchema.parse({

@@ -4,7 +4,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { AiAssessError } from './ai/assessor';
-import { analyze, LOW_RISK_LINE, SCREENSHOT_NOT_READ_LINE, type AnalyzeInput } from './analyze';
+import {
+  analyze,
+  LOW_RISK_LINE,
+  SCREENSHOT_NOT_READ_LINE,
+  SCREENSHOT_UNREADABLE_LINE,
+  type AnalyzeInput,
+} from './analyze';
 import { loadCoreCatalog, loadRegionPack } from './catalog/loaders';
 import { AssessmentSchema } from './schemas/assessment';
 import {
@@ -972,6 +978,34 @@ describe('analyze: screenshots (spec _root/0002)', () => {
     expect(a.flags.length).toBeGreaterThan(0);
     expect(a.flags.some((f) => f.evidence.some((e) => e.kind === 'image'))).toBe(true);
   });
+
+  it.each([
+    ['readable false', transcriptOf([seg('Some text here', [0, 0, 1, 1])], false)],
+    ['fewer than 3 characters', transcriptOf([seg(' a ', [0, 0, 1, 1])])],
+  ])(
+    'with pasted text, an unreadable image does not throw: checks the text with the assessor and says so (%s)',
+    async (_n, t) => {
+      let seen: string | undefined;
+      const ai: AiAssessor = {
+        async assess(req) {
+          seen = req.text;
+          return review();
+        },
+      };
+      const f = fixture('demo-1');
+      const a = await analyze(
+        { image: png, text: f.text, category: f.category },
+        { catalog, region: ghPack, vision: fakeVision(t), ai },
+      );
+      expect(seen).toBe(f.text);
+      expect(a.inputType).toBe('mixed');
+      expect(a.engine.degraded).toBe(false);
+      expect(a.unverified).toContain(SCREENSHOT_UNREADABLE_LINE);
+      expect(a.unverified).not.toContain(SCREENSHOT_NOT_READ_LINE);
+      expect(a.flags.length).toBeGreaterThan(0);
+      expect(a.flags.some((x) => x.evidence.some((e) => e.kind === 'image'))).toBe(false);
+    },
+  );
 
   it('does not call vision for text-only input', async () => {
     const v = fakeVision(scam);
