@@ -2,7 +2,7 @@ import { MAX_IMAGE_BYTES, MAX_MULTIPART_BYTES, MultipartFieldsSchema } from './s
 import type { AnalyzeRequest } from './schema';
 
 export type MultipartResult =
-  | { ok: true; fields: AnalyzeRequest; image: Uint8Array }
+  | { ok: true; fields: AnalyzeRequest; image: Uint8Array<ArrayBuffer> }
   | { ok: false; code: 'payload_too_large' }
   | { ok: false; code: 'invalid_input'; issues: { path: string; message: string }[] };
 
@@ -10,7 +10,10 @@ export type MultipartResult =
  * Reads the body but gives up as soon as it passes the cap, so a huge upload is never buffered.
  * The declared length is checked first, and the stream cap covers a missing or untrue one.
  */
-async function readCapped(request: Request, cap: number): Promise<Uint8Array | undefined> {
+async function readCapped(
+  request: Request,
+  cap: number,
+): Promise<Uint8Array<ArrayBuffer> | undefined> {
   const declared = Number(request.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > cap) return undefined;
   if (!request.body) return new Uint8Array();

@@ -1,25 +1,36 @@
 import {
   analyze as coreAnalyze,
+  ImageUnreadableError,
+  TranscriptionFailedError,
   type AiAssessor,
   type AnalyzeDeps,
+  type Assessment,
   type CoreCatalog,
+  type ImageTranscriber,
   type RegionPack,
 } from '@scamshield/core';
 import type { AiOutcome } from '../../../lib/engine/assessor';
 import { trackAssessor } from '../../../lib/engine/assessor';
+import { sanitizeImage, sniffImageType } from '../../../lib/engine/image';
 import type { Guard } from './guard';
+import { readMultipart } from './multipart';
 import {
   AnalyzeRequestSchema,
   ERROR_MESSAGE,
   ERROR_STATUS,
+  IMAGE_ERROR_MESSAGE,
   MAX_BODY_BYTES,
   RATE_LIMIT_MESSAGE,
+  type AnalyzeRequest,
   type ErrorCode,
 } from './schema';
 
 export interface AnalyzeHandlerDeps {
   guard: Guard;
-  getAssessor: () => AiAssessor | undefined;
+  /** `image` checks get the shorter 5 s assessment cap (spec _root/0002 AC-11). */
+  getAssessor: (kind?: 'text' | 'image') => AiAssessor | undefined;
+  /** Reads a screenshot into text segments. Without it an image check cannot be read (AC-9). */
+  getTranscriber?: () => ImageTranscriber | undefined;
   /** Network link facts (redirects, domain age). Optional: without it core still checks every link offline. */
   urlIntel?: AnalyzeDeps['urlIntel'];
   analyze?: typeof coreAnalyze;
@@ -43,11 +54,29 @@ interface LogMeta {
   confidence?: string;
   degraded?: boolean;
   aiFailure?: AiOutcome;
+  /** Image requests only: sizes and the outcome, never the bytes, the name or the transcript. */
+  imageBytes?: number;
+  imageWidth?: number;
+  imageHeight?: number;
+  imageOutcome?:
+    | 'read'
+    | 'unreadable'
+    | 'transcription_failed'
+    | 'degraded_with_text'
+    | 'too_large'
+    | 'bad_type';
   arcjetError?: 'key_rejected' | 'config' | 'transient';
   errorName?: string;
 }
 
 const NO_STORE = { 'Cache-Control': 'no-store' } as const;
+
+const SCREENSHOT_NOT_READ_LINE =
+  "We couldn't read the screenshot, so this covers only the text you pasted.";
+
+function isMultipartContentType(header: string | null): boolean {
+  return (header?.split(';')[0]?.trim().toLowerCase() ?? '') === 'multipart/form-data';
+}
 
 function errorResponse(
   code: ErrorCode,
@@ -124,29 +153,45 @@ export function createAnalyzeHandler(deps: AnalyzeHandlerDeps) {
       return errorResponse('forbidden', ERROR_MESSAGE.forbidden);
     }
 
-    if (!isJsonContentType(request.headers.get('content-type'))) {
-      return errorResponse('unsupported_media_type', ERROR_MESSAGE.unsupported_media_type);
-    }
-    const body = await readCappedBody(request);
-    if (!body.ok) return errorResponse('payload_too_large', ERROR_MESSAGE.payload_too_large);
+    const contentType = request.headers.get('content-type');
+    let input: AnalyzeRequest;
+    let upload: Uint8Array<ArrayBuffer> | undefined;
+    if (isMultipartContentType(contentType)) {
+      const form = await readMultipart(request);
+      if (!form.ok) {
+        if (form.code === 'payload_too_large') {
+          meta.imageOutcome = 'too_large';
+          return errorResponse('payload_too_large', IMAGE_ERROR_MESSAGE.payload_too_large);
+        }
+        return errorResponse('invalid_input', ERROR_MESSAGE.invalid_input, { issues: form.issues });
+      }
+      input = form.fields;
+      upload = form.image;
+    } else {
+      if (!isJsonContentType(contentType)) {
+        return errorResponse('unsupported_media_type', ERROR_MESSAGE.unsupported_media_type);
+      }
+      const body = await readCappedBody(request);
+      if (!body.ok) return errorResponse('payload_too_large', ERROR_MESSAGE.payload_too_large);
 
-    let json: unknown;
-    try {
-      json = JSON.parse(body.text);
-    } catch {
-      return errorResponse('invalid_json', ERROR_MESSAGE.invalid_json);
-    }
+      let json: unknown;
+      try {
+        json = JSON.parse(body.text);
+      } catch {
+        return errorResponse('invalid_json', ERROR_MESSAGE.invalid_json);
+      }
 
-    const parsed = AnalyzeRequestSchema.safeParse(json);
-    if (!parsed.success) {
-      // Field paths and fixed messages only. Zod's "unrecognized key" text carries the submitted key name.
-      const issues = parsed.error.issues.map((i) => ({
-        path: i.path.map(String).join('.'),
-        message: i.code === 'unrecognized_keys' ? 'Unknown field.' : i.message,
-      }));
-      return errorResponse('invalid_input', ERROR_MESSAGE.invalid_input, { issues });
+      const parsed = AnalyzeRequestSchema.safeParse(json);
+      if (!parsed.success) {
+        // Field paths and fixed messages only. Zod's "unrecognized key" text carries the submitted key name.
+        const issues = parsed.error.issues.map((i) => ({
+          path: i.path.map(String).join('.'),
+          message: i.code === 'unrecognized_keys' ? 'Unknown field.' : i.message,
+        }));
+        return errorResponse('invalid_input', ERROR_MESSAGE.invalid_input, { issues });
+      }
+      input = parsed.data;
     }
-    const input = parsed.data;
 
     const regionCode = input.region ?? 'global';
     const region = regionCode === 'global' ? undefined : deps.regions.get(regionCode);
@@ -157,7 +202,25 @@ export function createAnalyzeHandler(deps: AnalyzeHandlerDeps) {
     meta.category = input.category;
     meta.textLength = input.text?.length ?? 0;
 
-    const tracked = trackAssessor(deps.getAssessor());
+    // Byte sniffing and the re-encode happen before anything reaches the AI (AC-2, AC-4).
+    let image: { mimeType: string; data: Uint8Array<ArrayBuffer> } | undefined;
+    if (upload) {
+      meta.imageBytes = upload.byteLength;
+      if (!sniffImageType(upload)) {
+        meta.imageOutcome = 'bad_type';
+        return errorResponse('unsupported_media_type', IMAGE_ERROR_MESSAGE.unsupported_media_type);
+      }
+      const clean = await sanitizeImage(upload);
+      if (!clean.ok) {
+        meta.imageOutcome = 'bad_type';
+        return errorResponse('unsupported_media_type', IMAGE_ERROR_MESSAGE.unsupported_media_type);
+      }
+      meta.imageWidth = clean.image.width;
+      meta.imageHeight = clean.image.height;
+      image = { mimeType: clean.image.mimeType, data: clean.image.data };
+    }
+
+    const tracked = trackAssessor(deps.getAssessor(image ? 'image' : 'text'));
     const intel = deps.urlIntel;
     // Times the call and counts the links. The URLs themselves never reach the log line.
     const timedIntel: AnalyzeDeps['urlIntel'] = intel && {
@@ -171,10 +234,45 @@ export function createAnalyzeHandler(deps: AnalyzeHandlerDeps) {
         }
       },
     };
-    const assessment = await analyze(
-      { text: input.text, url: input.url, category: input.category },
-      { catalog: deps.catalog, region, ai: tracked.ai, urlIntel: timedIntel },
-    );
+    const run = (withImage: boolean, ai: AiAssessor | undefined) =>
+      analyze(
+        {
+          text: input.text,
+          url: input.url,
+          category: input.category,
+          ...(withImage && image ? { image } : {}),
+        },
+        {
+          catalog: deps.catalog,
+          region,
+          ai,
+          urlIntel: timedIntel,
+          ...(withImage && image ? { vision: deps.getTranscriber?.() } : {}),
+        },
+      );
+    let assessment: Assessment;
+    try {
+      assessment = await run(true, tracked.ai);
+      if (image) meta.imageOutcome = 'read';
+    } catch (err) {
+      if (err instanceof ImageUnreadableError) {
+        meta.imageOutcome = 'unreadable';
+        return errorResponse('image_unreadable', ERROR_MESSAGE.image_unreadable);
+      }
+      if (!(err instanceof TranscriptionFailedError)) throw err;
+      // The screenshot could not be read. Pasted text still deserves its own result (AC-9).
+      if (!input.text?.trim() && !input.url?.trim()) {
+        meta.imageOutcome = 'transcription_failed';
+        return errorResponse('ai_unavailable', ERROR_MESSAGE.ai_unavailable);
+      }
+      meta.imageOutcome = 'degraded_with_text';
+      // The AI just failed, so the pasted text gets the rules only result, not a second AI call.
+      const rulesOnly = await run(false, undefined);
+      assessment = {
+        ...rulesOnly,
+        unverified: [...rulesOnly.unverified, SCREENSHOT_NOT_READ_LINE],
+      };
+    }
     meta.linkCount ??= 0;
     meta.linkIntelMs ??= 0;
     meta.inputType = assessment.inputType;

@@ -91,4 +91,30 @@ describe('getAssessor wiring (AC-6, AC-7)', () => {
     expect(createAiAssessor).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: 6000 }));
     vi.doUnmock('@scamshield/core');
   });
+
+  it('an image check gets a 5 s assessment cap, cached apart from the 6 s text assessor (AC-11)', async () => {
+    vi.resetModules();
+    const createAiAssessor = vi.fn(() => ({ assess: vi.fn() }));
+    vi.doMock('@scamshield/core', async (orig) => ({
+      ...(await orig<typeof import('@scamshield/core')>()),
+      createGoogleGenerate: vi.fn(() => vi.fn()),
+      createAiAssessor,
+    }));
+    vi.stubEnv('AI_PROVIDER', 'google');
+    vi.stubEnv('AI_MODEL', 'm');
+    vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'k');
+    try {
+      const mod = await import('./assessor');
+      expect(mod.IMAGE_AI_TIMEOUT_MS).toBe(5000);
+      const image = mod.getAssessor(undefined, mod.IMAGE_AI_TIMEOUT_MS);
+      const text = mod.getAssessor();
+      expect(image).not.toBe(text);
+      expect(mod.getAssessor(undefined, mod.IMAGE_AI_TIMEOUT_MS)).toBe(image);
+      expect(createAiAssessor).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: 5000 }));
+      expect(createAiAssessor).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: 6000 }));
+    } finally {
+      vi.unstubAllEnvs();
+      vi.doUnmock('@scamshield/core');
+    }
+  });
 });

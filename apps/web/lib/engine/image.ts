@@ -29,7 +29,7 @@ export const MAX_EDGE_PX = 2048;
 
 export interface SanitizedImage {
   mimeType: 'image/webp';
-  data: Uint8Array;
+  data: Uint8Array<ArrayBuffer>;
   width: number;
   height: number;
 }
@@ -52,7 +52,7 @@ export async function sanitizeImage(bytes: Uint8Array): Promise<SanitizeResult> 
       ok: true,
       image: {
         mimeType: 'image/webp',
-        data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
+        data: new Uint8Array(data),
         width: info.width,
         height: info.height,
       },
