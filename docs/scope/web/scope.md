@@ -20,7 +20,7 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | 5 | Regions API | P2 | done |
 | 6 | Safe Browsing client | P3 | in-progress |
 | 7 | Image upload on the analyze route | P3 | in-progress |
-| 8 | Screenshot upload on the check page | P3 | in progress (steps 1-2 built, PTC-T23) |
+| 8 | Screenshot upload on the check page | P3 | in-progress |
 | 9 | Screenshot evidence boxes and link report card | P3 | planned |
 | 10 | Guided input on the analyze route | P4 | planned |
 | 11 | Guided forms for job and investment offers | P4 | planned |
@@ -107,30 +107,30 @@ Look up each link in Google Safe Browsing (Lookup API v4) and hand the result to
   - [x] Lookup v4 client with caches, wired into link intel inside the deadline, live proof
 - [ ] Verify it: `/check verify safe browsing client`
 - [ ] Review it: `/check review safe browsing client`
-- [ ] Test it: `/test safe browsing client`
+- [x] Test it: `/test safe browsing client`
 spec [web/0004](../../specs/web/0004-safe-browsing-client.md) · code in `apps/web/lib/link-intel/`, `packages/core/src/types.ts`, `packages/core/src/schemas/assessment.ts`
 
 ### 7. Image upload on the analyze route · GA
 `POST /api/analyze` also accepts a multipart body with one `image`, so a screenshot can be checked. The image lives in memory only.
 **Done when:** PNG, JPG and WebP files up to 5 MB can be checked from the browser, which shrinks them before upload; the route itself accepts files up to 4 MB (bodies up to 4.2 MB, under Vercel's 4.5 MB limit) and refuses larger ones with `413`. Types are decided by the file's real bytes and not its name or declared type; anything else gets a `{ error }` with the right status; metadata (EXIF and the like) is stripped before the image goes anywhere; nothing is written to disk, storage or logs; the route keeps its Arcjet protection, and image checks meet p95 under 12 s or degrade honestly.
 - [x] Design it (spec): [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) (shared with core features 3 and 4)
-- [ ] Build it: `/develop image upload route` (spec build plan step 2)
+- [x] Build it: `/develop image upload route` (spec build plan step 2)
   - [x] Multipart parse with size caps, byte sniffing
   - [x] `sharp` sanitize (orientation, 2048 px, WebP, no metadata), vision injected, new error codes
 - [ ] Verify it: `/check verify image upload route`
 - [ ] Review it: `/check review image upload route`
-- [ ] Test it: `/test image upload route`
+- [x] Test it: `/test image upload route`
 spec [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) · code in `apps/web/app/api/analyze/`, `apps/web/lib/engine/`
 
-### 8. Screenshot upload on the check page
+### 8. Screenshot upload on the check page · in-progress
 Let people add a screenshot on `/check` the way they actually have one: drag and drop, paste from the clipboard, or the camera and photo picker on a phone. The screenshot button hidden in P2 comes back.
 **Done when:** on a phone and a laptop a visitor can add an image by each of the three ways, see a preview, remove it and submit; files over 5 MB or of the wrong type are refused before upload with a plain message; the scan state and errors work as for text; it meets the performance budget on throttled mobile.
 - [x] Design it (spec): [web/0003](../../specs/web/0003-screenshot-upload-evidence-ui.md) (shared with feature 9)
-- [ ] Build it: `/develop screenshot upload` (spec build plan steps 1 and 2)
-  - [ ] Button, picker, sniff and shrink, multipart submit, image handed to /result
-  - [ ] Drop and paste
+- [x] Build it: `/develop screenshot upload` (spec build plan steps 1 and 2)
+  - [x] Button, picker, sniff and shrink, multipart submit, image handed to /result
+  - [x] Drop and paste
 - [ ] Verify it: `/check verify screenshot upload`
-- [ ] Test it: `/test screenshot upload`
+- [x] Test it: `/test screenshot upload`
 spec [web/0003](../../specs/web/0003-screenshot-upload-evidence-ui.md) · code in `apps/web/components/check/`, `apps/web/lib/check/`
 
 ### 9. Screenshot evidence boxes and link report card
