@@ -3,6 +3,7 @@ import type { Feature } from './features';
 import {
   EvidenceSchema,
   LinkInfoSchema,
+  ClaimKindSchema,
   ClaimSchema,
   type SafeBrowsingThreat,
 } from './schemas/assessment';
@@ -14,6 +15,7 @@ import {
   SeveritySchema,
 } from './schemas/common';
 import type { CoreCatalog, RegionPack } from './schemas/catalog';
+import { GuidedSchema } from './schemas/guided';
 
 // ---------------------------------------------------------------------------
 // Extraction output (docs/specs/p1-engine.md §1; produced by `extract()`).
@@ -126,6 +128,11 @@ export const AiRequestSchema = z.strictObject({
   image: z.strictObject({ mimeType: z.string().min(1), data: z.instanceof(Uint8Array) }).optional(),
   inputType: InputTypeSchema,
   category: AssessmentCategorySchema.optional(),
+  /**
+   * The person's optional answers (spec _root/0003 AC-3). Untrusted: implementations put them in
+   * their own delimited block, marked as the person's account. Never content, never logged.
+   */
+  guided: GuidedSchema.optional(),
   region: RegionSchema,
   regionSummary: z.string().optional(),
   ruleHits: z.array(RuleHitSchema),
@@ -156,10 +163,14 @@ export const AiExtraFlagSchema = z.strictObject({
   quotes: z.array(z.string().min(1)).min(1),
 });
 
+/** A claim as the AI returns it: the Assessment claim plus an optional `kind` (default `other`). */
+export const AiClaimSchema = ClaimSchema.extend({ kind: ClaimKindSchema.optional() });
+export type AiClaim = z.infer<typeof AiClaimSchema>;
+
 export const AiReviewSchema = z.strictObject({
   hitReviews: z.array(AiHitReviewSchema),
   extraFlags: z.array(AiExtraFlagSchema),
-  claims: z.array(ClaimSchema),
+  claims: z.array(AiClaimSchema),
   /** Score clamps this to at most one band above the rule result, and only with evidence. */
   suggestedRisk: RiskLevelSchema.optional(),
   /** False when an image could not be read; lowers confidence. */

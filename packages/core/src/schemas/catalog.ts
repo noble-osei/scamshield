@@ -209,6 +209,20 @@ export const CatalogReportToSchema = z.strictObject({
 });
 export type CatalogReportTo = z.infer<typeof CatalogReportToSchema>;
 
+/**
+ * "How to verify this yourself" (spec _root/0003 AC-12): an official page that tells the person how
+ * to check an offer. Official pages only, each checked live when added; no entry without one.
+ */
+export const HowToVerifySchema = z.strictObject({
+  id: Slug,
+  for: z.array(z.enum(['job', 'investment'])).min(1),
+  title: z.string().min(1),
+  body: z.string().min(1),
+  sourceUrl: HttpsUrlSchema,
+  sourceType: z.literal('official'),
+});
+export type HowToVerify = z.infer<typeof HowToVerifySchema>;
+
 export const RegionSourceSchema = z.strictObject({
   key: z.string().regex(/^[a-z0-9_]+$/, 'expected snake_case key'),
   url: HttpsUrlSchema,
@@ -225,6 +239,7 @@ export const RegionPackSchema = z
     indicators: z.array(RegionIndicatorSchema),
     officialLists: z.array(OfficialListSchema),
     reportTo: z.array(CatalogReportToSchema),
+    howToVerify: z.array(HowToVerifySchema).default([]),
     brands: z.array(BrandSchema),
     sources: z.array(RegionSourceSchema),
     brandsNote: z.string().min(1).optional(),
@@ -238,6 +253,8 @@ export const RegionPackSchema = z
       add('reportTo', `duplicate reportTo id: ${id}`);
     for (const id of duplicates(pack.officialLists.map((l) => l.id)))
       add('officialLists', `duplicate list id: ${id}`);
+    for (const id of duplicates(pack.howToVerify.map((v) => v.id)))
+      add('howToVerify', `duplicate howToVerify id: ${id}`);
     for (const k of duplicates(pack.sources.map((s) => s.key)))
       add('sources', `duplicate source key: ${k}`);
   });

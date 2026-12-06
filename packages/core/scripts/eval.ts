@@ -24,10 +24,12 @@ import {
 import {
   computeMetrics,
   assertImageModeForScreenshots,
-  fixtureHashes,
+  loadFixtureHashes,
+  neededImagePaths,
   FIXTURE_IMAGE_DIR,
   IMAGE_EVAL_FILES,
   preflightImages,
+  WITHHELD_REFUSAL,
   EvalUsageError,
   misclassified,
   parseEvalJsonl,
@@ -142,12 +144,21 @@ try {
 // match the hash stored with its record (exit 2 otherwise).
 if (values.images && values.live) {
   try {
-    const fixtureItems = Object.values(IMAGE_EVAL_FILES).flatMap((file) =>
-      parseEvalJsonl(readFileSync(join(root, file), 'utf8'), file),
+    // Only the manifest(s) the items need: a dev run reads the holdout manifest only for a path the dev
+    // one does not name, and a broken holdout manifest never surfaces an id.
+    const own = target.set === 'holdout' ? 'holdout' : 'dev';
+    const other = own === 'dev' ? 'holdout' : 'dev';
+    const fixtures = loadFixtureHashes(
+      neededImagePaths(items),
+      [
+        { file: IMAGE_EVAL_FILES[own], holdout: own === 'holdout', required: own === 'holdout' },
+        { file: IMAGE_EVAL_FILES[other], holdout: other === 'holdout' },
+      ],
+      (file) => readFileSync(join(root, file), 'utf8'),
     );
     const imagesReal = realpathSync(join(evalDir, FIXTURE_IMAGE_DIR));
     preflightImages(items, {
-      fixtures: fixtureHashes(fixtureItems),
+      fixtures,
       read: (p) => new Uint8Array(readFileSync(join(evalDir, p))),
       contained: (p) => {
         try {
@@ -160,12 +171,7 @@ if (values.images && values.live) {
       withhold: target.aggregateOnly,
     });
   } catch (err) {
-    if (err instanceof EvalUsageError)
-      fail(
-        target.aggregateOnly
-          ? 'A screenshot was refused (details withheld by design).'
-          : err.message,
-      );
+    if (err instanceof EvalUsageError) fail(target.aggregateOnly ? WITHHELD_REFUSAL : err.message);
     throw err;
   }
 }
@@ -326,6 +332,9 @@ const { scored, degraded, unscored } = run;
 const durationS = Math.round((Date.now() - startedAt) / 1000);
 const metrics: EvalMetrics = computeMetrics(scored);
 const wrong = misclassified(scored);
+// Demo lines with `expectedClaims` (spec _root/0003 AC-13): which of them missed an expected claim.
+const withClaims = scored.filter((o) => o.missingClaims !== undefined);
+const claimMisses = withClaims.filter((o) => (o.missingClaims?.length ?? 0) > 0);
 
 if (values.json) {
   console.log(
@@ -342,6 +351,14 @@ if (values.json) {
               unscored: target.aggregateOnly
                 ? { count: unscored.length }
                 : { count: unscored.length, items: unscored },
+            }
+          : {}),
+        ...(!target.aggregateOnly && withClaims.length > 0
+          ? {
+              expectedClaims: {
+                checked: withClaims.length,
+                missing: claimMisses.map((o) => ({ id: o.id, claims: o.missingClaims })),
+              },
             }
           : {}),
         ...(values.live
@@ -437,7 +454,18 @@ if (values.json) {
   }
 }
 
-if (target.set === 'demo' && wrong.length > 0) {
-  console.error(`\nDemo check FAILED: ${wrong.length} sample(s) missed the expected level.`);
+// Text report only: with --json the document must stay the only thing on stdout.
+if (!target.aggregateOnly && !values.json && withClaims.length > 0) {
+  console.log(
+    `\nExpected claims: ${withClaims.length - claimMisses.length}/${withClaims.length} items produced all of them`,
+  );
+  for (const o of claimMisses)
+    console.log(`  ${o.id.padEnd(14)} missing claims: ${o.missingClaims?.join(', ')}`);
+}
+
+if (target.set === 'demo' && (wrong.length > 0 || claimMisses.length > 0)) {
+  console.error(
+    `\nDemo check FAILED: ${wrong.length} sample(s) missed the expected level, ${claimMisses.length} missed an expected claim.`,
+  );
   process.exit(1);
 }

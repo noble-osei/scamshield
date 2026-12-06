@@ -68,6 +68,20 @@ export const ClaimSchema = z.strictObject({
 });
 export type Claim = z.infer<typeof ClaimSchema>;
 
+/**
+ * What a claim is about (spec _root/0003). Internal: used to dedupe the AI's claims against the
+ * deterministic ones and by the eval; it is not part of the Assessment.
+ */
+export const CLAIM_KINDS = [
+  'official-list',
+  'organisation',
+  'pay-to-work',
+  'returns',
+  'other',
+] as const;
+export const ClaimKindSchema = z.enum(CLAIM_KINDS);
+export type ClaimKind = z.infer<typeof ClaimKindSchema>;
+
 /** Google's threat types for a Safe Browsing match (Lookup API v4), in the order we word them. */
 export const SafeBrowsingThreatSchema = z.enum([
   'SOCIAL_ENGINEERING',

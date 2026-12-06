@@ -1,4 +1,4 @@
-import { AssessmentCategorySchema } from '@scamshield/core';
+import { AssessmentCategorySchema, GuidedSchema, type Guided } from '@scamshield/core';
 import { z } from 'zod';
 
 export const MAX_TEXT_CHARS = 10_000;
@@ -8,21 +8,69 @@ export const MAX_BODY_BYTES = 64 * 1024;
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 export const MAX_MULTIPART_BYTES = Math.round(4.2 * 1024 * 1024);
 
-/** The fields both body types share. Strict on purpose: `guided` arrives later and extends this. */
-const analyzeFields = {
+/** Shown when guided answers arrive with nothing to check (spec _root/0003 AC-2). */
+export const GUIDED_ALONE_MESSAGE = 'Paste the message or add a screenshot too.';
+
+const isEmptyObject = (v: unknown): boolean =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length === 0;
+
+/**
+ * `guided` as the route receives it. An empty object counts as absent and never reaches
+ * `GuidedSchema` (AC-2). In multipart it is one JSON string: parsed first, then checked the same
+ * way. A string that is not JSON stays a string, which the schema then refuses with a fixed message.
+ */
+function guidedField(fromString: boolean) {
+  return z.preprocess((v) => {
+    let value = v;
+    if (fromString && typeof v === 'string') {
+      try {
+        value = JSON.parse(v);
+      } catch {
+        return v;
+      }
+    }
+    return isEmptyObject(value) ? undefined : value;
+  }, GuidedSchema.optional());
+}
+
+/** The fields both body types share. Strict on purpose. */
+const baseFields = {
   text: z.string().max(MAX_TEXT_CHARS).optional(),
   url: z.string().max(MAX_URL_CHARS).optional(),
   category: AssessmentCategorySchema.optional(),
   region: z.string().optional(),
 };
 
+/** Guided answers belong to a job or investment check, and must match the category. */
+function checkGuided(
+  input: { category?: string | undefined; guided?: Guided | undefined },
+  ctx: z.core.$RefinementCtx,
+): void {
+  if (input.guided && input.guided.kind !== input.category) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['guided', 'kind'],
+      message: 'Guided answers must match the category (job or investment).',
+    });
+  }
+}
+
 /** The text fields of a multipart request. The image is its own part, so nothing else is required. */
-export const MultipartFieldsSchema = z.strictObject(analyzeFields);
+export const MultipartFieldsSchema = z
+  .strictObject({ ...baseFields, guided: guidedField(true) })
+  .superRefine(checkGuided);
 
 export const AnalyzeRequestSchema = z
-  .strictObject(analyzeFields)
-  .refine((i) => Boolean(i.text?.trim() || i.url?.trim()), {
-    message: 'Provide a message or a link.',
+  .strictObject({ ...baseFields, guided: guidedField(false) })
+  .superRefine((i, ctx) => {
+    checkGuided(i, ctx);
+    if (!i.text?.trim() && !i.url?.trim()) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [],
+        message: i.guided ? GUIDED_ALONE_MESSAGE : 'Provide a message or a link.',
+      });
+    }
   });
 export type AnalyzeRequest = z.infer<typeof AnalyzeRequestSchema>;
 

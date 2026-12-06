@@ -20,6 +20,7 @@ import { readMultipart } from './multipart';
 import {
   AnalyzeRequestSchema,
   ERROR_MESSAGE,
+  GUIDED_ALONE_MESSAGE,
   ERROR_STATUS,
   IMAGE_ERROR_MESSAGE,
   MAX_BODY_BYTES,
@@ -192,7 +193,11 @@ export function createAnalyzeHandler(deps: AnalyzeHandlerDeps) {
           path: i.path.map(String).join('.'),
           message: i.code === 'unrecognized_keys' ? 'Unknown field.' : i.message,
         }));
-        return errorResponse('invalid_input', ERROR_MESSAGE.invalid_input, { issues });
+        // Guided answers with nothing to check get their own sentence as the headline too.
+        const message = issues.some((i) => i.message === GUIDED_ALONE_MESSAGE)
+          ? GUIDED_ALONE_MESSAGE
+          : ERROR_MESSAGE.invalid_input;
+        return errorResponse('invalid_input', message, { issues });
       }
       input = parsed.data;
     }
@@ -254,6 +259,8 @@ export function createAnalyzeHandler(deps: AnalyzeHandlerDeps) {
           url: input.url,
           category: input.category,
           ...(image ? { image } : {}),
+          // Never logged: nothing from `guided` reaches `meta`.
+          ...(input.guided ? { guided: input.guided } : {}),
         },
         {
           catalog: deps.catalog,
