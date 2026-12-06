@@ -9,6 +9,10 @@ export interface LinkNetworkInfo {
   hops: number;
   domainAgeDays?: number;
   safeBrowsing: 'flagged' | 'not-flagged' | 'unavailable';
+  /** Set when `safeBrowsing` is `flagged`: Google's threat type and when its cache window ends (ISO). */
+  safeBrowsingThreat?:
+    'MALWARE' | 'SOCIAL_ENGINEERING' | 'UNWANTED_SOFTWARE' | 'POTENTIALLY_HARMFUL_APPLICATION';
+  safeBrowsingExpiresAt?: string;
 }
 
 export interface LinkIntelClient {
@@ -21,6 +25,8 @@ export interface FetchInit {
   headers?: Record<string, string>;
   redirect?: 'manual' | 'follow';
   signal?: AbortSignal;
+  /** Only the Safe Browsing lookup sends a body. Submitted URLs are never POSTed to. */
+  body?: string;
 }
 
 export interface FetchResult {

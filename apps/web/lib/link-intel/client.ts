@@ -2,6 +2,7 @@ import type { LookupFunction } from 'node:net';
 import { createGuardedLookup } from './address';
 import { createFlights } from './flights';
 import { createRdapClient, registrableDomain } from './rdap';
+import { createSafeBrowsingClient, mergeFacts, type SafeBrowsingFacts } from './safe-browsing';
 import { CHAIN_BUDGET_MS, resolveChain, type ChainState } from './resolver';
 import { createSafeFetch } from './safe-fetch';
 import type { FetchFn, LinkIntelClient, LinkNetworkInfo } from './types';
@@ -18,12 +19,18 @@ export interface LinkIntelDeps {
   /** Replaces DNS. It is still wrapped by the public address check when the real fetch is used. */
   lookup?: Parameters<typeof createGuardedLookup>[0];
   now?: () => number;
+  /** The Safe Browsing API key. Defaults to `SAFE_BROWSING_API_KEY`. No key means `unavailable`. */
+  safeBrowsingKey?: () => string | undefined;
 }
 
 interface PerLink {
   input: string;
   chain: ChainState;
   ageDays?: number;
+  /** Answers so far for the address submitted and the one it lands on. Filled in as they arrive. */
+  safeBrowsing: (SafeBrowsingFacts | undefined)[];
+  /** True once the redirect chain ended cleanly, so where the link lands is known. */
+  chainKnown?: boolean;
 }
 
 function hostOf(url: string | undefined): string | undefined {
@@ -48,6 +55,11 @@ export function createLinkIntelClient(deps: LinkIntelDeps = {}): LinkIntelClient
   // connect time checks. RDAP and the bootstrap use manual redirects and never follow one.
   const fetchFn: FetchFn = deps.fetch ?? createSafeFetch({ lookup: guarded });
   const rdap = createRdapClient({ fetch: fetchFn, now });
+  const safeBrowsing = createSafeBrowsingClient({
+    fetch: fetchFn,
+    now,
+    getKey: deps.safeBrowsingKey ?? (() => process.env.SAFE_BROWSING_API_KEY),
+  });
   // Bounded, evicts oldest first (insertion order); expired entries are ignored on read.
   const chains = new Map<string, { chain: ChainState; expires: number }>();
 
@@ -88,6 +100,10 @@ export function createLinkIntelClient(deps: LinkIntelDeps = {}): LinkIntelClient
     const inputDomain = registrableDomain(hostOf(link.input) ?? '');
     // RDAP for the input domain starts at once, in parallel with the redirect chain.
     const inputAge = inputDomain ? rdap.ageDays(inputDomain, signal) : Promise.resolve(undefined);
+    // Safe Browsing for the submitted address also starts at once. The URL goes to Google as data only.
+    const inputSafe = safeBrowsing.lookup(link.input, signal).then((f) => {
+      link.safeBrowsing[0] = f;
+    });
 
     const cached = chains.get(link.input);
     if (cached && cached.expires > now()) {
@@ -99,25 +115,40 @@ export function createLinkIntelClient(deps: LinkIntelDeps = {}): LinkIntelClient
       await shared.done;
     }
 
+    link.chainKnown = !link.chain.failed;
     if (!link.chain.finalUrl) {
       link.ageDays = await inputAge;
+      await inputSafe;
       return;
     }
+    // The landing address is checked too, whatever the chain did: it is a lookup of a name at Google,
+    // not a visit.
+    let finalSafe = inputSafe;
+    if (link.chain.finalUrl !== link.input) {
+      link.safeBrowsing.length = 2; // slot 1 stays empty (so "unavailable") until Google answers
+      finalSafe = safeBrowsing.lookup(link.chain.finalUrl, signal).then((f) => {
+        link.safeBrowsing[1] = f;
+      });
+    }
     // A refused redirect keeps finalUrl as evidence, but nothing is looked up about that host.
-    if (link.chain.refused) return;
+    if (link.chain.refused) {
+      await Promise.all([inputSafe, finalSafe]);
+      return;
+    }
     // The age of the page a person lands on, not of the shortener or an earlier hop. A final host
     // that is an IP address or has no registrable domain (localhost, a bare suffix) has no age.
     const finalDomain = registrableDomain(hostOf(link.chain.finalUrl) ?? '');
     if (!finalDomain) return;
     link.ageDays =
       finalDomain === inputDomain ? await inputAge : await rdap.ageDays(finalDomain, signal);
+    await Promise.all([inputSafe, finalSafe]);
   }
 
   return {
     async inspect(urls) {
       const links: PerLink[] = urls
         .slice(0, MAX_URLS)
-        .map((input) => ({ input, chain: { hops: 0 } }));
+        .map((input) => ({ input, chain: { hops: 0 }, safeBrowsing: [] }));
       // The same link twice in one call is looked up once.
       const unique = [...new Map(links.map((l) => [l.input, l])).values()];
       // Request-owned work (chains, RDAP) is aborted at the deadline, so nothing outlives the response.
@@ -145,12 +176,20 @@ export function createLinkIntelClient(deps: LinkIntelDeps = {}): LinkIntelClient
       }
       return links.map((first): LinkNetworkInfo => {
         const l = unique.find((u) => u.input === first.input) ?? first;
+        // A lookup still running at the deadline leaves a hole: that is "unavailable", never "clean".
+        // So is a chain that did not finish: where the link lands is then unknown.
+        const answers = Array.from(l.safeBrowsing, (f) => f ?? { status: 'unavailable' as const });
+        if (!l.chainKnown) answers.push({ status: 'unavailable' });
+        const sb = mergeFacts(answers);
         return {
           input: l.input,
           ...(l.chain.finalUrl ? { finalUrl: l.chain.finalUrl } : {}),
           hops: l.chain.hops,
           ...(l.ageDays !== undefined ? { domainAgeDays: l.ageDays } : {}),
-          safeBrowsing: 'unavailable',
+          safeBrowsing: sb.status,
+          ...(sb.status === 'flagged'
+            ? { safeBrowsingThreat: sb.threat, safeBrowsingExpiresAt: sb.expiresAt }
+            : {}),
         };
       });
     },
