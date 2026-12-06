@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import {
   createTranscriber,
   toTranscript,
   VISION_SYSTEM_PROMPT,
+  VisionOutputSchema,
   type VisionGenerateFn,
   type VisionOutput,
 } from './vision';
@@ -94,5 +96,27 @@ describe('createTranscriber', () => {
       throw new Error('429 quota');
     };
     await expect(createTranscriber({ generate }).transcribe(image)).rejects.toThrow('429');
+  });
+});
+
+describe('VisionOutputSchema as sent to the provider', () => {
+  // Gemini answered HTTP 400 ("items must be a boolean or an object") to a Zod tuple, which becomes
+  // `prefixItems` + `items: false`. Only the live API shows it, so pin the JSON Schema shape here.
+  const json = z.toJSONSchema(VisionOutputSchema) as unknown as {
+    properties: { segments: { items: { properties: { box_2d: Record<string, unknown> } } } };
+  };
+  const box = json.properties.segments.items.properties.box_2d;
+
+  it('describes box_2d as a plain array of numbers, not a tuple', () => {
+    expect(box).not.toHaveProperty('prefixItems');
+    expect(box.items).toMatchObject({ type: 'number', minimum: 0, maximum: 1000 });
+    expect(box).toMatchObject({ type: 'array', minItems: 4, maxItems: 4 });
+  });
+
+  it('still rejects a box that does not have exactly 4 numbers', () => {
+    const seg = (box_2d: number[]) => ({ readable: true, segments: [{ text: 'x', box_2d }] });
+    expect(VisionOutputSchema.safeParse(seg([1, 2, 3])).success).toBe(false);
+    expect(VisionOutputSchema.safeParse(seg([1, 2, 3, 4, 5])).success).toBe(false);
+    expect(VisionOutputSchema.safeParse(seg([1, 2, 3, 4])).success).toBe(true);
   });
 });

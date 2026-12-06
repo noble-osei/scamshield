@@ -14,7 +14,9 @@ export const VisionOutputSchema = z.strictObject({
   segments: z.array(
     z.strictObject({
       text: z.string(),
-      box_2d: z.tuple([Coord, Coord, Coord, Coord]),
+      // A fixed-length array, not a tuple: a tuple's JSON Schema (`prefixItems`, `items: false`) is
+      // rejected by Gemini with HTTP 400.
+      box_2d: z.array(Coord).length(4),
     }),
   ),
 });
