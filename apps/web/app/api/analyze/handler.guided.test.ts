@@ -74,6 +74,7 @@ describe('guided input, JSON (spec _root/0003 AC-1, AC-2)', () => {
       const res = await handle(json({ text: TEXT, category, guided }));
       expect(res.status).toBe(200);
       expect(analyzeSpy).toHaveBeenCalledTimes(1);
+      expect(analyzeSpy.mock.calls[0]![0].guided).toEqual(guided);
     },
   );
 
@@ -205,6 +206,7 @@ describe('guided input, multipart (AC-1, AC-2)', () => {
     );
     expect(res.status).toBe(200);
     expect(analyzeSpy).toHaveBeenCalledTimes(1);
+    expect(analyzeSpy.mock.calls[0]![0].guided).toEqual(INVESTMENT);
   });
 
   it('drops an empty guided object, as a JSON string', async () => {
