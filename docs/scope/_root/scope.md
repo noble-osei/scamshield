@@ -12,7 +12,7 @@ Work that spans workspaces: monorepo tooling, CI and deploy, and each phase's pr
 | A | Monorepo, CI and Vercel deploy | Foundation | existing |
 | B | Data catalog and region pack | Foundation | existing |
 | 1 | Phase 2 production demo | P2 | done |
-| 2 | Phase 3 production demo | P3 | planned |
+| 2 | Phase 3 production demo | P3 | in-progress |
 | 3 | Source link checker | P4 | planned |
 | 4 | Phase 4 production demo | P4 | planned |
 
@@ -34,9 +34,10 @@ Prove the slice on production: the five demo samples, the performance budget and
 
 ## Phase 3: links and screenshots
 
-### 2. Phase 3 production demo
+### 2. Phase 3 production demo · in-progress
 Prove the slice on production: a scam SMS screenshot and a Safe Browsing listed link.
 **Done when:** on the production URL a screenshot of a scam SMS returns flags with boxes drawn in the right place; a Safe Browsing listed test URL is flagged with the correct attribution; `SAFE_BROWSING_API_KEY` is set in Vercel (dev key for Preview, prod key for Production); the human has run the P3 demo script (`docs/plan.md`).
+- [x] Lead checked every "done when" on production (away rule): [P3 production check](../../reviews/2026-12-06-p3-production-verify.md)
 - [ ] Human ran the P3 demo script on production
 
 ## Phase 4: jobs and investments
