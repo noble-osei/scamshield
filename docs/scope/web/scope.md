@@ -21,7 +21,7 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | 6 | Safe Browsing client | P3 | in-progress |
 | 7 | Image upload on the analyze route | P3 | in-progress |
 | 8 | Screenshot upload on the check page | P3 | in-progress |
-| 9 | Screenshot evidence boxes and link report card | P3 | planned |
+| 9 | Screenshot evidence boxes and link report card | P3 | in-progress |
 | 10 | Guided input on the analyze route | P4 | planned |
 | 11 | Guided forms for job and investment offers | P4 | planned |
 | 12 | Claims table and "How to verify this yourself" | P4 | planned |
@@ -138,8 +138,8 @@ On `/result`, draw each image flag's evidence box over the screenshot, and give 
 **Done when:** boxes sit on the right part of the screenshot at every width, each one tied to its flag; the copy shown on `/result` is held in the browser only (not saved by the server, which processes the upload in memory per feature 7) and is gone when the tab closes; a Google sourced warning uses qualifying language ("suspected", "may be"), says protection isn't perfect and shows "Advisory provided by Google" with the advisory link, and no other warning shows that attribution.
 - [x] Design it (spec): [web/0003](../../specs/web/0003-screenshot-upload-evidence-ui.md) (shared with feature 8)
 - [ ] Build it: `/develop screenshot evidence` (spec build plan steps 3 and 4)
-  - [ ] Evidence boxes over the screenshot, numbered and linked to flag cards
-  - [ ] Link report card with the Safe Browsing line (needs spec web/0004)
+  - [x] Evidence boxes over the screenshot, numbered and linked to flag cards
+  - [x] Link report card with the Safe Browsing line (needs spec web/0004)
 - [ ] Verify it: `/check verify screenshot evidence`
 - [ ] Test it: `/test screenshot evidence`
 spec [web/0003](../../specs/web/0003-screenshot-upload-evidence-ui.md) · code in `apps/web/components/result/`, `apps/web/lib/check/`

@@ -205,4 +205,224 @@ describe('redirect copy (observed, not confirmed)', () => {
     const html = render(highAssessment({ flags: [] }), '');
     expect(html).not.toContain('What you sent');
   });
+
+  describe('evidence boxes (web/0003 AC-9, AC-10)', () => {
+    const image = { dataUrl: 'data:image/webp;base64,AAAA', width: 100, height: 50 };
+    const withBoxes = () =>
+      highAssessment({
+        flags: [
+          {
+            indicatorId: 'fake-login',
+            title: 'Fake login page',
+            why: 'It imitates a bank.',
+            severity: 'critical',
+            source: 'ai',
+            evidence: [{ kind: 'image', description: 'Login form', box: [0.1, 0.2, 0.5, 0.25] }],
+          },
+          {
+            indicatorId: 'urgent-deadline',
+            title: 'Pressure to act fast',
+            why: 'Rushing you.',
+            severity: 'medium',
+            source: 'ai',
+            evidence: [{ kind: 'image', description: 'Timer', box: [0.6, 0.7, 0.3, 0.2] }],
+          },
+          {
+            indicatorId: 'text-only',
+            title: 'Text only',
+            why: 'x',
+            severity: 'low',
+            source: 'rule',
+            evidence: [{ kind: 'text', quote: 'Send your OTP 482913', start: 0, end: 5 }],
+          },
+        ],
+      });
+    const renderImg = (a = withBoxes()) =>
+      renderToStaticMarkup(
+        createElement(ResultContent, { content: '', assessment: a, onAgain: () => {}, image }),
+      );
+
+    it('draws each box in percentages with a number and an accessible name', () => {
+      const html = renderImg();
+      expect(html).toContain('aria-label="Mark 1: Fake login page"');
+      expect(html).toContain('aria-label="Mark 2: Pressure to act fast"');
+      expect(html).toContain('left:10%;top:20%;width:50%;height:25%');
+      expect(html).toContain('left:60%;top:70%;width:30%;height:20%');
+      expect(html).not.toContain('Mark 3');
+    });
+
+    it('says the marks are approximate', () => {
+      expect(text(renderImg())).toContain('Marks show roughly where each warning sign appears.');
+    });
+
+    it('marks the matching flag cards, and only those', () => {
+      const html = renderImg();
+      expect(text(html)).toContain('Marked on your screenshot: 1');
+      expect(text(html)).toContain('Marked on your screenshot: 2');
+      expect((html.match(/data-testid="marked-on"/g) ?? []).length).toBe(2);
+    });
+
+    it('draws no boxes and no marker lines without a screenshot', () => {
+      const html = render(withBoxes());
+      expect(html).not.toContain('data-mark=');
+      expect(html).not.toContain('Marked on your screenshot');
+      expect(text(html)).not.toContain('Marks show roughly');
+    });
+
+    it('draws no box for image evidence without one', () => {
+      const a = withBoxes();
+      a.flags[0]!.evidence = [{ kind: 'image', description: 'No box' }];
+      const html = renderImg(a);
+      expect(html).not.toContain('Mark 1: Fake login page');
+      expect(html).toContain('Mark 1: Pressure to act fast');
+    });
+  });
+
+  describe('link report with Safe Browsing (web/0003 AC-11, AC-12, web/0004 AC-9)', () => {
+    const NOW = Date.parse('2026-12-06T12:00:00Z');
+    const withLink = (over: Record<string, unknown>) =>
+      highAssessment({
+        links: [
+          {
+            input: 'http://bad.example/x',
+            hops: 1,
+            finalUrl: 'https://bad2.example/y',
+            domain: 'bad.example',
+            domainAgeDays: 3,
+            shortener: false,
+            safeBrowsing: 'not-flagged',
+            ...over,
+          },
+        ],
+      });
+    const at = (a: ReturnType<typeof highAssessment>, content = OTP_CONTENT) =>
+      renderToStaticMarkup(
+        createElement(ResultContent, { content, assessment: a, onAgain: () => {}, now: NOW }),
+      );
+
+    it('shows the warning, learn more and attribution for a live Google match', () => {
+      const html = at(
+        withLink({
+          safeBrowsing: 'flagged',
+          safeBrowsingThreat: 'MALWARE',
+          safeBrowsingExpiresAt: '2026-12-06T12:05:00Z',
+        }),
+      );
+      const t = text(html);
+      expect(t).toContain('This site may harm your device');
+      expect(t).toContain("Protection isn't perfect");
+      expect(t).toContain('Advisory provided by Google');
+      expect(html).toContain('href="https://developers.google.com/safe-browsing/v4/advisory"');
+      expect(html).toContain('developers.google.com/search/docs/monitor-debug/security/malware');
+      expect(t).toContain('bad.example');
+      expect(t).toContain('Redirects to');
+      expect(t).toContain('Domain age: 3 days');
+    });
+
+    it('not-flagged and unavailable carry no Google attribution', () => {
+      for (const status of ['not-flagged', 'unavailable'] as const) {
+        const t = text(at(withLink({ safeBrowsing: status })));
+        expect(t).not.toContain('Advisory provided by Google');
+        expect(t).not.toContain('Google Safe Browsing');
+      }
+      expect(text(at(withLink({ safeBrowsing: 'not-flagged' })))).toContain(
+        "Not found on known unsafe site lists. That isn't a guarantee.",
+      );
+      expect(text(at(withLink({ safeBrowsing: 'unavailable' })))).toContain(
+        "We couldn't check unsafe site lists for this link.",
+      );
+    });
+
+    it('attribution appears only on the Google warning (no other warning carries it)', () => {
+      expect(text(render())).not.toContain('Advisory provided by Google');
+    });
+
+    it('hides the verdict, flags, links and attribution once the match has expired', () => {
+      const html = at(
+        withLink({
+          safeBrowsing: 'flagged',
+          safeBrowsingThreat: 'SOCIAL_ENGINEERING',
+          safeBrowsingExpiresAt: '2026-12-06T11:59:00Z',
+        }),
+      );
+      const t = text(html);
+      expect(t).toContain(
+        'Part of this result has expired. Check again to see the current Google Safe Browsing status.',
+      );
+      expect(t).toContain('Check again');
+      expect(t).toContain(OTP_CONTENT);
+      expect(t).not.toContain('High risk');
+      expect(t).not.toContain('Red flags');
+      expect(t).not.toContain('Link report');
+      expect(t).not.toContain('What to do now');
+      expect(t).not.toContain('Advisory provided by Google');
+      expect(t).not.toContain('Suspected deceptive site');
+      expect(t).not.toContain(highAssessment().summary);
+    });
+
+    it('offers a new check, not Check again, when the original input cannot be resent', () => {
+      const a = withLink({
+        safeBrowsing: 'flagged',
+        safeBrowsingExpiresAt: '2026-12-06T11:00:00Z',
+      });
+      const html = renderToStaticMarkup(
+        createElement(ResultContent, {
+          content: '',
+          assessment: a,
+          onAgain: () => {},
+          now: NOW,
+          canRecheck: false,
+        }),
+      );
+      const t = text(html);
+      expect(t).toContain('Part of this result has expired.');
+      expect(html).not.toContain('>Check again<');
+      expect(t).toContain('Start a new check');
+      expect(t).toContain("screenshot wasn't kept");
+    });
+
+    it('says a recheck will cover only the text when the screenshot was not kept', () => {
+      const a = withLink({
+        safeBrowsing: 'flagged',
+        safeBrowsingExpiresAt: '2026-12-06T11:00:00Z',
+      });
+      const html = renderToStaticMarkup(
+        createElement(ResultContent, {
+          content: OTP_CONTENT,
+          assessment: a,
+          onAgain: () => {},
+          now: NOW,
+          imageOmitted: true,
+        }),
+      );
+      expect(text(html)).toContain('checking again will check only the text you sent');
+      expect(html).toContain('>Check again<');
+      expect(text(at(withLink({ safeBrowsing: 'not-flagged' })))).not.toContain('only the text');
+    });
+
+    it('does not expire results without a Google match', () => {
+      const t = text(at(withLink({ safeBrowsing: 'not-flagged' })));
+      expect(t).toContain('High risk');
+      expect(t).not.toContain('has expired');
+    });
+
+    it('keeps the screenshot, without boxes, in the expired view', () => {
+      const a = withLink({
+        safeBrowsing: 'flagged',
+        safeBrowsingExpiresAt: '2026-12-06T11:00:00Z',
+      });
+      a.flags[0]!.evidence = [{ kind: 'image', description: 'd', box: [0, 0, 0.5, 0.5] }];
+      const html = renderToStaticMarkup(
+        createElement(ResultContent, {
+          content: '',
+          assessment: a,
+          onAgain: () => {},
+          now: NOW,
+          image: { dataUrl: 'data:image/webp;base64,AAAA', width: 10, height: 10 },
+        }),
+      );
+      expect(html).toContain('Your screenshot');
+      expect(html).not.toContain('data-mark=');
+    });
+  });
 });

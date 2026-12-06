@@ -17,6 +17,7 @@ import { isSubmittable, secondsLeft, shouldAutoSubmit } from '../../lib/check/li
 import type { PreparedImage } from '../../lib/check/image';
 import { guessRegion } from '../../lib/check/region';
 import { loadSavedRegion, saveRegion, saveResult, takeHandoff } from '../../lib/check/storage';
+import { SB_NOTICE } from '../../lib/check/safe-browsing';
 import { submitCheck } from '../../lib/check/submit';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
@@ -414,6 +415,9 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
             {cooldown > 0 ? <span className="block">{cooldownMessage(cooldown)}</span> : null}
           </p>
         ) : null}
+        <p data-testid="sb-notice" className="max-w-[60ch] text-small text-text-muted">
+          {SB_NOTICE}
+        </p>
         <Button
           type="submit"
           size="lg"

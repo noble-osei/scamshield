@@ -24,6 +24,10 @@ export const COPY = {
   imageStillTooBig: "We couldn't make that image small enough to send. Try a smaller screenshot.",
   imagePreparing: 'Preparing your screenshot…',
   imageOmitted: "Your screenshot isn't shown here, but it was checked.",
+  recheckTextOnly:
+    "Your screenshot wasn't kept, so checking again will check only the text you sent.",
+  recheckUnavailable:
+    "We can't repeat this check because your screenshot wasn't kept. Start a new check to get a current result.",
 } as const;
 
 export function cooldownMessage(seconds: number): string {
