@@ -5,7 +5,7 @@ const PERCENT = /(\d+(?:\.\d+)?)\s?(?:%|percent\b|per cent\b)/giu;
 const PERIOD =
   /\b(daily|every day|each day|per day|a day|weekly|every week|each week|per week|a week|monthly|every month|each month|per month|a month|yearly|annually|annual|per year|a year|per annum)(?![\p{L}])/iu;
 
-const BEFORE_PERIOD = /\b(daily|weekly|monthly|yearly|annually|annual)[\s:]*$/iu;
+const BEFORE_PERIOD = /\b(daily|weekly|monthly|yearly|annually|annual)[ \t:]*$/iu;
 
 /** Multiplier from the stated period to a month. No stated period counts as monthly. */
 function perMonth(period: string | undefined): number {
@@ -31,7 +31,11 @@ export function maxMonthlyPercent(raw: string): number | undefined {
     const end = m.index + m[0].length;
     const next = matches[i + 1]?.index ?? text.length;
     // The words after the percentage up to the next one say its period; "Annual 12%" puts it before.
-    const after = text.slice(end, Math.min(next, end + 45)).split(/[.;\n]/, 1)[0] ?? '';
+    // A period word that prefixes the next percentage ("Annual 12%, monthly 2%") is not this one's;
+    // a line break ends the idea, so "2% daily\n0% fee" keeps "daily" for the first rate.
+    let gap = text.slice(end, next);
+    if (next < text.length) gap = gap.replace(BEFORE_PERIOD, '');
+    const after = gap.slice(0, 45).split(/[.;\n]/, 1)[0] ?? '';
     // A period word right before the percentage ("Annual 12%"); words further back belong to the previous one.
     const before = BEFORE_PERIOD.exec(text.slice(Math.max(0, m.index - 14), m.index))?.[1];
     const period = PERIOD.exec(after)?.[1] ?? before;

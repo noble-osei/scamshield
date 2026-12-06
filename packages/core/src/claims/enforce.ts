@@ -15,8 +15,50 @@ const ACCUSATION =
  * may say that, with the issuer's words and link, so an AI claim that does is dropped, however it
  * is phrased and whatever kind it carries ("XYZ appears in an SEC notice").
  */
-const OFFICIAL_NOTICE_WORDING =
-  /\b(?:official|sec|csa|securities and exchange commission|cyber security authority)\b[^.]{0,60}\b(?:notices?|warnings?|alerts?|advisor(?:y|ies)|lists?)\b|\b(?:notices?|warnings?|alerts?|advisor(?:y|ies)|lists?)\b[^.]{0,60}\b(?:official|sec|csa)\b/iu;
+const BASE_ISSUERS = [
+  'official',
+  'sec',
+  'csa',
+  'securities and exchange commission',
+  'cyber security authority',
+];
+const NOTICE = '(?:notices?|warnings?|alerts?|advisor(?:y|ies)|lists?)';
+const escapeRe = (s: string): string =>
+  s
+    .trim()
+    .replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+    .replace(/\s+/gu, '\\s+');
+
+const wordingCache = new Map<string, RegExp>();
+/**
+ * The official-notice wording check, with the issuer names of the region pack's official lists
+ * (e.g. "Securities and Exchange Commission, Ghana" also counts as "Securities and Exchange
+ * Commission") next to the built-in ones, so a full name after a notice word is caught too.
+ */
+function officialNoticeWording(issuers: readonly string[]): RegExp {
+  const names = new Set(BASE_ISSUERS);
+  for (const issuer of issuers) {
+    names.add(issuer.toLowerCase().trim());
+    const short = issuer.split(',')[0]?.toLowerCase().trim();
+    if (short) names.add(short);
+  }
+  const alternation = [...names]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRe)
+    .join('|');
+  const cached = wordingCache.get(alternation);
+  if (cached) return cached;
+  // Token boundaries made of lookarounds: `\\b` fails after a name that ends in punctuation, such as
+  // "Bank of Ghana (BoG)", and still keeps "sec" from matching inside "secret".
+  const issuer = `(?<![\\p{L}\\p{N}])(?:${alternation})(?![\\p{L}\\p{N}])`;
+  const re = new RegExp(
+    `${issuer}[^.]{0,60}\\b${NOTICE}\\b|\\b${NOTICE}\\b[^.]{0,60}${issuer}`,
+    'iu',
+  );
+  wordingCache.set(alternation, re);
+  return re;
+}
 
 export const AI_UNVERIFIED_NOTE = "We couldn't confirm this from an official source.";
 export const MAX_CLAIMS = 6;
@@ -31,9 +73,13 @@ export interface KindedClaim extends Claim {
  * accusation word in the text or note drops it; a source that isn't an official region URL is
  * removed. Returns null for a dropped claim.
  */
-export function enforceAiClaim(claim: AiClaim, official: ReadonlySet<string>): KindedClaim | null {
+export function enforceAiClaim(
+  claim: AiClaim,
+  official: ReadonlySet<string>,
+  issuers: readonly string[] = [],
+): KindedClaim | null {
   const words = `${claim.text}\n${claim.note}`;
-  if (claim.kind === 'official-list' || OFFICIAL_NOTICE_WORDING.test(words)) return null;
+  if (claim.kind === 'official-list' || officialNoticeWording(issuers).test(words)) return null;
   if (CERTIFICATION.test(words) || ACCUSATION.test(words)) return null;
   const { kind = 'other', sourceUrl, ...rest } = claim;
   const verified = rest.status === 'verified';

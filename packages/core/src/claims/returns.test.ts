@@ -13,6 +13,11 @@ describe('maxMonthlyPercent', () => {
     expect(maxMonthlyPercent('12% p.a.')).toBeCloseTo(1);
     expect(maxMonthlyPercent('12% p.a')).toBeCloseTo(1);
     expect(maxMonthlyPercent('12% pa')).toBeCloseTo(1);
+    expect(maxMonthlyPercent('2% daily\n0% fee')).toBe(60);
+    expect(maxMonthlyPercent('2% daily\nmonthly 0% fee')).toBe(60);
+    expect(maxMonthlyPercent('Annual 12%, monthly 2%')).toBe(2);
+    expect(maxMonthlyPercent('Annual 12%, monthly 20%')).toBe(20);
+    expect(maxMonthlyPercent('Monthly 2% and annual 12%')).toBe(2);
     expect(maxMonthlyPercent('12% per annum')).toBeCloseTo(1);
     expect(maxMonthlyPercent('12% P.A. and 2% fee')).toBeCloseTo(2);
   });
@@ -54,6 +59,7 @@ describe('isHighReturn (AC-5d threshold: 10% a month)', () => {
     ['9.5% monthly', false],
     ['8% per year', false],
     ['12% p.a.', false],
+    ['Annual 12%, monthly 2%', false],
     ['12% pa', false],
     ['12% per annum', false],
     ['target 2% annually, not guaranteed', false],
