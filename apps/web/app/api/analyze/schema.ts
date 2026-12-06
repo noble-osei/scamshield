@@ -8,19 +8,6 @@ export const MAX_BODY_BYTES = 64 * 1024;
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 export const MAX_MULTIPART_BYTES = Math.round(4.2 * 1024 * 1024);
 
-const Channel = z.enum([
-  'whatsapp',
-  'sms',
-  'call',
-  'email',
-  'social',
-  'website',
-  'in-person',
-  'other',
-]);
-const YesNo = z.enum(['yes', 'no', 'unsure']);
-
-
 /** Shown when guided answers arrive with nothing to check (spec _root/0003 AC-2). */
 export const GUIDED_ALONE_MESSAGE = 'Paste the message or add a screenshot too.';
 
