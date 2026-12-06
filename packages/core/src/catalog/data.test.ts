@@ -94,3 +94,26 @@ describe('shipped data files', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
+
+describe('Ghana howToVerify (spec _root/0003 AC-12)', () => {
+  const gh = mustLoadRegion('gh.json');
+
+  it('has at least one entry for each of job and investment', () => {
+    for (const category of ['job', 'investment'] as const)
+      expect(gh.howToVerify.some((v) => v.for.includes(category))).toBe(true);
+  });
+
+  it('every entry is an official https page on a government or regulator domain', () => {
+    for (const v of gh.howToVerify) {
+      expect(v.sourceType).toBe('official');
+      expect(new URL(v.sourceUrl).hostname).toMatch(/\.gov\.gh$/);
+    }
+  });
+
+  it('says nothing that certifies an organisation', () => {
+    for (const v of gh.howToVerify)
+      expect(`${v.title} ${v.body}`).not.toMatch(
+        /\b(safe|legit|legitimate|verified company|guaranteed)\b/i,
+      );
+  });
+});

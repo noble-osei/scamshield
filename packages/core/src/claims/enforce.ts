@@ -1,0 +1,62 @@
+import type { ClaimKind } from '../schemas/assessment';
+import type { Claim } from '../schemas/assessment';
+import type { AiClaim } from '../types';
+import { isOfficialSourceUrl } from './official-sources';
+
+/** Words an AI claim may never use about an organisation (spec _root/0003 AC-7b). */
+const CERTIFICATION =
+  /\b(?:legitimate|licensed|registered|genuine|safe|approved|authori[sz]ed)\b/iu;
+/** Words only the deterministic official-warning claim may use (AC-7c). */
+const ACCUSATION = /\b(?:scam|fraud|fraudulent|fake|ponzi|illegal|unlicensed)\b/iu;
+
+export const AI_UNVERIFIED_NOTE = "We couldn't confirm this from an official source.";
+export const MAX_CLAIMS = 6;
+
+export interface KindedClaim extends Claim {
+  kind: ClaimKind;
+}
+
+/**
+ * Core can't read a source page, so an AI claim is never `verified`; a certification or
+ * accusation word in the text or note drops it; a source that isn't an official region URL is
+ * removed. Returns null for a dropped claim.
+ */
+export function enforceAiClaim(claim: AiClaim, official: ReadonlySet<string>): KindedClaim | null {
+  const words = `${claim.text}\n${claim.note}`;
+  if (CERTIFICATION.test(words) || ACCUSATION.test(words)) return null;
+  const { kind = 'other', sourceUrl, ...rest } = claim;
+  const verified = rest.status === 'verified';
+  return {
+    ...rest,
+    kind,
+    ...(verified ? { status: 'unverifiable' as const, note: AI_UNVERIFIED_NOTE } : {}),
+    ...(sourceUrl !== undefined && isOfficialSourceUrl(sourceUrl, official) ? { sourceUrl } : {}),
+  };
+}
+
+const norm = (s: string): string =>
+  s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+/**
+ * Deterministic claims first. An AI claim is dropped when its kind (other than `other`) is already
+ * covered, when its normalised text matches a deterministic claim, or when it repeats an earlier AI
+ * claim. Capped at 6.
+ */
+export function mergeClaims(
+  deterministic: readonly KindedClaim[],
+  ai: readonly KindedClaim[],
+): KindedClaim[] {
+  const kinds = new Set(deterministic.map((c) => c.kind));
+  const seen = new Set(deterministic.map((c) => norm(c.text)));
+  const out = [...deterministic];
+  for (const c of ai) {
+    const key = norm(c.text);
+    if ((c.kind !== 'other' && kinds.has(c.kind)) || seen.has(key)) continue;
+    seen.add(key);
+    out.push(c);
+  }
+  return out.slice(0, MAX_CLAIMS);
+}

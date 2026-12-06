@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { locateQuote } from './ai/quotes';
+import { buildClaims } from './claims';
 import { extract } from './extract';
 import { checkDomain, hostForCheck, parseFinalHost } from './links';
 import { recommend } from './recommend';
@@ -14,6 +15,7 @@ import {
 } from './schemas/assessment';
 import type { CoreCatalog, RegionPack } from './schemas/catalog';
 import { AssessmentCategorySchema, type InputType, type RiskLevel } from './schemas/common';
+import { GuidedSchema } from './schemas/guided';
 import { score } from './score';
 import {
   ImageUnreadableError,
@@ -41,9 +43,18 @@ export const AnalyzeInputSchema = z
       .strictObject({ mimeType: z.string().min(1), data: z.instanceof(Uint8Array) })
       .optional(),
     category: AssessmentCategorySchema.optional(),
+    /**
+     * The person's optional answers (spec _root/0003). Never part of the content: no highlights, no
+     * quote checks, never logged. `guided.kind` must equal `category`.
+     */
+    guided: GuidedSchema.optional(),
   })
   .refine((i) => Boolean(i.text?.trim() || i.url?.trim() || i.image), {
     message: 'provide text, a url or an image',
+  })
+  .refine((i) => i.guided === undefined || i.guided.kind === i.category, {
+    path: ['guided'],
+    message: 'guided answers must match the category',
   });
 export type AnalyzeInput = z.infer<typeof AnalyzeInputSchema>;
 
@@ -318,6 +329,7 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
         text: text || undefined,
         inputType,
         category: input.category,
+        ...(input.guided ? { guided: input.guided } : {}),
         region: region?.code ?? 'global',
         regionSummary: region?.summary,
         ruleHits: hits,
@@ -342,6 +354,15 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
     },
     catalog.scoring,
   );
+
+  // Claims: deterministic ones first (they survive an AI outage), then the AI's under enforcement.
+  const claims = buildClaims({
+    text,
+    guided: input.guided,
+    region,
+    confirmed: result.confirmed,
+    review: verified.review,
+  });
 
   const flags = [
     ...result.confirmed.flatMap((h) => hitToFlag(h, catalog, deps) ?? []),
@@ -386,7 +407,7 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
     confidence: result.confidence,
     summary,
     flags,
-    ...(review && review.claims.length > 0 ? { claims: review.claims } : {}),
+    ...(claims.length > 0 ? { claims } : {}),
     unverified,
     links,
     recommendations,

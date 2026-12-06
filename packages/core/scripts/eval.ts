@@ -437,7 +437,21 @@ if (values.json) {
   }
 }
 
-if (target.set === 'demo' && wrong.length > 0) {
-  console.error(`\nDemo check FAILED: ${wrong.length} sample(s) missed the expected level.`);
+const claimMisses = scored.filter((o) => (o.missingClaims?.length ?? 0) > 0);
+if (!target.aggregateOnly) {
+  const withClaims = scored.filter((o) => o.missingClaims !== undefined);
+  if (withClaims.length > 0) {
+    console.log(
+      `\nExpected claims: ${withClaims.length - claimMisses.length}/${withClaims.length} items produced all of them`,
+    );
+    for (const o of claimMisses)
+      console.log(`  ${o.id.padEnd(14)} missing claims: ${o.missingClaims?.join(', ')}`);
+  }
+}
+
+if (target.set === 'demo' && (wrong.length > 0 || claimMisses.length > 0)) {
+  console.error(
+    `\nDemo check FAILED: ${wrong.length} sample(s) missed the expected level, ${claimMisses.length} missed an expected claim.`,
+  );
   process.exit(1);
 }

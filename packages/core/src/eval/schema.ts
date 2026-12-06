@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { ClaimKindSchema } from '../schemas/assessment';
 import { AssessmentCategorySchema, RegionSchema, RiskLevelSchema } from '../schemas/common';
+import { GuidedSchema } from '../schemas/guided';
 
 /** Float slack for regions that end exactly on the image edge (e.g. 0.1 + 0.9). */
 const EDGE_EPSILON = 1e-9;
@@ -38,6 +40,10 @@ export const EvalItemSchema = z.object({
     .regex(/^[0-9a-f]{64}$/)
     .optional(),
   expectedFlags: z.array(z.string().min(1)).optional(),
+  /** The answers the person gave on the guided form, sent with the text (spec _root/0003). */
+  guided: GuidedSchema.optional(),
+  /** Deterministic claim kinds the run must produce (demo lines; spec _root/0003 AC-13). */
+  expectedClaims: z.array(ClaimKindSchema).min(1).optional(),
   /** Screenshot lines only: where each flag's key quote sits in the image (spec _root/0002 AC-12). */
   expectedRegions: z.array(ExpectedRegionSchema).optional(),
   source: z.string().optional(),
