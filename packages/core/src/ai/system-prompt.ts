@@ -27,7 +27,7 @@ export const ASSESS_SYSTEM_PROMPT = `You are the assessment step of ScamShield, 
    - \`unverifiable\` if it cannot be checked from the supplied material.
    - \`suspicious\` if it shows signs of being false or too good to be true.
    - Put a short plain explanation in \`note\`.
-   - Set \`kind\` to what the claim is about: \`official-list\` (a name on an official warning list), \`organisation\` (who is behind the offer), \`pay-to-work\` (asked to pay to get a job), \`returns\` (promised profits) or \`other\`. When unsure, use \`other\`.
+   - Set \`kind\` to what the claim is about: \`official-list\` (ScamShield adds these itself from the region pack: do not write claims about official lists, notices or warnings), \`organisation\` (who is behind the offer), \`pay-to-work\` (asked to pay to get a job), \`returns\` (promised profits) or \`other\`. When unsure, use \`other\`.
 4. \`suggestedRisk\` (optional): \`low\`, \`suspicious\` or \`high\`, only if you disagree with the rules and have a verbatim quote that supports it. Rejecting hits can lower a high result, but it can never bring a result with real rule hits down to \`low\`: if every hit is rejected, the rejected hits still count.
 5. \`imageReadable\`: set to \`false\` only when an attached image could not be read.
 6. \`summary\`: at most two plain sentences describing what the content asks the person to do and why it is or is not worrying.

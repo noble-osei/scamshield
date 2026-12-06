@@ -10,6 +10,14 @@ const CERTIFICATION =
 const ACCUSATION =
   /\b(?:scam(?:s|mer|mers|med|ming)?|fraud(?:s|ster|sters|ulent|ulently)?|fake[sd]?|ponzi(?:s)?|illegal(?:ly)?|unlicensed)\b/iu;
 
+/**
+ * Wording that says a name is in an official notice, warning or list. Only deterministic claim (a)
+ * may say that, with the issuer's words and link, so an AI claim that does is dropped, however it
+ * is phrased and whatever kind it carries ("XYZ appears in an SEC notice").
+ */
+const OFFICIAL_NOTICE_WORDING =
+  /\b(?:official|sec|csa|securities and exchange commission|cyber security authority)\b[^.]{0,60}\b(?:notices?|warnings?|alerts?|advisor(?:y|ies)|lists?)\b|\b(?:notices?|warnings?|alerts?|advisor(?:y|ies)|lists?)\b[^.]{0,60}\b(?:official|sec|csa)\b/iu;
+
 export const AI_UNVERIFIED_NOTE = "We couldn't confirm this from an official source.";
 export const MAX_CLAIMS = 6;
 
@@ -18,12 +26,14 @@ export interface KindedClaim extends Claim {
 }
 
 /**
- * Core can't read a source page, so an AI claim is never `verified`; a certification or
+ * Core can't read a source page, so an AI claim is never `verified`; an `official-list` claim or one
+ * worded like an official notice is dropped (only claim (a) may say that); a certification or
  * accusation word in the text or note drops it; a source that isn't an official region URL is
  * removed. Returns null for a dropped claim.
  */
 export function enforceAiClaim(claim: AiClaim, official: ReadonlySet<string>): KindedClaim | null {
   const words = `${claim.text}\n${claim.note}`;
+  if (claim.kind === 'official-list' || OFFICIAL_NOTICE_WORDING.test(words)) return null;
   if (CERTIFICATION.test(words) || ACCUSATION.test(words)) return null;
   const { kind = 'other', sourceUrl, ...rest } = claim;
   const verified = rest.status === 'verified';

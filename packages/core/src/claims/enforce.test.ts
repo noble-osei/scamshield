@@ -101,6 +101,29 @@ describe('enforceAiClaim', () => {
     ).not.toBeNull();
   });
 
+  it('drops an AI claim of kind official-list, whatever its wording', () => {
+    expect(
+      enforceAiClaim(ai({ text: 'Acme was flagged somewhere', kind: 'official-list' }), official),
+    ).toBeNull();
+  });
+  it.each([
+    'XYZ appears in an SEC notice.',
+    'The name is listed in a CSA alert.',
+    'It was named in an official warning.',
+    'The Securities and Exchange Commission published a list that includes it.',
+    'See the official advisory.',
+  ])('drops an AI paraphrase of an official notice (kind other): %s', (text) => {
+    expect(enforceAiClaim(ai({ text }), official)).toBeNull();
+    expect(enforceAiClaim(ai({ text: 'Fine offer', note: text }), official)).toBeNull();
+  });
+  it('keeps ordinary AI claims that merely mention a list or a notice', () => {
+    expect(
+      enforceAiClaim(ai({ text: 'They send a price list on WhatsApp.' }), official),
+    ).not.toBeNull();
+    expect(
+      enforceAiClaim(ai({ text: 'The message gives two days notice.' }), official),
+    ).not.toBeNull();
+  });
   it('(d) removes a source that is not an official region URL, keeps the claim', () => {
     const out = enforceAiClaim(ai({ sourceUrl: 'https://example.com/page' }), official);
     expect(out).not.toBeNull();

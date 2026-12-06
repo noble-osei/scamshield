@@ -215,6 +215,30 @@ describe('buildClaims: merge and enforcement', () => {
     ]);
   });
 
+  it('an AI official-list claim never survives: only deterministic (a) says a name is on an official list', () => {
+    const r = review([
+      {
+        text: 'Ghstore appears in an SEC notice.',
+        status: 'suspicious',
+        note: '',
+        kind: 'official-list',
+        sourceUrl: CSA,
+      },
+      {
+        text: 'Ghstore appears in an SEC notice.',
+        status: 'suspicious',
+        note: '',
+        kind: 'other',
+        sourceUrl: CSA,
+      },
+    ]);
+    const out = buildClaims(
+      ctx({ guided: { kind: 'investment', organisation: 'Ghstore' }, review: r }),
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0]?.text).toContain('was named in an official warning by Cyber Security Authority');
+  });
+
   it('removes an AI source that is not an official region URL', () => {
     const r = review([
       {

@@ -23,8 +23,8 @@ function perMonth(period: string | undefined): number {
  * ("5% fee, then 40% monthly") can't hide it. Decimals count (`10.5%`).
  */
 export function maxMonthlyPercent(raw: string): number | undefined {
-  // "p.a." would be cut at its dots when the words after a percentage are split into sentences.
-  const text = raw.replace(/\bp\.a\b\.?/giu, 'per annum');
+  // "p.a." (or "pa") means per annum; the dots would be cut when the words after a percentage are split into sentences.
+  const text = raw.replace(/\bp\.?a\b\.?/giu, 'per annum');
   const matches = [...text.matchAll(PERCENT)];
   let best: number | undefined;
   matches.forEach((m, i) => {
