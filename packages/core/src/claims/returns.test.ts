@@ -10,6 +10,9 @@ describe('maxMonthlyPercent', () => {
     expect(maxMonthlyPercent('8% annually')).toBeCloseTo(8 / 12);
     expect(maxMonthlyPercent('2% daily')).toBe(60);
     expect(maxMonthlyPercent('Annual 12%')).toBeCloseTo(1);
+    expect(maxMonthlyPercent('12% p.a.')).toBeCloseTo(1);
+    expect(maxMonthlyPercent('12% p.a')).toBeCloseTo(1);
+    expect(maxMonthlyPercent('12% P.A. and 2% fee')).toBeCloseTo(2);
   });
   it('takes the highest, so a fee percentage cannot hide the return', () => {
     expect(maxMonthlyPercent('5% fee, then 40% monthly')).toBe(40);
@@ -48,6 +51,7 @@ describe('isHighReturn (AC-5d threshold: 10% a month)', () => {
     ['10% monthly', true],
     ['9.5% monthly', false],
     ['8% per year', false],
+    ['12% p.a.', false],
     ['target 2% annually, not guaranteed', false],
     ['guaranteed', true],
     ['', false],

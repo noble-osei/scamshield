@@ -79,6 +79,22 @@ describe('enforceAiClaim', () => {
       ),
     ).toBeNull();
   });
+  it.each([
+    'scams',
+    'scammer',
+    'scammers',
+    'scammed',
+    'scamming',
+    'frauds',
+    'fraudster',
+    'fraudulently',
+    'fakes',
+    'faked',
+    'illegally',
+  ])('(c) also drops the inflection %s', (word) => {
+    expect(enforceAiClaim(ai({ text: `Acme Ltd are ${word}` }), official)).toBeNull();
+    expect(enforceAiClaim(ai({ text: 'Fine offer', note: `Acme ${word}.` }), official)).toBeNull();
+  });
   it('(c) whole words only: "scampi" is fine', () => {
     expect(
       enforceAiClaim(ai({ text: 'The offer mentions scampi dinners' }), official),

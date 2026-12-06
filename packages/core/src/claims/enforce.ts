@@ -7,7 +7,8 @@ import { isOfficialSourceUrl } from './official-sources';
 const CERTIFICATION =
   /\b(?:legitimate|licensed|registered|genuine|safe|approved|authori[sz]ed)\b/iu;
 /** Words only the deterministic official-warning claim may use (AC-7c). */
-const ACCUSATION = /\b(?:scam|fraud|fraudulent|fake|ponzi|illegal|unlicensed)\b/iu;
+const ACCUSATION =
+  /\b(?:scam(?:s|mer|mers|med|ming)?|fraud(?:s|ster|sters|ulent|ulently)?|fake[sd]?|ponzi(?:s)?|illegal(?:ly)?|unlicensed)\b/iu;
 
 export const AI_UNVERIFIED_NOTE = "We couldn't confirm this from an official source.";
 export const MAX_CLAIMS = 6;

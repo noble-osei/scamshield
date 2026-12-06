@@ -3,7 +3,9 @@ export const HIGH_MONTHLY_RETURN_PERCENT = 10;
 
 const PERCENT = /(\d+(?:\.\d+)?)\s?(?:%|percent\b|per cent\b)/giu;
 const PERIOD =
-  /\b(daily|every day|each day|per day|a day|weekly|every week|each week|per week|a week|monthly|every month|each month|per month|a month|yearly|annually|annual|per year|a year|per annum|p\.a\.)(?![\p{L}])/iu;
+  /\b(daily|every day|each day|per day|a day|weekly|every week|each week|per week|a week|monthly|every month|each month|per month|a month|yearly|annually|annual|per year|a year|per annum)(?![\p{L}])/iu;
+
+const BEFORE_PERIOD = /\b(daily|weekly|monthly|yearly|annually|annual)[\s:]*$/iu;
 
 /** Multiplier from the stated period to a month. No stated period counts as monthly. */
 function perMonth(period: string | undefined): number {
@@ -20,7 +22,9 @@ function perMonth(period: string | undefined): number {
  * percentage. Every percentage counts and the highest wins, so a fee percentage before the return
  * ("5% fee, then 40% monthly") can't hide it. Decimals count (`10.5%`).
  */
-export function maxMonthlyPercent(text: string): number | undefined {
+export function maxMonthlyPercent(raw: string): number | undefined {
+  // "p.a." would be cut at its dots when the words after a percentage are split into sentences.
+  const text = raw.replace(/\bp\.a\b\.?/giu, 'per annum');
   const matches = [...text.matchAll(PERCENT)];
   let best: number | undefined;
   matches.forEach((m, i) => {
@@ -28,8 +32,9 @@ export function maxMonthlyPercent(text: string): number | undefined {
     const next = matches[i + 1]?.index ?? text.length;
     // The words after the percentage up to the next one say its period; "Annual 12%" puts it before.
     const after = text.slice(end, Math.min(next, end + 45)).split(/[.;\n]/, 1)[0] ?? '';
-    const before = text.slice(Math.max(0, m.index - 14), m.index);
-    const period = PERIOD.exec(after)?.[1] ?? PERIOD.exec(before)?.[1];
+    // A period word right before the percentage ("Annual 12%"); words further back belong to the previous one.
+    const before = BEFORE_PERIOD.exec(text.slice(Math.max(0, m.index - 14), m.index))?.[1];
+    const period = PERIOD.exec(after)?.[1] ?? before;
     const monthly = Number.parseFloat(m[1] ?? '') * perMonth(period);
     if (best === undefined || monthly > best) best = monthly;
   });
