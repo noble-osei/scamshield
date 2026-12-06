@@ -12,12 +12,22 @@ const MAX_MS = 9000;
  */
 export function HashScroll() {
   useEffect(() => {
-    const id = decodeURIComponent(window.location.hash.slice(1));
+    let id: string;
+    try {
+      id = decodeURIComponent(window.location.hash.slice(1));
+    } catch {
+      return; // malformed percent-encoding (e.g. /#%): nothing to align to
+    }
     if (!id) return;
 
     const align = () => {
       const el = document.getElementById(id);
-      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY });
+      if (!el) return;
+      // On phones the section's top padding (48 px) is smaller than the fixed header, so clear it.
+      const header = window.matchMedia('(max-width: 767px)').matches
+        ? (document.querySelector('header')?.getBoundingClientRect().height ?? 0)
+        : 0;
+      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - header });
     };
 
     let quiet: ReturnType<typeof setTimeout>;
