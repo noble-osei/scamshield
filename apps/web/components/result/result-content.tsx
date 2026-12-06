@@ -231,6 +231,15 @@ export function ResultContent({
     if (focusHeading) headingRef.current?.focus();
   }, [focusHeading]);
 
+  // When the timer (not a page load) swaps the verdict for the expiry banner, move focus to it so
+  // screen readers announce that the old result is no longer valid.
+  const expired = hasExpiredMatch(assessment, currentTime);
+  const wasExpired = useRef(expired);
+  useEffect(() => {
+    if (expired && !wasExpired.current) headingRef.current?.focus();
+    wasExpired.current = expired;
+  }, [expired]);
+
   if (hasExpiredMatch(assessment, currentTime)) {
     // A flagged link sets the risk band and shapes the summary, so no part of the old verdict is
     // shown: only the banner, the button and what was checked (web/0004, AC-9).
@@ -249,6 +258,9 @@ export function ResultContent({
             {EXPIRED_BANNER}
           </h1>
           <div className="mt-4">
+            {canRecheck && imageOmitted && !image ? (
+              <p className="mb-3 text-small text-text-muted">{COPY.recheckTextOnly}</p>
+            ) : null}
             {canRecheck ? (
               <Button size="lg" onClick={onRecheck} disabled={!onRecheck || rechecking}>
                 {rechecking ? 'Checking…' : 'Check again'}

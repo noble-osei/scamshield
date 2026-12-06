@@ -381,6 +381,25 @@ describe('redirect copy (observed, not confirmed)', () => {
       expect(t).toContain("screenshot wasn't kept");
     });
 
+    it('says a recheck will cover only the text when the screenshot was not kept', () => {
+      const a = withLink({
+        safeBrowsing: 'flagged',
+        safeBrowsingExpiresAt: '2026-12-06T11:00:00Z',
+      });
+      const html = renderToStaticMarkup(
+        createElement(ResultContent, {
+          content: OTP_CONTENT,
+          assessment: a,
+          onAgain: () => {},
+          now: NOW,
+          imageOmitted: true,
+        }),
+      );
+      expect(text(html)).toContain('checking again will check only the text you sent');
+      expect(html).toContain('>Check again<');
+      expect(text(at(withLink({ safeBrowsing: 'not-flagged' })))).not.toContain('only the text');
+    });
+
     it('does not expire results without a Google match', () => {
       const t = text(at(withLink({ safeBrowsing: 'not-flagged' })));
       expect(t).toContain('High risk');
