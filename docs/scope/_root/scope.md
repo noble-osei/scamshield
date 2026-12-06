@@ -13,8 +13,8 @@ Work that spans workspaces: monorepo tooling, CI and deploy, and each phase's pr
 | B | Data catalog and region pack | Foundation | existing |
 | 1 | Phase 2 production demo | P2 | done |
 | 2 | Phase 3 production demo | P3 | in-progress |
-| 3 | Source link checker | P4 | planned |
-| 4 | Phase 4 production demo | P4 | planned |
+| 3 | Source link checker | P4 | done |
+| 4 | Phase 4 production demo | P4 | done |
 
 ## Existing
 
@@ -42,13 +42,13 @@ Prove the slice on production: a scam SMS screenshot and a Safe Browsing listed 
 
 ## Phase 4: jobs and investments
 
-### 3. Source link checker · needs a decision
+### 3. Source link checker · done
 `pnpm data:check-sources` checks every `sourceUrl` in `data/` and reports dead links, run weekly by a scheduled workflow, so official links shown to people stay alive.
 **Done when:** the script lists every dead link with its file and entry; the weekly workflow fails (and is visible) on a dead link; temporary network errors don't make it flaky; it never reads page bodies beyond what a link check needs.
 - [x] Design it (spec): [_root/0004](../../specs/_root/0004-source-link-checker.md) (Proposed)
-- [ ] Build it: `/develop source link checker` (one task, lane A)
-- [ ] Verify it: `/check verify source link checker`, then a `workflow_dispatch` run on main
+- [x] Build it: `pnpm data:check-sources` + weekly workflow (#78)
+- [x] Verify it: the weekly workflow ran on main (run 47636540029): 16 ok, 3 unreachable (bot-blocking 403s), 0 dead
 
-### 4. Phase 4 production demo
+### 4. Phase 4 production demo · done
 **Done when:** on the production URL the job and investment demo samples show claims with correct statuses and official sources; no result states an organisation is legitimate; the human has run the P4 demo script (`docs/plan.md`).
-- [ ] Human ran the P4 demo script on production
+- [x] Human ran the P4 demo script on production (2026-12-06). Feedback fixed and live: duplicate report list removed (#87), nav links (#88), smoother scroll past the shield (#89). [P4 production check](../../reviews/2026-12-06-p4-production-verify.md)
