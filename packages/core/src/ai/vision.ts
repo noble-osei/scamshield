@@ -97,43 +97,48 @@ export function createTranscriber(options: CreateTranscriberOptions): ImageTrans
   };
 }
 
-export interface CreateGoogleTranscriberOptions {
+export interface GoogleVisionConfig {
   apiKey: string;
   /** Model id from the AI_MODEL env var. Never defaulted in code. */
   model: string;
   /** SDK-level retries. Unset keeps the SDK default (2); the route wants 0 (one call, no retry). */
   maxRetries?: number;
+}
+
+/** The real SDK call (AI SDK `generateText` + `Output.object`). Explicit arguments only. */
+export function createGoogleVisionGenerate(config: GoogleVisionConfig): VisionGenerateFn {
+  if (!config.apiKey.trim()) throw new TypeError('createGoogleTranscriber: apiKey is required');
+  if (!config.model.trim()) throw new TypeError('createGoogleTranscriber: model is required');
+  const google = createGoogleGenerativeAI({ apiKey: config.apiKey });
+  return async ({ instructions, image, schema, abortSignal }) => {
+    const { output } = await generateText({
+      model: google(config.model),
+      instructions,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Transcribe this screenshot.' },
+            { type: 'file', mediaType: image.mimeType, data: image.data },
+          ],
+        },
+      ],
+      output: Output.object({ schema }),
+      abortSignal,
+      ...(config.maxRetries !== undefined ? { maxRetries: config.maxRetries } : {}),
+    });
+    return output;
+  };
+}
+
+export interface CreateGoogleTranscriberOptions extends GoogleVisionConfig {
   timeoutMs?: number;
 }
 
-/**
- * The real vision call (AI SDK `generateText` + `Output.object`). Explicit arguments only: core
- * never reads process.env.
- */
+/** The real vision call as an `ImageTranscriber`. Core never reads process.env: the caller passes the key and model. */
 export function createGoogleTranscriber(options: CreateGoogleTranscriberOptions): ImageTranscriber {
-  if (!options.apiKey.trim()) throw new TypeError('createGoogleTranscriber: apiKey is required');
-  if (!options.model.trim()) throw new TypeError('createGoogleTranscriber: model is required');
-  const google = createGoogleGenerativeAI({ apiKey: options.apiKey });
   return createTranscriber({
     timeoutMs: options.timeoutMs,
-    generate: async ({ instructions, image, schema, abortSignal }) => {
-      const { output } = await generateText({
-        model: google(options.model),
-        instructions,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: 'Transcribe this screenshot.' },
-              { type: 'file', mediaType: image.mimeType, data: image.data },
-            ],
-          },
-        ],
-        output: Output.object({ schema }),
-        abortSignal,
-        ...(options.maxRetries !== undefined ? { maxRetries: options.maxRetries } : {}),
-      });
-      return output;
-    },
+    generate: createGoogleVisionGenerate(options),
   });
 }
