@@ -16,8 +16,8 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | C | Evaluation runner and tuning | P2 | existing |
 | 1 | Link intel rules | P2 | done |
 | 2 | AI rejection fix | P2 | done |
-| 3 | Vision path | P3 | planned |
-| 4 | Screenshot fixtures | P3 | planned |
+| 3 | Vision path | P3 | in-progress |
+| 4 | Screenshot fixtures | P3 | in-progress |
 | 5 | Guided claims | P4 | planned |
 
 ## Existing
@@ -59,7 +59,7 @@ Ten screenshot samples with their expected risk level, flags and evidence boxes,
   - [x] Render script and 10 synthetic screenshots (7 dev, 3 holdout) with expected regions
   - [x] `pnpm eval:dev --images --live` with box hits
 - [ ] Verify it: `/check verify screenshot fixtures`
-- [ ] Test it: `/test screenshot fixtures`
+- [x] Test it: `/test screenshot fixtures`
 spec [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) · code in `packages/core/scripts/`, `data/eval/`
 
 ### 3. Vision path · GA · in-progress
@@ -71,7 +71,7 @@ For an image, the model reads the screenshot directly, returns the text it sees 
   - [x] `analyze()` transcribe step, combined rules text, typed errors, quote to box mapping
 - [ ] Verify it: `/check verify vision path`
 - [ ] Review it: `/check review vision path`
-- [ ] Test it: `/test vision path`
+- [x] Test it: `/test vision path`
 spec [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) · code in `packages/core/src/ai/`, `packages/core/src/analyze.ts`
 
 ## Phase 4: jobs and investments

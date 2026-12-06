@@ -1,7 +1,7 @@
 # 0004. Safe Browsing client: Lookup v4 inside link intel, with Google's warning rules
 
 **Date**: 2026-12-06
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

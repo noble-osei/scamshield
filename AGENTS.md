@@ -20,6 +20,8 @@ pnpm typecheck      # tsc --noEmit across workspace
 pnpm test           # vitest across workspace
 pnpm eval           # (P7) run evaluation set
 pnpm eval:dev       # (P2) dev-split accuracy
+pnpm eval:dev --images --live   # (P3) screenshot accuracy on the synthetic fixtures only
+pnpm --filter @scamshield/core render:screenshots   # (P3) re-render the synthetic screenshot fixtures
 ```
 A PR is not ready until `lint`, `typecheck`, `test` and `build` pass locally and in CI.
 
