@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { collectUrls } from './collect';
+import { collectUrls, findMalformed } from './collect';
 
 describe('collectUrls', () => {
   it('collects nested reportTo[i].url with its file, JSON path and nearest id', () => {
@@ -73,5 +73,33 @@ describe('collectUrls', () => {
       expect(o.url).toMatch(/^https?:\/\//);
       expect(o.refs.every((r) => r.file === 'data/regions/gh.json')).toBe(true);
     }
+  });
+});
+
+describe('findMalformed', () => {
+  it('flags a link that starts with http(s):// but is not a valid URL, with every place', () => {
+    const collected = collectUrls([
+      {
+        file: 'a.json',
+        json: {
+          good: { id: 'g', url: 'https://ok.test/' },
+          bad: { id: 'b', sourceUrl: 'http://[' },
+          alsoBad: [{ url: 'http://[' }],
+        },
+      },
+    ]);
+    const bad = findMalformed(collected);
+    expect(bad.map((b) => b.url)).toEqual(['http://[']);
+    expect(bad[0]!.refs.map((r) => r.path)).toEqual(['bad.sourceUrl', 'alsoBad[0].url']);
+  });
+
+  it('flags nothing in the shipped data', () => {
+    const files = ['data/indicators/core.json', 'data/regions/gh.json'].map((file) => ({
+      file,
+      json: JSON.parse(
+        readFileSync(fileURLToPath(new URL(`../../../../${file}`, import.meta.url)), 'utf8'),
+      ) as unknown,
+    }));
+    expect(findMalformed(collectUrls(files))).toEqual([]);
   });
 });

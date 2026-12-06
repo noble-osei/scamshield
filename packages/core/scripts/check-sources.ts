@@ -1,6 +1,7 @@
 // Source link checker (spec _root/0004). Usage (from the repo root): pnpm data:check-sources [--json]
 // HEADs every `sourceUrl` / `url` in data/indicators and data/regions. Only `dead` links fail the
-// run (exit 1); `unreachable` is shown but exits 0. Exit 2 on a usage or data read error.
+// run (exit 1); `unreachable` is shown but exits 0. Exit 2 on a usage or data error: a bad argument,
+// an unreadable data file, or a link in the data that is not a valid URL (every one is listed).
 // It reads the status code only: response bodies are cancelled, never read.
 import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
 import { promises as dns } from 'node:dns';
@@ -11,6 +12,7 @@ import {
   checkUrl,
   collectUrls,
   exitCodeFor,
+  findMalformed,
   formatJson,
   formatTable,
   runPool,
@@ -58,6 +60,17 @@ try {
 }
 
 const collected = collectUrls(files);
+const malformed = findMalformed(collected);
+if (malformed.length > 0) {
+  fail(
+    [
+      'These links in data/ are not valid URLs:',
+      ...malformed.flatMap((m) =>
+        m.refs.map((r) => `  ${r.file} › ${r.path}${r.id !== undefined ? ` (${r.id})` : ''}`),
+      ),
+    ].join('\n'),
+  );
+}
 const deps: CheckDeps = {
   fetch,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),

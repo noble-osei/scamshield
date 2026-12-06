@@ -47,3 +47,11 @@ export function collectUrls(files: readonly DataFile[]): CollectedUrl[] {
   for (const { file, json } of files) walk(file, json, '', undefined);
   return [...byUrl.values()];
 }
+
+/**
+ * Collected links that are not valid URLs (for example `http://[`). They are a data error: the
+ * script lists every place and exits 2, instead of crashing mid-run.
+ */
+export function findMalformed(collected: readonly CollectedUrl[]): CollectedUrl[] {
+  return collected.filter((c) => !URL.canParse(c.url));
+}
