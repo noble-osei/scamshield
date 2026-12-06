@@ -1,6 +1,6 @@
 import type { Flag } from '@scamshield/core';
 import { describe, expect, it } from 'vitest';
-import { boxToPercent, buildMarks } from './marks';
+import { boxToPercent, buildMarks, groupLabel, groupMarks } from './marks';
 
 const flag = (title: string, evidence: Flag['evidence']): Flag => ({
   indicatorId: 'x',
@@ -60,5 +60,59 @@ describe('buildMarks (AC-10)', () => {
     expect(byFlag.get(2)).toEqual([1, 2]);
     expect(byFlag.get(0)).toEqual([3]);
     expect(byFlag.has(1)).toBe(false);
+  });
+});
+
+describe('groupMarks (P3 demo fix: marks on the same box)', () => {
+  const marksFor = (flags: Flag[]) =>
+    buildMarks(flags.map((f, i) => ({ flag: f, index: i }))).marks;
+
+  it('the production case: two flags with the same box give one mark labelled "2, 3"', () => {
+    const marks = marksFor([
+      flag('Other', [img([0.05, 0.05, 0.2, 0.1])]),
+      flag('Asks for a code', [img([0.1, 0.4, 0.8, 0.12])]),
+      flag('Pressure to act fast', [img([0.1, 0.4, 0.8, 0.12])]),
+    ]);
+    const groups = groupMarks(marks);
+    expect(groups).toHaveLength(2);
+    expect(groups[1]).toMatchObject({
+      ns: [2, 3],
+      flagIndexes: [1, 2],
+      titles: ['Asks for a code', 'Pressure to act fast'],
+    });
+    expect(groupLabel(groups[1]!)).toBe('Marks 2, 3: Asks for a code, Pressure to act fast');
+    expect(groupLabel(groups[0]!)).toBe('Mark 1: Other');
+  });
+
+  it('merges near-identical boxes: every edge within 0.02', () => {
+    const marks = marksFor([
+      flag('A', [img([0.1, 0.4, 0.8, 0.12])]),
+      flag('B', [img([0.115, 0.415, 0.78, 0.11])]),
+    ]);
+    expect(groupMarks(marks).map((g) => g.ns)).toEqual([[1, 2]]);
+  });
+
+  it('merges boxes by overlap: intersection over union of 0.9 or more', () => {
+    const marks = marksFor([
+      flag('A', [img([0.05, 0.05, 0.9, 0.9])]),
+      // Edges are 0.022 off (over the edge limit) but the overlap is about 0.905.
+      flag('B', [img([0.072, 0.072, 0.856, 0.856])]),
+    ]);
+    expect(groupMarks(marks).map((g) => g.ns)).toEqual([[1, 2]]);
+  });
+
+  it('keeps distinct boxes separate, including boxes that only touch', () => {
+    const marks = marksFor([
+      flag('A', [img([0.1, 0.1, 0.3, 0.1])]),
+      flag('B', [img([0.1, 0.25, 0.3, 0.1])]),
+      flag('C', [img([0.4, 0.1, 0.3, 0.1])]),
+    ]);
+    expect(groupMarks(marks).map((g) => g.ns)).toEqual([[1], [2], [3]]);
+  });
+
+  it('lists a flag once when its own two boxes coincide', () => {
+    const marks = marksFor([flag('A', [img([0.1, 0.1, 0.3, 0.1]), img([0.1, 0.1, 0.3, 0.1])])]);
+    const [g] = groupMarks(marks);
+    expect(g).toMatchObject({ ns: [1, 2], flagIndexes: [0], titles: ['A'] });
   });
 });
