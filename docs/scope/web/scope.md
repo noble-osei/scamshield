@@ -24,7 +24,7 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | 9 | Screenshot evidence boxes and link report card | P3 | in-progress |
 | 10 | Guided input on the analyze route | P4 | in-progress |
 | 11 | Guided forms for job and investment offers | P4 | planned |
-| 12 | Claims table and "How to verify this yourself" | P4 | planned |
+| 12 | Claims table and "How to verify this yourself" | P4 | in-progress |
 
 ## Existing
 
@@ -157,10 +157,12 @@ When someone picks "Job offer" or "Investment" on `/check`, offer 3 to 5 short, 
 **Done when:** each form works on a phone, every question is skippable, answers go with the check, and switching category keeps or clears answers predictably; `/check` keeps its performance budget.
 - [x] Design it (spec): [_root/0003](../../specs/_root/0003-guided-mode-claims.md) (Proposed)
 
-### 12. Claims table and "How to verify this yourself" · needs a decision
+### 12. Claims table and "How to verify this yourself"
 On `/result`, show each claim with its status (verified, unverifiable or suspicious), a short note and its official source, plus a panel of official places to check the offer yourself.
 **Done when:** every claim shows its status in words, not colour alone; a suspicious claim from an official list links its source and uses the issuer's wording; nothing ever says an organisation is legitimate or safe; the verify panel lists only official links from the region pack.
 - [x] Design it (spec): [_root/0003](../../specs/_root/0003-guided-mode-claims.md) (Proposed)
+- [x] Build it: claims table and verify panel on `/result` (PJA-T04)
+- [ ] Verify it: `/check verify claims table`
 
 ## Legend
 - **Next step** is the first unticked box. **needs a decision** means run `/architect` first.

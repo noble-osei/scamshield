@@ -29,6 +29,8 @@ import {
 } from '../../lib/check/safe-browsing';
 import { cn } from '../../lib/utils';
 import { ConfidencePill } from '../risk/confidence-pill';
+import { ClaimsTable, VerifyPanel } from './claims-section';
+import type { VerifyData } from '../../lib/check/claims';
 import { EvidenceMark } from '../risk/evidence-mark';
 import { RISK_LABEL, RiskBadge } from '../risk/risk-badge';
 import { Button } from '../ui/button';
@@ -188,6 +190,7 @@ export function ResultContent({
   canRecheck = true,
   rechecking = false,
   recheckError = null,
+  verify,
 }: {
   content: string;
   assessment: Assessment;
@@ -204,6 +207,8 @@ export function ResultContent({
   canRecheck?: boolean;
   rechecking?: boolean;
   recheckError?: string | null;
+  /** Region pack data for the verify panel and claim sources (spec _root/0003, step 4). */
+  verify?: VerifyData;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [pulseId, setPulseId] = useState<number | null>(null);
@@ -466,6 +471,8 @@ export function ResultContent({
         </section>
       ) : null}
 
+      <ClaimsTable claims={assessment.claims ?? []} {...(verify ? { data: verify } : {})} />
+
       {assessment.links.length > 0 ? (
         <section aria-labelledby="links-heading">
           <h2 id="links-heading" className="mb-3 text-h3 font-medium">
@@ -500,6 +507,8 @@ export function ResultContent({
           </ul>
         </section>
       ) : null}
+
+      <VerifyPanel assessment={assessment} {...(verify ? { data: verify } : {})} />
 
       {assessment.unverified.length > 0 ? (
         <section aria-labelledby="unverified-heading">

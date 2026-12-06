@@ -13,6 +13,7 @@ import {
   type StoredResult,
 } from '../../lib/check/storage';
 import { Button } from '../ui/button';
+import type { VerifyByRegion } from '../../lib/check/claims';
 import { ResultContent } from './result-content';
 
 const subscribe = () => () => {};
@@ -22,7 +23,7 @@ const serverSnapshot = (): undefined => undefined;
 type Checked = { raw: RawStoredResult; result: StoredResult | null; failed?: boolean };
 
 /** Reads the `{ content, assessment }` pair /check left in this tab (spec web/0002, AC-5/13). */
-export function ResultView() {
+export function ResultView({ verifyByRegion = {} }: { verifyByRegion?: VerifyByRegion }) {
   const router = useRouter();
   const raw = useSyncExternalStore(subscribe, getResultSnapshot, serverSnapshot);
   const [checked, setChecked] = useState<Checked | null>(null);
@@ -144,6 +145,9 @@ export function ResultView() {
       content={result.content}
       assessment={result.assessment}
       focusHeading
+      {...(verifyByRegion[result.assessment.region]
+        ? { verify: verifyByRegion[result.assessment.region]! }
+        : {})}
       {...(result.image ? { image: result.image } : {})}
       imageOmitted={result.imageOmitted === true}
       onRecheck={cooling ? undefined : () => void onRecheck()}
