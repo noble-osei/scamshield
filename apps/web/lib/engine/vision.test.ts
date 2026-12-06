@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const createGoogleTranscriber = vi.fn((_options: unknown) => ({ transcribe: vi.fn() }));
+const createGoogleTranscriber = vi.fn<(options: unknown) => { transcribe: () => void }>(() => ({
+  transcribe: vi.fn(),
+}));
 
 vi.mock('@scamshield/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@scamshield/core')>()),

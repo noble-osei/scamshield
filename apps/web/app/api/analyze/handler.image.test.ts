@@ -1,6 +1,5 @@
 import {
   analyze as coreAnalyze,
-  AssessmentSchema,
   ImageUnreadableError,
   TranscriptionFailedError,
   type AiAssessor,
