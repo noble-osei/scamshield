@@ -1,6 +1,18 @@
 import { z } from 'zod';
 import { AssessmentCategorySchema, RegionSchema, RiskLevelSchema } from '../schemas/common';
 
+/** A key quote's expected place on a screenshot: `[x, y, width, height]`, normalized 0..1, origin top left. */
+export const ExpectedRegionSchema = z.strictObject({
+  flag: z.string().min(1),
+  region: z.tuple([
+    z.number().min(0).max(1),
+    z.number().min(0).max(1),
+    z.number().min(0).max(1),
+    z.number().min(0).max(1),
+  ]),
+});
+export type ExpectedRegion = z.infer<typeof ExpectedRegionSchema>;
+
 /** One line of an eval `*.jsonl` file (data/eval/README.md "Line format"). Demo lines carry `note`. */
 export const EvalItemSchema = z.object({
   id: z.string().min(1),
@@ -10,6 +22,8 @@ export const EvalItemSchema = z.object({
   text: z.string().min(1),
   image: z.string().optional(),
   expectedFlags: z.array(z.string().min(1)).optional(),
+  /** Screenshot lines only: where each flag's key quote sits in the image (spec _root/0002 AC-12). */
+  expectedRegions: z.array(ExpectedRegionSchema).optional(),
   source: z.string().optional(),
   basis: z.string().optional(),
   notes: z.string().optional(),
