@@ -22,6 +22,9 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | 7 | Image upload on the analyze route | P3 | planned |
 | 8 | Screenshot upload on the check page | P3 | planned |
 | 9 | Screenshot evidence boxes and link report card | P3 | planned |
+| 10 | Guided input on the analyze route | P4 | planned |
+| 11 | Guided forms for job and investment offers | P4 | planned |
+| 12 | Claims table and "How to verify this yourself" | P4 | planned |
 
 ## Existing
 
@@ -140,6 +143,23 @@ On `/result`, draw each image flag's evidence box over the screenshot, and give 
 - [ ] Verify it: `/check verify screenshot evidence`
 - [ ] Test it: `/test screenshot evidence`
 spec [web/0003](../../specs/web/0003-screenshot-upload-evidence-ui.md) · code in `apps/web/components/result/`, `apps/web/lib/check/`
+
+## Phase 4: jobs and investments
+
+### 10. Guided input on the analyze route · GA · needs a decision
+`POST /api/analyze` accepts the optional `guided` answers for a job or investment check (JSON and multipart), validates them and passes them to the engine.
+**Done when:** valid guided answers reach `analyze()`; unknown fields, wrong types or answers for the wrong category get `400 invalid_input`; requests without `guided` behave exactly as before; nothing from `guided` is logged.
+- [ ] Design it (spec): `/architect guided mode and claims` (shared with core feature 5 and web features 11 and 12)
+
+### 11. Guided forms for job and investment offers · needs a decision
+When someone picks "Job offer" or "Investment" on `/check`, offer 3 to 5 short, skippable questions (who contacted you, what they ask you to pay, what they promise, the organisation's name) next to the message box.
+**Done when:** each form works on a phone, every question is skippable, answers go with the check, and switching category keeps or clears answers predictably; `/check` keeps its performance budget.
+- [ ] Design it (spec): `/architect guided mode and claims` (shared)
+
+### 12. Claims table and "How to verify this yourself" · needs a decision
+On `/result`, show each claim with its status (verified, unverifiable or suspicious), a short note and its official source, plus a panel of official places to check the offer yourself.
+**Done when:** every claim shows its status in words, not colour alone; a suspicious claim from an official list links its source and uses the issuer's wording; nothing ever says an organisation is legitimate or safe; the verify panel lists only official links from the region pack.
+- [ ] Design it (spec): `/architect guided mode and claims` (shared)
 
 ## Legend
 - **Next step** is the first unticked box. **needs a decision** means run `/architect` first.
