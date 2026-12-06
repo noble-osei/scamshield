@@ -48,6 +48,8 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const addToken = useRef(0);
+  // True from submit until the check fails, so a paste can't swap the image mid request.
+  const submitting = useRef(false);
   const started = useRef(false);
   const inflight = useRef<AbortController | null>(null);
 
@@ -58,6 +60,7 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
       cat: AssessmentCategory | null,
       img: PreparedImage | null = null,
     ) => {
+      submitting.current = true;
       setError(null);
       setSubmitted(raw.trim());
       setStep(0);
@@ -85,6 +88,7 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
         router.push('/result');
         return;
       }
+      submitting.current = false;
       setStatus('idle');
       if (result.kind === 'http' && result.status === 429 && result.retryAfterSeconds) {
         const t = Date.now();
@@ -151,6 +155,7 @@ export function CheckForm({ regions }: { regions: RegionOption[] }) {
   // The image code (sniff, shrink, re-encode) loads only now, so /check's first bundle stays small
   // (spec web/0003, AC-7). A newer pick replaces an older one still being prepared (AC-3).
   const addFile = useCallback(async (file: File) => {
+    if (submitting.current) return;
     const token = ++addToken.current;
     setImageError(null);
     setPreparing(true);
