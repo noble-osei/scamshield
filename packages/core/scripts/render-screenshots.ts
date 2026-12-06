@@ -2,9 +2,10 @@
 //   pnpm --filter @scamshield/core render:screenshots
 // Needs a Chromium: set CHROMIUM_PATH, or install Playwright's browser. Fully offline: the page is
 // built from the samples in screenshot-samples.ts, with no remote font, image or script. Output is
-// data/eval/images/<id>.png plus data/eval/synthetic-screenshots-{dev,holdout}.jsonl, where each
+// data/eval/images/<id>.png (rendered to a staging folder and swapped in at the end) plus data/eval/synthetic-screenshots-{dev,holdout}.jsonl, where each
 // expected region is the bounding box of the message bubble that carries the key quote, normalized to 0..1 of the image.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -16,7 +17,12 @@ import {
 } from './screenshot-samples.ts';
 
 const root = join(fileURLToPath(new URL('..', import.meta.url)), '..', '..');
-const imagesDir = join(root, 'data/eval/images');
+const evalDir = join(root, 'data/eval');
+const imagesDir = join(evalDir, 'images');
+// Everything is rendered here first and swapped in at the end, so an interrupted run leaves the
+// previous PNGs and JSONL (a matched pair) untouched. Same filesystem as the targets, so renames are cheap.
+const stageDir = join(evalDir, '.render-stage');
+const oldDir = join(evalDir, '.render-old');
 
 /** CSS pixels of the phone screen; the PNG is 2x this. */
 const VIEWPORT = { width: 390, height: 480 } as const;
@@ -70,7 +76,9 @@ type Region = [number, number, number, number];
 const round = (n: number): number => Math.round(n * 10_000) / 10_000;
 
 async function main(): Promise<void> {
-  mkdirSync(imagesDir, { recursive: true });
+  rmSync(stageDir, { recursive: true, force: true });
+  rmSync(oldDir, { recursive: true, force: true });
+  mkdirSync(join(stageDir, 'images'), { recursive: true });
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || undefined,
     args: ['--no-sandbox'],
@@ -94,7 +102,8 @@ async function main(): Promise<void> {
           };
         }),
       );
-      await page.screenshot({ path: join(imagesDir, `${s.id}.png`), type: 'png' });
+      const png = await page.screenshot({ type: 'png' });
+      writeFileSync(join(stageDir, 'images', `${s.id}.png`), png);
       await context.close();
       const expectedRegions = regions.map((r) => ({
         flag: r.flag,
@@ -113,6 +122,7 @@ async function main(): Promise<void> {
           expected: s.expected,
           text: sampleText(s),
           image: `images/${s.id}.png`,
+          imageSha256: createHash('sha256').update(png).digest('hex'),
           expectedFlags: s.expectedFlags,
           expectedRegions,
           source: 'synthetic',
@@ -121,15 +131,27 @@ async function main(): Promise<void> {
         }),
       );
     }
+  } catch (err) {
+    rmSync(stageDir, { recursive: true, force: true });
+    throw err;
   } finally {
     await browser.close();
   }
-  for (const split of ['dev', 'holdout'] as const) {
+  for (const split of ['dev', 'holdout'] as const)
     writeFileSync(
-      join(root, `data/eval/synthetic-screenshots-${split}.jsonl`),
+      join(stageDir, `synthetic-screenshots-${split}.jsonl`),
       `${lines[split].join('\n')}\n`,
     );
-  }
+  // Swap in: the PNG folder first, then the two JSONL files (each rename replaces its target in one step).
+  if (existsSync(imagesDir)) renameSync(imagesDir, oldDir);
+  renameSync(join(stageDir, 'images'), imagesDir);
+  for (const split of ['dev', 'holdout'] as const)
+    renameSync(
+      join(stageDir, `synthetic-screenshots-${split}.jsonl`),
+      join(evalDir, `synthetic-screenshots-${split}.jsonl`),
+    );
+  rmSync(oldDir, { recursive: true, force: true });
+  rmSync(stageDir, { recursive: true, force: true });
   console.log(`Rendered ${SCREENSHOT_SAMPLES.length} screenshots to data/eval/images/`);
 }
 

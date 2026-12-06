@@ -32,6 +32,11 @@ export const EvalItemSchema = z.object({
   expected: RiskLevelSchema,
   text: z.string().min(1),
   image: z.string().optional(),
+  /** sha256 (hex) of the PNG bytes; the synthetic screenshot lines carry it so a PNG and its regions stay a matched pair. */
+  imageSha256: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
   expectedFlags: z.array(z.string().min(1)).optional(),
   /** Screenshot lines only: where each flag's key quote sits in the image (spec _root/0002 AC-12). */
   expectedRegions: z.array(ExpectedRegionSchema).optional(),
