@@ -18,6 +18,7 @@ import {
   type Texture,
   type WebGLRenderer,
 } from 'three';
+import { readScroll, subscribeClock } from '../../motion/scroll-clock';
 import { isShieldDebug } from './fps-guard';
 import {
   CAMERA_FOV_DEG,
@@ -96,8 +97,8 @@ function Shield({
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
-  const hero = useRef<HTMLElement | null>(null);
-  const scroll = useRef(0);
+  // Length of the hero exit in px (60% of the hero), cached: reading layout every frame is costly.
+  const exitSpan = useRef(1);
   const idle = useRef(POSTER_POSE.y); // start where the poster is posed so the handoff does not jump
   // Ms since the reveal, accumulated from frame deltas: R3F resets clock.elapsedTime when the
   // frameloop pauses/resumes (hero off-screen), so the clock cannot be used as a timeline.
@@ -136,16 +137,15 @@ function Shield({
 
   useEffect(() => {
     if (poster) return;
-    hero.current = document.querySelector<HTMLElement>('[data-hero]');
-    const onScroll = () => {
-      const span = (hero.current?.offsetHeight ?? window.innerHeight) * 0.6;
-      scroll.current = MathUtils.clamp(window.scrollY / span, 0, 1);
+    const hero = document.querySelector<HTMLElement>('[data-hero]');
+    const measure = () => {
+      exitSpan.current = Math.max(1, (hero?.offsetHeight ?? window.innerHeight) * 0.6);
     };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-    };
+    measure();
+    if (!hero || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(hero);
+    return () => ro.disconnect();
   }, [poster]);
 
   useFrame((state, delta) => {
@@ -165,7 +165,8 @@ function Shield({
       idle.current += IDLE_SPEED * ramp * delta;
 
       // Scroll is never ramped: if the scene becomes ready mid-scroll it starts at the current pose.
-      const s = scroll.current;
+      // The value Lenis smoothed in this same tick (scroll-clock.ts), never a stale event value.
+      const s = MathUtils.clamp(readScroll() / exitSpan.current, 0, 1);
       g.rotation.set(POSTER_POSE.x + m.tiltX, idle.current + m.tiltY + s * EXIT_ROTATION, 0);
       g.position.x = m.px;
       g.position.y = -m.py + floatOffset(m.floatT);
@@ -276,6 +277,32 @@ function Studio({ accent }: { accent: string }) {
 }
 
 /**
+ * Renders the scene from the shared scroll clock instead of R3F's own rAF loop, so the shield is
+ * drawn in the same tick as Lenis and the poster motion and sees the same scroll value
+ * (scroll-clock.ts). `frameloop="never"` + `advance`. While the hero is off-screen nothing is
+ * drawn. The scene's time only moves while it renders, in steps of at most 100 ms, so a long pause
+ * (tab hidden, hero off-screen) never produces a jump.
+ */
+function ClockDriver({ active }: { active: boolean }) {
+  const advance = useThree((s) => s.advance);
+  const activeRef = useRef(active);
+  const time = useRef(0);
+  useEffect(() => {
+    activeRef.current = active;
+  }, [active]);
+  useEffect(
+    () =>
+      subscribeClock((_now, dt) => {
+        if (!activeRef.current) return;
+        time.current += Math.min(dt, 0.1);
+        advance(time.current); // seconds
+      }),
+    [advance],
+  );
+  return null;
+}
+
+/**
  * Drops the render scale to 1 once, if the average fps over one second is under 55.
  * Frames after a long gap (tab hidden, scene paused) restart the window.
  */
@@ -316,7 +343,8 @@ export default function ShieldScene({ active, poster, revealed, motion, onReady 
   return (
     <Canvas
       dpr={dpr}
-      frameloop={poster || active ? 'always' : 'never'}
+      // Poster capture draws on its own; the live scene is stepped by the shared clock (ClockDriver).
+      frameloop={poster ? 'always' : 'never'}
       camera={{ position: [0, 0, CAMERA_Z], fov: CAMERA_FOV_DEG }}
       gl={{
         alpha: true,
@@ -328,6 +356,7 @@ export default function ShieldScene({ active, poster, revealed, motion, onReady 
       aria-hidden="true"
     >
       <Studio accent={accent} />
+      {poster ? null : <ClockDriver active={active} />}
       <Shield
         poster={poster}
         revealed={revealed}
