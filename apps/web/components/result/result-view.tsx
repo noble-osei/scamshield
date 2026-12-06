@@ -111,7 +111,10 @@ export function ResultView() {
         setRecheckError(cooldownMessage(r.retryAfterSeconds));
         setCooling(true);
         if (coolTimer.current) clearTimeout(coolTimer.current);
-        coolTimer.current = setTimeout(() => setCooling(false), r.retryAfterSeconds * 1_000);
+        coolTimer.current = setTimeout(() => {
+          setCooling(false);
+          setRecheckError(null);
+        }, r.retryAfterSeconds * 1_000);
       }
       return;
     }
