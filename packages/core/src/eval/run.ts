@@ -1,4 +1,6 @@
 import { analyze } from '../analyze';
+import { deterministicClaimKind } from '../claims';
+import type { ClaimKind } from '../schemas/assessment';
 import type { CoreCatalog, RegionPack } from '../schemas/catalog';
 import {
   ImageUnreadableError,
@@ -54,6 +56,8 @@ export interface RunDeps {
 /** An item plus the text a CLI may show for it (never printed for holdout). */
 export interface ScoredItem extends EvalOutcome {
   text: string;
+  /** Expected claim kinds (demo lines) the run did not produce. Empty when all were. */
+  missingClaims?: readonly ClaimKind[];
   /** True when no AI review was used (rules only). */
   degraded: boolean;
 }
@@ -88,6 +92,7 @@ export async function runEval(items: readonly EvalItem[], deps: RunDeps): Promis
         {
           ...(asImageOnly ? {} : { text: item.text }),
           category: item.category,
+          ...(item.guided ? { guided: item.guided } : {}),
           ...(image ? { image } : {}),
         },
         {
@@ -112,6 +117,8 @@ export async function runEval(items: readonly EvalItem[], deps: RunDeps): Promis
         .flatMap((f) => f.evidence)
         .some((e) => e.kind === 'image' && e.box !== undefined && boxHit(e.box, r.region)),
     );
+    const claimKinds = new Set(result.claims?.flatMap((c) => deterministicClaimKind(c) ?? []));
+    const missingClaims = item.expectedClaims?.filter((k) => !claimKinds.has(k));
     if (result.engine.degraded) degraded += 1;
     const entry: ScoredItem = {
       id: item.id,
@@ -121,6 +128,7 @@ export async function runEval(items: readonly EvalItem[], deps: RunDeps): Promis
       expectedFlags: item.expectedFlags ?? [],
       firedFlags: result.flags.map((f) => f.indicatorId),
       ...(boxHits ? { boxHits } : {}),
+      ...(missingClaims ? { missingClaims } : {}),
       text: item.text,
       degraded: result.engine.degraded,
     };
@@ -132,6 +140,7 @@ export async function runEval(items: readonly EvalItem[], deps: RunDeps): Promis
         expectedFlags: Object.freeze([...entry.expectedFlags]),
         firedFlags: Object.freeze([...entry.firedFlags]),
         ...(entry.boxHits ? { boxHits: Object.freeze([...entry.boxHits]) } : {}),
+        ...(entry.missingClaims ? { missingClaims: Object.freeze([...entry.missingClaims]) } : {}),
       }),
     );
   }

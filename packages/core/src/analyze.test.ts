@@ -376,7 +376,9 @@ describe('analyze: AI review', () => {
   it('passes the claims through', async () => {
     const claims = [{ text: 'Top company', status: 'unverifiable' as const, note: 'No source.' }];
     const a = await run(fixture('demo-5'), { ai: fakeAi(review({ claims })) });
-    expect(a.claims).toEqual(claims);
+    // The deterministic claims (official list, returns) come first; a plain AI claim follows them.
+    expect(a.claims?.slice(-1)).toEqual(claims);
+    expect(a.claims).toHaveLength(3);
   });
 
   it('sends the AI the rule hits, links and region summary', async () => {
@@ -1157,5 +1159,144 @@ describe('analyze: screenshots (spec _root/0002)', () => {
     const v = fakeVision(scam);
     await analyze({ text: 'hello there' }, { catalog, vision: v });
     expect(v.calls).toBe(0);
+  });
+});
+
+describe('analyze: guided answers and claims (spec _root/0003)', () => {
+  const demo = (id: string) => {
+    const lines = readFileSync(join(root, 'data/eval/demo/demo.jsonl'), 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as Record<string, unknown>);
+    return lines.find((l) => l.id === id) as {
+      category: NonNullable<AnalyzeInput['category']>;
+      text: string;
+      guided?: AnalyzeInput['guided'];
+    };
+  };
+  const run = (input: AnalyzeInput, ai?: AiAssessor) =>
+    analyze(input, { catalog, region: ghPack, ...(ai ? { ai } : {}) });
+
+  it('guided.kind must equal category, and guided needs a category', async () => {
+    const text = 'Pay a fee to get the job';
+    await expect(run({ text, category: 'message', guided: { kind: 'job' } })).rejects.toThrow();
+    await expect(run({ text, category: 'investment', guided: { kind: 'job' } })).rejects.toThrow();
+    await expect(run({ text, guided: { kind: 'job' } })).rejects.toThrow();
+    await expect(run({ text, category: 'job', guided: { kind: 'job' } })).resolves.toBeDefined();
+  });
+
+  it('without guided the input is unchanged and still valid', async () => {
+    const a = await run({ text: demo('demo-2').text, category: 'job' });
+    expect(AssessmentSchema.safeParse(a).success).toBe(true);
+  });
+
+  it('answers go to the AI in their own field and never into the content it reviews', async () => {
+    let seen: Parameters<AiAssessor['assess']>[0] | undefined;
+    const spy: AiAssessor = {
+      async assess(req) {
+        seen = req;
+        return review();
+      },
+    };
+    const text = 'You have been shortlisted. Send a fee to start.';
+    await run(
+      {
+        text,
+        category: 'job',
+        guided: { kind: 'job', organisation: 'Secret Org', promise: 'free phone' },
+      },
+      spy,
+    );
+    expect(seen?.guided).toEqual({
+      kind: 'job',
+      organisation: 'Secret Org',
+      promise: 'free phone',
+    });
+    expect(seen?.text).toBe(text);
+    expect(seen?.text).not.toContain('Secret Org');
+  });
+
+  it('never becomes evidence: an AI flag quoting only an answer is dropped, and no highlight points at it', async () => {
+    const ai = fakeAi(
+      review({
+        extraFlags: [
+          {
+            slug: 'org-claim',
+            title: 'Odd organisation',
+            why: 'x',
+            severity: 'high',
+            quotes: ['Secret Org'],
+          },
+        ],
+      }),
+    );
+    const out = await run(
+      {
+        text: 'Hello, are you free on Friday?',
+        category: 'job',
+        guided: { kind: 'job', organisation: 'Secret Org' },
+      },
+      ai,
+    );
+    expect(out.flags.map((f) => f.indicatorId)).not.toContain('ai:org-claim');
+    expect(JSON.stringify(out.flags)).not.toContain('Secret Org');
+  });
+
+  it('demo-2 (job): the pay-to-work and organisation claims, with the AI unavailable', async () => {
+    const d = demo('demo-2');
+    const out = await run({
+      text: d.text,
+      category: d.category,
+      ...(d.guided ? { guided: d.guided } : {}),
+    });
+    expect(out.engine.degraded).toBe(true);
+    expect(out.risk).toBe('high');
+    expect(out.claims?.map((c) => c.status)).toEqual(['unverifiable', 'suspicious']);
+    expect(out.claims?.[1]?.text).toMatch(/^You're asked to pay before starting work/);
+    expect(out.claims?.[0]?.text).toBe("We couldn't confirm who is behind this offer.");
+  });
+
+  it('demo-5 (investment): the CSA official list claim and the returns claim, with the AI unavailable', async () => {
+    const d = demo('demo-5');
+    const out = await run({ text: d.text, category: d.category });
+    expect(out.risk).toBe('high');
+    expect(out.claims).toEqual([
+      expect.objectContaining({
+        status: 'suspicious',
+        text: expect.stringContaining('named in an official warning by Cyber Security Authority'),
+        sourceUrl: 'https://csa.gov.gh/cert-gh-alert45.php',
+      }),
+      expect.objectContaining({
+        status: 'suspicious',
+        text: expect.stringContaining('fixed or very high returns'),
+      }),
+    ]);
+  });
+
+  it('merges the AI claims after enforcement: verified is downgraded, scam wording dropped', async () => {
+    const d = demo('demo-5');
+    const ai = fakeAi(
+      review({
+        claims: [
+          { text: 'Ghstore is a scam.', status: 'suspicious', note: '', kind: 'official-list' },
+          { text: 'It promises GH₵200 minimum.', status: 'verified', note: 'Seen', kind: 'other' },
+          { text: 'Earn 40% monthly guaranteed.', status: 'suspicious', note: '', kind: 'returns' },
+        ],
+      }),
+    );
+    const out = await run({ text: d.text, category: d.category }, ai);
+    const texts = out.claims?.map((c) => c.text) ?? [];
+    expect(texts).toHaveLength(3);
+    expect(texts).not.toContain('Ghstore is a scam.');
+    expect(texts).not.toContain('Earn 40% monthly guaranteed.'); // same kind as the deterministic returns claim
+    const min = out.claims?.find((c) => c.text.startsWith('It promises'));
+    expect(min?.status).toBe('unverifiable');
+    expect(min?.note).toBe("We couldn't confirm this from an official source.");
+    expect(out.claims?.some((c) => c.status === 'verified')).toBe(false);
+  });
+
+  it('no claims at all leaves the field out, as before', async () => {
+    const out = await run({ text: demo('demo-3').text, category: 'message' });
+    expect(out.claims).toBeUndefined();
   });
 });

@@ -43,9 +43,17 @@ ScamShield lets anyone paste a suspicious message, link, screenshot, job offer o
 - **Red flags:** a list of matched indicators, each with: title, plain-language why, severity, and the **evidence** (a quoted span highlighted in the original text, or a box on the screenshot, or the URL part).
 - **What we couldn't verify:** e.g. "Company registration could not be checked."
 - **Link report** (when there are URLs): final destination after redirects, domain age, look-alike match (e.g. `paypa1-secure.com` vs `paypal.com`), Safe Browsing status (with the required Google attribution and qualifying language), shortener detection.
+- **Claims** (when the offer makes claims about a job, an investment or an organisation): a table of each claim with a status in words (`verified`, `unverifiable` or `suspicious`), a short note and, when there is one, the official source link. See "Guided answers and claims" below.
+- **How to verify this yourself** (job and investment checks): the region pack's `howToVerify` pages for that category (official sources only, each linked), then the relevant reporting channels.
 - **What to do now:** ordered next steps plus region-specific reporting channels (from the region pack).
 - **Share result** (P5+): a shareable link with the original content redacted.
 - **"Was this right?"** feedback (👍/👎 + optional note). This feeds evaluation.
+
+### Guided answers and claims
+- **Guided answers** (`guided`): for a job offer or an investment the person can answer a few optional questions (how they were contacted, whether they are asked to pay and how much, the promised return, the organisation's name, any bonus for recruiting). The answers travel as their own typed object, are limited in length, and never mix into the message: no highlights, no quote checks, never logged. The AI sees them only in a separate block marked as the person's own account.
+- **Claims** are built in two steps. Core's own rules always run, even when the AI is down: a name on an official list (said in the issuer's words, with its link), an organisation we can't confirm, being asked to pay for a job, and fixed or very high returns (10% a month or more, or "guaranteed"). The AI then adds any other claims it finds, under rules core enforces in code: an AI claim is never `verified`, it can't certify an organisation (no "licensed", "registered", "safe" and the like) or accuse one, it can't say a name is on an official list, and only official region pack links survive as sources. At most 6 claims are shown.
+- **`howToVerify`** entries in a region pack (`id`, `for` job and/or investment, `title`, `body`, `sourceUrl`, `sourceType: 'official'`) are official pages that say how to check an offer. Each was opened and read when it was added, and none is added where no official page exists.
+- Details and acceptance criteria: `docs/specs/_root/0003-guided-mode-claims.md`.
 
 ### 5.3 Learn
 - Articles on common scam types (global + region pack), each linking to official sources.
@@ -156,6 +164,7 @@ interface Assessment {
 - A region `reportTo.for` is `all`, or any indicator category, or an assessment category (`job`, `investment`). An entry is selected when `for` includes `all`, the category of any confirmed indicator, or the assessment category.
 - `signals.features` is a closed list, defined once in `packages/core` and shared by the schema and the extractors. Adding a feature means adding it there.
 - `for` and `extraSources` are catalog-only. They don't appear in the `Assessment`.
+- `howToVerify` (region pack) lists official how-to-check pages per category (`job`, `investment`). It is optional and defaults to none, `sourceType` can only be `official`, and every URL must have been checked live when it was added.
 
 ## 8. Data model (Supabase Postgres; follows the ERD from our report)
 
@@ -187,6 +196,8 @@ Row Level Security on every table. Users read and delete only their own submissi
 | GET | `/api/articles` | public | Awareness articles (P6) |
 | * | `/api/admin/*` | admin | CRUD catalog, articles, region packs; stats (P6) |
 | POST | `/api/webhooks/clerk` | signed | User sync (P5) |
+
+`guided` (spec `_root/0003`) is an object whose `kind` is `job` or `investment` and must equal `category`; every other field is optional and length-capped, and unknown fields are refused. An empty `{}` counts as no `guided`. Guided answers alone, with no message, link or image, get `400 invalid_input`. Multipart sends `guided` as one JSON string field.
 
 CORS on `/api/analyze`: our own origin + the extension origin only (P8).
 
