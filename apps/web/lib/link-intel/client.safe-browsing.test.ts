@@ -99,16 +99,52 @@ describe('Safe Browsing in link intel', () => {
     expect(info?.safeBrowsing).toBe('flagged');
   });
 
-  it('a refused redirect target is still looked up at Google, never visited', async () => {
+  it('a refused redirect target is never sent to Google, and the link is not called clean', async () => {
     const { client, calls, sbUrls } = setup({
       web: (call) => (call.url === SB_URL ? redirect('http://169.254.169.254/latest', 302) : ok),
-      sb: (url) =>
-        url.startsWith('http://169.254.169.254') ? flaggedFor(url) : { status: 200, json: {} },
     });
     const [info] = await client.inspect([SB_URL]);
-    expect(info?.safeBrowsing).toBe('flagged');
-    expect(sbUrls).toContain('http://169.254.169.254/latest');
-    expect(calls.filter((c) => !isSb(c) && c.url.includes('169.254'))).toHaveLength(0);
+    // Kept as evidence only: nothing about it leaves the server.
+    expect(info?.finalUrl).toBe('http://169.254.169.254/latest');
+    expect(sbUrls).toEqual([SB_URL]);
+    expect(calls.filter((c) => c.url.includes('169.254'))).toHaveLength(0);
+    // The destination check was skipped, so a clean submitted address cannot make the link clean.
+    expect(info?.safeBrowsing).toBe('unavailable');
+  });
+
+  it('a warning on the submitted address still flags a link whose target was refused', async () => {
+    const { client } = setup({
+      web: (call) => (call.url === SB_URL ? redirect('http://169.254.169.254/latest', 302) : ok),
+      sb: (url) => flaggedFor(url),
+    });
+    expect((await client.inspect([SB_URL]))[0]?.safeBrowsing).toBe('flagged');
+  });
+
+  it('a chain stopped by the hop cap is unavailable, not clean', async () => {
+    let n = 0;
+    const { client } = setup({
+      web: (call) =>
+        call.url.startsWith('http://hops.example/') ? redirect(`http://hops.example/${++n}`) : ok,
+    });
+    const [info] = await client.inspect(['http://hops.example/0']);
+    expect(info?.hops).toBe(5);
+    expect(info?.safeBrowsing).toBe('unavailable');
+  });
+
+  it('exactly five redirects ending on a normal answer is checked at the landing address and can be clean', async () => {
+    let n = 0;
+    const { client, sbUrls } = setup({
+      web: (call) =>
+        call.url === 'http://five.example/5' ? ok : redirect(`http://five.example/${++n}`),
+    });
+    const [info] = await client.inspect(['http://five.example/0']);
+    expect(sbUrls).toContain('http://five.example/5');
+    expect(info?.safeBrowsing).toBe('not-flagged');
+  });
+
+  it('a redirect with no Location leaves the landing address unknown', async () => {
+    const { client } = setup({ web: (call) => (call.url === SB_URL ? { status: 302 } : ok) });
+    expect((await client.inspect([SB_URL]))[0]?.safeBrowsing).toBe('unavailable');
   });
 
   it('an unavailable lookup on either address is unavailable, never clean', async () => {
@@ -160,14 +196,35 @@ describe('Safe Browsing in link intel', () => {
     expect(info).toMatchObject({ finalUrl: LANDING, safeBrowsing: 'not-flagged' });
   });
 
-  it('a slow Safe Browsing answer cannot hold the response past the 3.5 s deadline', async () => {
+  it('the 3.5 s deadline, not the request own 2 s timer, ends a lookup that starts late', async () => {
     vi.useFakeTimers();
+    const signals: AbortSignal[] = [];
     const { client } = setup({
-      web: toLanding,
-      sb: (_url, _call, init) => hangUntilAborted(init),
+      // The hop answers at 2.9 s (inside the 3 s chain budget), so the final lookup starts near the
+      // deadline. Its own 2 s timer would not fire until about 4.9 s.
+      web: async (call) => {
+        if (call.url !== SB_URL) return ok;
+        await new Promise((r) => setTimeout(r, 2900));
+        return redirect(LANDING, 301);
+      },
+      sb: (url, _call, init) => {
+        if (url === LANDING && init.signal) signals.push(init.signal);
+        return url === LANDING ? hangUntilAborted(init) : { status: 200, json: {} };
+      },
     });
-    const p = client.inspect([SB_URL]);
-    await vi.advanceTimersByTimeAsync(INSPECT_BUDGET_MS + 10);
+    let settled = false;
+    const p = client.inspect([SB_URL]).then((r) => {
+      settled = true;
+      return r;
+    });
+    await vi.advanceTimersByTimeAsync(2950);
+    expect(signals).toHaveLength(1);
+    expect(signals[0]?.aborted).toBe(false);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(INSPECT_BUDGET_MS - 2950 + 10);
+    // Back at 3.51 s, well before the request's own timer (4.9 s), and the request was aborted.
+    expect(settled).toBe(true);
+    expect(signals[0]?.aborted).toBe(true);
     const [info] = await p;
     expect(info).toMatchObject({ input: SB_URL, finalUrl: LANDING, safeBrowsing: 'unavailable' });
   });

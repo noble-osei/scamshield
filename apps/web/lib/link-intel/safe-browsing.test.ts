@@ -231,10 +231,18 @@ describe('caches', () => {
     expect(fake.calls).toHaveLength(2);
   });
 
-  it('holds at most 2000 entries, oldest out first', async () => {
-    const { client } = setup(() => ({ status: 200, json: {} }));
+  it('holds at most 2000 entries, dropping the oldest clean result first', async () => {
+    const { client, fake } = setup(() => ({ status: 200, json: {} }));
     for (let i = 0; i < 2005; i++) await client.lookup(`http://e${i}.example/`);
     expect(client.size()).toBe(2000);
+    const calls = fake.calls.length;
+    // The newest are still cached...
+    await client.lookup('http://e2004.example/');
+    await client.lookup('http://e2000.example/');
+    expect(fake.calls.length).toBe(calls);
+    // ...and the oldest were the ones dropped.
+    await client.lookup('http://e0.example/');
+    expect(fake.calls.length).toBe(calls + 1);
   });
 
   it('a 3600 s match survives eviction while the cache fills with clean results', async () => {
@@ -259,27 +267,30 @@ describe('caches', () => {
   });
 
   it('expired entries are dropped first when the cache is full', async () => {
-    const { client, advance } = setup((body) => {
+    const LISTED = 'http://listed.example/';
+    const { client, fake, advance } = setup((body) => {
       const url = (body as { threatInfo: { threatEntries: { url: string }[] } }).threatInfo
         .threatEntries[0]!.url;
-      return url === 'http://listed.example/'
+      return url === LISTED
         ? {
             status: 200,
             json: { matches: [{ threatType: 'MALWARE', threat: { url }, cacheDuration: '60s' }] },
           }
         : { status: 200, json: {} };
     });
-    await client.lookup('http://listed.example/');
+    await client.lookup(LISTED);
     advance(61_000); // the match has now expired
     for (let i = 0; i < 1999; i++) await client.lookup(`http://c${i}.example/`);
     expect(client.size()).toBe(2000);
     await client.lookup('http://one-more.example/');
-    // The expired match made room, so no clean result was evicted for it.
     expect(client.size()).toBe(2000);
-    // And a clean result that was cached first is still there.
-    const before = client.size();
+    const calls = fake.calls.length;
+    // The oldest clean result survived: the expired match made the room.
     await client.lookup('http://c0.example/');
-    expect(client.size()).toBe(before);
+    expect(fake.calls.length).toBe(calls);
+    // The expired match is asked about again.
+    await client.lookup(LISTED);
+    expect(fake.calls.length).toBe(calls + 1);
   });
 
   it('a cache full of unexpired matches does not cache new clean results, and keeps every match', async () => {
@@ -455,5 +466,71 @@ describe('batching (AC-1, AC-4)', () => {
     expect(await client.lookup(URL_A)).toMatchObject({
       expiresAt: new Date(now() + 900_000).toISOString(),
     });
+  });
+});
+
+describe('review fixes', () => {
+  const matchFor = (url: string, threatType: string, cacheDuration: string) => ({
+    threatType,
+    threat: { url },
+    cacheDuration,
+  });
+
+  it('a 200 with a match that has no URL is unavailable, never clean, and is not cached', async () => {
+    const { client } = setup(() => ({
+      status: 200,
+      json: { matches: [{ threatType: 'MALWARE', cacheDuration: '300s' }] },
+    }));
+    expect(await client.lookup(URL_A)).toEqual({ status: 'unavailable' });
+    expect(client.size()).toBe(0);
+  });
+
+  it('each match is kept for its own cacheDuration: the URL is not asked again before the longest ends', async () => {
+    const { client, fake, advance, now } = setup(() => ({
+      status: 200,
+      json: {
+        matches: [matchFor(URL_A, 'SOCIAL_ENGINEERING', '60s'), matchFor(URL_A, 'MALWARE', '600s')],
+      },
+    }));
+    const t0 = now();
+    expect(await client.lookup(URL_A)).toEqual({
+      status: 'flagged',
+      threat: 'SOCIAL_ENGINEERING',
+      expiresAt: new Date(t0 + 60_000).toISOString(),
+    });
+    advance(61_000);
+    // The 60 s match has ended; the 600 s one is still valid, and no request is sent.
+    expect(await client.lookup(URL_A)).toEqual({
+      status: 'flagged',
+      threat: 'MALWARE',
+      expiresAt: new Date(t0 + 600_000).toISOString(),
+    });
+    expect(fake.calls).toHaveLength(1);
+    advance(540_000);
+    await client.lookup(URL_A);
+    expect(fake.calls).toHaveLength(2);
+  });
+
+  it('a cache hit is still answered when the batch evicts it', async () => {
+    const { client, fake } = setup(() => ({ status: 200, json: {} }));
+    for (let i = 0; i < 2000; i++) await client.lookup(`http://f${i}.example/`);
+    expect(client.size()).toBe(2000);
+    // f0 is the oldest clean entry. Asking for [f0, new] inserts `new`, which evicts f0.
+    const [a, b] = await client.lookupMany(['http://f0.example/', 'http://new.example/']);
+    expect(a).toEqual({ status: 'not-flagged' });
+    expect(b).toEqual({ status: 'not-flagged' });
+    // Only the new URL went to Google: f0 was answered from the entry held at the start.
+    expect(fake.calls).toHaveLength(2001);
+  });
+
+  it('a caller that has already given up starts no request', async () => {
+    const { client, fake } = setup(() => ({ status: 200, json: {} }));
+    const c = new AbortController();
+    c.abort();
+    expect(await client.lookupMany([URL_A], c.signal)).toEqual([{ status: 'unavailable' }]);
+    expect(fake.calls).toHaveLength(0);
+    // Valid cache hits are still answered for it.
+    await client.lookup(URL_A);
+    expect(await client.lookupMany([URL_A], c.signal)).toEqual([{ status: 'not-flagged' }]);
   });
 });

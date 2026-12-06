@@ -157,12 +157,15 @@ export function createLinkIntelClient(deps: LinkIntelDeps = {}): LinkIntelClient
         link.chain = shared.state;
         await shared.done;
       }
-      link.chainKnown = !link.chain.failed;
+      // Where the link lands is known only when the chain ended cleanly: a refused target, a hop cap or
+      // an unusable Location all leave it unknown, so a clean submitted address cannot make the link clean.
+      link.chainKnown = !link.chain.failed && !link.chain.unresolved && !link.chain.refused;
 
-      // The landing address is checked whatever the chain did (a refused target included): it is a
-      // lookup of a name at Google, not a visit.
+      // The landing address is checked at Google, except a refused target: nothing is sent to or about
+      // it (it is kept as evidence only). Its check counts as unavailable via `chainKnown`.
       const finalUrl = link.chain.finalUrl;
-      const landing = finalUrl && finalUrl !== link.input ? finalUrl : undefined;
+      const landing =
+        finalUrl && finalUrl !== link.input && !link.chain.refused ? finalUrl : undefined;
       report(landing);
       let finalSafe: Promise<void> = Promise.resolve();
       if (landing) {

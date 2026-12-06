@@ -56,7 +56,7 @@
 
 | Lane | Work |
 |---|---|
-| C | Google Safe Browsing Lookup v4 client with caching (≤ 30 min), qualifying language + attribution in UI copy; `POST /api/analyze` multipart image support (≤ 5 MB; type sniffing; in-memory only; stripped of EXIF). |
+| C | Google Safe Browsing Lookup v4 client with caching (matches for Google's `cacheDuration`, clean results for 5 min), qualifying language + attribution in UI copy; `POST /api/analyze` multipart image support (≤ 5 MB; type sniffing; in-memory only; stripped of EXIF). |
 | A | Vision path: the image goes to the model; the model returns the extracted text + image evidence boxes; then the normal rules pipeline runs on the extracted text. Fixtures with 10 screenshot samples. |
 | B | Upload UX (drag/drop, paste from clipboard, camera on mobile); result view draws evidence boxes over the screenshot; dedicated link report card. |
 

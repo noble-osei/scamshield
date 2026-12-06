@@ -52,7 +52,8 @@ export interface SafeBrowsingOptions {
 
 const MatchSchema = z.object({
   threatType: z.string(),
-  threat: z.object({ url: z.string() }).optional(),
+  // Without the URL a match cannot be tied to a request entry, so the whole response is rejected.
+  threat: z.object({ url: z.string() }),
   cacheDuration: z.string().optional(),
 });
 const ResponseSchema = z.object({ matches: z.array(MatchSchema).optional() });
@@ -104,6 +105,31 @@ interface Batch {
   done: Promise<Map<string, SafeBrowsingFacts>>;
 }
 
+/** One listed threat with its own expiry: Google gives each match its own `cacheDuration`. */
+interface CachedMatch {
+  threat: SafeBrowsingThreat;
+  expires: number;
+}
+type CacheEntry =
+  | { kind: 'clean'; expires: number }
+  /** `expires` is the latest of the matches: the URL is not asked about again before then. */
+  | { kind: 'matches'; matches: CachedMatch[]; expires: number };
+
+/** The most severe threat and the earliest expiry among these matches. */
+function summarize(matches: readonly CachedMatch[]): SafeBrowsingFacts {
+  const worst = matches.reduce((a, b) => (SEVERITY[b.threat] > SEVERITY[a.threat] ? b : a));
+  const earliest = Math.min(...matches.map((m) => m.expires));
+  return { status: 'flagged', threat: worst.threat, expiresAt: new Date(earliest).toISOString() };
+}
+
+/** What an entry says at time `t`, or undefined when nothing in it is still valid. */
+function factsOf(entry: CacheEntry, t: number): SafeBrowsingFacts | undefined {
+  if (entry.expires <= t) return undefined;
+  if (entry.kind === 'clean') return { status: 'not-flagged' };
+  const live = entry.matches.filter((m) => m.expires > t);
+  return live.length > 0 ? summarize(live) : undefined;
+}
+
 /**
  * Looks URLs up against Google's lists. Any trouble (no key, timeout, non 200, bad JSON, only threat
  * types we do not know) is `unavailable` and is never cached, so the next check tries again. Neither
@@ -113,31 +139,32 @@ export function createSafeBrowsingClient(options: SafeBrowsingOptions): SafeBrow
   const { fetch, now, getKey } = options;
   const log = options.log ?? (() => {});
   // Bounded, oldest first. Expired entries are ignored on read.
-  const cache = new Map<string, { facts: SafeBrowsingFacts; expires: number }>();
+  const cache = new Map<string, CacheEntry>();
   const inflight = new Map<string, Batch>();
 
   /**
-   * Keeps an answer for `ttlMs`. The cache is per server instance, which is a known limit until a
-   * shared store arrives in P5. When it is full: expired entries go first, then the oldest clean
-   * result. An unexpired match is never dropped, because losing it would re-query a listed URL before
-   * Google allows. If everything left is an unexpired match, the new answer is simply not cached.
+   * Keeps an answer. The cache is per server instance, which is a known limit until a shared store
+   * arrives in P5. When it is full: expired entries go first, then the oldest clean result. An
+   * unexpired match is never dropped, because losing it would re-query a listed URL before Google
+   * allows. If everything left is an unexpired match, the new answer is simply not cached, so a
+   * repeat check of that URL may ask Google again.
    */
-  function remember(url: string, facts: SafeBrowsingFacts, ttlMs: number): void {
+  function remember(url: string, entry: CacheEntry): void {
     cache.delete(url);
     if (cache.size >= MAX_CACHE_ENTRIES) {
       const t = now();
-      for (const [key, entry] of cache) if (entry.expires <= t) cache.delete(key);
+      for (const [key, old] of cache) if (old.expires <= t) cache.delete(key);
     }
     if (cache.size >= MAX_CACHE_ENTRIES) {
-      for (const [key, entry] of cache) {
-        if (entry.facts.status !== 'flagged') {
+      for (const [key, old] of cache) {
+        if (old.kind === 'clean') {
           cache.delete(key);
           break;
         }
       }
     }
     if (cache.size >= MAX_CACHE_ENTRIES) return;
-    cache.set(url, { facts, expires: now() + ttlMs });
+    cache.set(url, entry);
   }
 
   /** One request for several URLs. Returns an answer for each. */
@@ -185,36 +212,35 @@ export function createSafeBrowsingClient(options: SafeBrowsingOptions): SafeBrow
       const answeredAt = now();
       for (const url of urls) {
         // Google echoes each entry's URL. A match for a URL we did not ask about is ignored.
-        const all = (parsed.data.matches ?? []).filter((m) => m.threat?.url === url);
-        const matches = all.filter((m) => isThreat(m.threatType));
+        const all = (parsed.data.matches ?? []).filter((m) => m.threat.url === url);
         if (all.length === 0) {
           out.set(url, { status: 'not-flagged' });
+          remember(url, { kind: 'clean', expires: answeredAt + CLEAN_CACHE_MS });
           continue;
         }
         // Matches of a type we do not know are never treated as clean.
+        const matches: CachedMatch[] = all.flatMap((m) =>
+          isThreat(m.threatType)
+            ? [
+                {
+                  threat: m.threatType,
+                  // Each match is kept for its own window, in full. Without one, the clean window
+                  // applies so a warning is not kept long.
+                  expires: answeredAt + (parseDurationMs(m.cacheDuration) ?? CLEAN_CACHE_MS),
+                },
+              ]
+            : [],
+        );
         if (matches.length === 0) {
           out.set(url, { status: 'unavailable' });
           continue;
         }
-        const worst = matches.reduce((a, b) =>
-          SEVERITY[b.threatType as SafeBrowsingThreat] >
-          SEVERITY[a.threatType as SafeBrowsingThreat]
-            ? b
-            : a,
-        );
-        // The smallest window Google gave, in full: a listed URL is never asked about again before
-        // Google allows it. Without a window, the clean window applies so a warning is not kept long.
-        const known = matches
-          .map((m) => parseDurationMs(m.cacheDuration))
-          .filter((w): w is number => w !== undefined);
-        const ttl = known.length ? Math.min(...known) : CLEAN_CACHE_MS;
-        const facts: SafeBrowsingFacts = {
-          status: 'flagged',
-          threat: worst.threatType as SafeBrowsingThreat,
-          expiresAt: new Date(answeredAt + ttl).toISOString(),
-        };
-        out.set(url, facts);
-        remember(url, facts, ttl);
+        out.set(url, summarize(matches));
+        remember(url, {
+          kind: 'matches',
+          matches,
+          expires: Math.max(...matches.map((m) => m.expires)),
+        });
       }
       return out;
     } catch {
@@ -232,19 +258,11 @@ export function createSafeBrowsingClient(options: SafeBrowsingOptions): SafeBrow
       waiters: 0,
       settled: false,
       urls,
-      done: query(urls, key, controller.signal)
-        .then((answers) => {
-          // A clean answer is cached briefly. A failure never is.
-          for (const [url, facts] of answers) {
-            if (facts.status === 'not-flagged') remember(url, facts, CLEAN_CACHE_MS);
-          }
-          return answers;
-        })
-        .finally(() => {
-          batch.settled = true;
-          clearTimeout(timer);
-          for (const u of urls) if (inflight.get(u) === batch) inflight.delete(u);
-        }),
+      done: query(urls, key, controller.signal).finally(() => {
+        batch.settled = true;
+        clearTimeout(timer);
+        for (const u of urls) if (inflight.get(u) === batch) inflight.delete(u);
+      }),
     };
     for (const u of urls) inflight.set(u, batch);
     return batch;
@@ -258,11 +276,26 @@ export function createSafeBrowsingClient(options: SafeBrowsingOptions): SafeBrow
         log({ safeBrowsing: 'skipped' });
         return urls.map(() => ({ status: 'unavailable' as const }));
       }
+      // Entries that are valid now are held here, so inserting the batch's answers cannot evict one
+      // before this call has used it.
+      const t0 = now();
+      const hits = new Map<string, CacheEntry>();
+      for (const url of urls) {
+        const entry = cache.get(url);
+        if (entry && factsOf(entry, t0)) hits.set(url, entry);
+      }
+      const fromHits = (url: string): SafeBrowsingFacts | undefined => {
+        const entry = hits.get(url);
+        return entry && factsOf(entry, now());
+      };
+      // A caller that has already given up never starts a request.
+      if (signal?.aborted) {
+        return urls.map((url) => fromHits(url) ?? { status: 'unavailable' as const });
+      }
       const joined = new Set<Batch>();
       const fresh: string[] = [];
       for (const url of urls) {
-        const hit = cache.get(url);
-        if (hit && hit.expires > now()) continue;
+        if (hits.has(url)) continue;
         const running = inflight.get(url);
         if (running && !running.controller.signal.aborted) joined.add(running);
         else if (!fresh.includes(url)) fresh.push(url);
@@ -279,16 +312,15 @@ export function createSafeBrowsingClient(options: SafeBrowsingOptions): SafeBrow
           }
         }
       };
-      if (signal) {
-        if (signal.aborted) release();
-        else signal.addEventListener('abort', release, { once: true });
-      }
+      if (signal) signal.addEventListener('abort', release, { once: true });
       const answers = new Map<string, SafeBrowsingFacts>();
       for (const b of joined) for (const [u, f] of await b.done) answers.set(u, f);
       return urls.map((url) => {
-        const hit = cache.get(url);
-        if (hit && hit.expires > now()) return hit.facts;
-        return answers.get(url) ?? { status: 'unavailable' as const };
+        const held = fromHits(url);
+        if (held) return held;
+        const entry = cache.get(url);
+        const fresher = entry && factsOf(entry, now());
+        return fresher ?? answers.get(url) ?? { status: 'unavailable' as const };
       });
     },
     async lookup(url, signal) {
