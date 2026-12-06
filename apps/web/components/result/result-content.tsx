@@ -224,7 +224,15 @@ export function ResultContent({
       () => setClock(Date.now()),
       stale ? 0 : Math.min(next - current + 50, 2 ** 31 - 1),
     );
-    return () => clearTimeout(t);
+    // A suspended tab can miss its timer: re-read the clock when the page comes back.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setClock(Date.now());
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [assessment, now, clock]);
 
   useEffect(() => {
