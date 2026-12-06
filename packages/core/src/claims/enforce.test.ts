@@ -132,6 +132,20 @@ describe('enforceAiClaim', () => {
       enforceAiClaim(ai({ text: 'Acme appears in a warning from the Bank of Ghana.' }), official),
     ).not.toBeNull();
   });
+  it('handles issuer names that end with punctuation, in text and note', () => {
+    const issuers = ['Bank of Ghana (BoG)'];
+    const text = 'Acme appears in a warning from the Bank of Ghana (BoG).';
+    expect(enforceAiClaim(ai({ text }), official, issuers)).toBeNull();
+    expect(enforceAiClaim(ai({ text: 'Fine offer', note: text }), official, issuers)).toBeNull();
+    expect(
+      enforceAiClaim(ai({ text: 'The Bank of Ghana (BoG) list includes it' }), official, issuers),
+    ).toBeNull();
+  });
+  it('keeps matching whole words: "sec" does not match inside "secret"', () => {
+    expect(
+      enforceAiClaim(ai({ text: 'Acme keeps a secret list of customers.' }), official),
+    ).not.toBeNull();
+  });
   it('keeps ordinary AI claims that merely mention a list or a notice', () => {
     expect(
       enforceAiClaim(ai({ text: 'They send a price list on WhatsApp.' }), official),

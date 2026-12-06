@@ -13,6 +13,8 @@ describe('maxMonthlyPercent', () => {
     expect(maxMonthlyPercent('12% p.a.')).toBeCloseTo(1);
     expect(maxMonthlyPercent('12% p.a')).toBeCloseTo(1);
     expect(maxMonthlyPercent('12% pa')).toBeCloseTo(1);
+    expect(maxMonthlyPercent('2% daily\n0% fee')).toBe(60);
+    expect(maxMonthlyPercent('2% daily\nmonthly 0% fee')).toBe(60);
     expect(maxMonthlyPercent('Annual 12%, monthly 2%')).toBe(2);
     expect(maxMonthlyPercent('Annual 12%, monthly 20%')).toBe(20);
     expect(maxMonthlyPercent('Monthly 2% and annual 12%')).toBe(2);

@@ -49,9 +49,11 @@ function officialNoticeWording(issuers: readonly string[]): RegExp {
     .join('|');
   const cached = wordingCache.get(alternation);
   if (cached) return cached;
-  const issuer = `(?:${alternation})`;
+  // Token boundaries made of lookarounds: `\\b` fails after a name that ends in punctuation, such as
+  // "Bank of Ghana (BoG)", and still keeps "sec" from matching inside "secret".
+  const issuer = `(?<![\\p{L}\\p{N}])(?:${alternation})(?![\\p{L}\\p{N}])`;
   const re = new RegExp(
-    `\\b${issuer}\\b[^.]{0,60}\\b${NOTICE}\\b|\\b${NOTICE}\\b[^.]{0,60}\\b${issuer}\\b`,
+    `${issuer}[^.]{0,60}\\b${NOTICE}\\b|\\b${NOTICE}\\b[^.]{0,60}${issuer}`,
     'iu',
   );
   wordingCache.set(alternation, re);
