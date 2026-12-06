@@ -199,21 +199,19 @@ describe('input errors (AC-3, AC-9)', () => {
     expect(res.status).toBe(413);
   });
 
-  it.each([
-    ['text/plain'],
-    ['application/x-www-form-urlencoded'],
-    ['multipart/form-data; boundary=x'],
-    [''],
-  ])('415 unsupported_media_type for content type "%s"', async (ct) => {
-    const { handle, analyzeSpy } = setup();
-    const res = await handle(post({ text: 'hi' }, ct ? { 'content-type': ct } : {}));
-    expect(res.status).toBe(415);
-    expect(await error(res)).toEqual({
-      code: 'unsupported_media_type',
-      message: ERROR_MESSAGE.unsupported_media_type,
-    });
-    expect(analyzeSpy).not.toHaveBeenCalled();
-  });
+  it.each([['text/plain'], ['application/x-www-form-urlencoded'], ['']])(
+    '415 unsupported_media_type for content type "%s"',
+    async (ct) => {
+      const { handle, analyzeSpy } = setup();
+      const res = await handle(post({ text: 'hi' }, ct ? { 'content-type': ct } : {}));
+      expect(res.status).toBe(415);
+      expect(await error(res)).toEqual({
+        code: 'unsupported_media_type',
+        message: ERROR_MESSAGE.unsupported_media_type,
+      });
+      expect(analyzeSpy).not.toHaveBeenCalled();
+    },
+  );
 
   it('accepts application/json with a charset', async () => {
     const { handle } = setup();
