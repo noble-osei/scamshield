@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { COPY } from '../../lib/check/copy';
+import { COPY, cooldownMessage } from '../../lib/check/copy';
 import { recheck } from '../../lib/check/recheck';
 import {
   clearResult,
@@ -30,9 +30,35 @@ export function ResultView() {
   const [rechecking, setRechecking] = useState(false);
   const [recheckError, setRecheckError] = useState<string | null>(null);
   const [, setVersion] = useState(0);
+  const [cooling, setCooling] = useState(false);
   const inflight = useRef<AbortController | null>(null);
+  const coolTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Absolute end of the cooldown: a timer pauses while a page sits in the back/forward cache, so
+  // the deadline is checked again when the page comes back.
+  const coolUntil = useRef(0);
+  const endCoolingRef = useRef<() => void>(() => {});
 
-  useEffect(() => () => inflight.current?.abort(), []);
+  useEffect(() => {
+    function endCooling() {
+      if (coolTimer.current) clearTimeout(coolTimer.current);
+      coolTimer.current = null;
+      coolUntil.current = 0;
+      setCooling(false);
+      setRecheckError(null);
+    }
+    function onResume() {
+      if (coolUntil.current > 0 && Date.now() >= coolUntil.current) endCooling();
+    }
+    endCoolingRef.current = endCooling;
+    document.addEventListener('visibilitychange', onResume);
+    window.addEventListener('pageshow', onResume);
+    return () => {
+      document.removeEventListener('visibilitychange', onResume);
+      window.removeEventListener('pageshow', onResume);
+      inflight.current?.abort();
+      if (coolTimer.current) clearTimeout(coolTimer.current);
+    };
+  }, []);
 
   // Validate with core's schema, loaded on demand so the first paint never waits for it.
   useEffect(() => {
@@ -98,6 +124,14 @@ export function ResultView() {
     setRechecking(false);
     if (!r.ok) {
       setRecheckError(r.message);
+      // Honour Retry-After like the check form: keep the button off for the refusal window.
+      if (r.kind === 'http' && r.status === 429 && r.retryAfterSeconds) {
+        setRecheckError(cooldownMessage(r.retryAfterSeconds));
+        setCooling(true);
+        if (coolTimer.current) clearTimeout(coolTimer.current);
+        coolUntil.current = Date.now() + r.retryAfterSeconds * 1_000;
+        coolTimer.current = setTimeout(() => endCoolingRef.current(), r.retryAfterSeconds * 1_000);
+      }
       return;
     }
     saveResult(r.content, r.assessment, undefined, result.image ? result.image : undefined);
@@ -112,7 +146,7 @@ export function ResultView() {
       focusHeading
       {...(result.image ? { image: result.image } : {})}
       imageOmitted={result.imageOmitted === true}
-      onRecheck={() => void onRecheck()}
+      onRecheck={cooling ? undefined : () => void onRecheck()}
       canRecheck={result.content.trim() !== '' || result.image !== undefined}
       rechecking={rechecking}
       recheckError={recheckError}
