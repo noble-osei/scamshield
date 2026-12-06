@@ -6,17 +6,9 @@ import type { Assessment, LinkInfo } from '@scamshield/core';
  * words "safe" and "Safe Browsing", which the banned word scan over `COPY` rejects everywhere else.
  */
 
-export type SafeBrowsingThreat =
-  'SOCIAL_ENGINEERING' | 'MALWARE' | 'POTENTIALLY_HARMFUL_APPLICATION' | 'UNWANTED_SOFTWARE';
-
-/**
- * A link as core returns it, plus the two fields web/0004 adds. They are optional and read
- * defensively, so this works before and after core's `LinkInfo` carries them.
- */
-export type SafeBrowsingLink = LinkInfo & {
-  safeBrowsingThreat?: SafeBrowsingThreat;
-  safeBrowsingExpiresAt?: string;
-};
+/** `LinkInfo` carries the threat type and expiry since core's web/0004 contract change. */
+export type SafeBrowsingLink = LinkInfo;
+type SafeBrowsingThreat = NonNullable<LinkInfo['safeBrowsingThreat']>;
 
 export const ADVISORY_URL = 'https://developers.google.com/safe-browsing/v4/advisory';
 export const ADVISORY_TEXT = 'Advisory provided by Google';
@@ -96,7 +88,7 @@ export function hasExpiredMatch(assessment: Pick<Assessment, 'links'>, now: numb
 /** The earliest future expiry among flagged links, so the page can switch when it passes. */
 export function nextExpiry(assessment: Pick<Assessment, 'links'>, now: number): number | null {
   let next: number | null = null;
-  for (const l of assessment.links as SafeBrowsingLink[]) {
+  for (const l of assessment.links) {
     if (l.safeBrowsing !== 'flagged' || !l.safeBrowsingExpiresAt) continue;
     const at = Date.parse(l.safeBrowsingExpiresAt);
     if (at > now && (next === null || at < next)) next = at;
