@@ -37,7 +37,7 @@ Prove the slice on production: the five demo samples, the performance budget and
 ### 2. Phase 3 production demo · in-progress
 Prove the slice on production: a scam SMS screenshot and a Safe Browsing listed link.
 **Done when:** on the production URL a screenshot of a scam SMS returns flags with boxes drawn in the right place; a Safe Browsing listed test URL is flagged with the correct attribution; `SAFE_BROWSING_API_KEY` is set in Vercel (dev key for Preview, prod key for Production); the human has run the P3 demo script (`docs/plan.md`).
-- [x] Lead checked every "done when" on production (away rule): [P3 production check](../../reviews/2026-12-06-p3-production-verify.md)
+- [x] Lead production check (away rule): [P3 production check](../../reviews/2026-12-06-p3-production-verify.md). Passed on production: screenshot flags with image boxes from the API, Safe Browsing test URL flagged, key set for Production. Still open: box placement seen on production (checked on the preview with the same code) and the Preview key
 - [ ] Human ran the P3 demo script on production
 
 ## Phase 4: jobs and investments
