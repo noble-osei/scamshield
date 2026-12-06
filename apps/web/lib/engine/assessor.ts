@@ -10,8 +10,8 @@ import { catalog } from './catalog';
 
 /** The AI gets 6 s so a degraded answer still lands inside the 8 s p95 budget (spec web/0001). */
 export const AI_TIMEOUT_MS = 6000;
-/** An image check has two AI calls inside 15 s, so each gets 5 s (spec _root/0002 AC-11). */
-export const IMAGE_AI_TIMEOUT_MS = 5000;
+/** An image check runs transcription (4 s), then link intel, then a 4.5 s assessment inside 15 s (spec _root/0002 AC-11). */
+export const IMAGE_AI_TIMEOUT_MS = 4500;
 
 export type AiOutcome = AiFailureCode | 'none' | 'off';
 

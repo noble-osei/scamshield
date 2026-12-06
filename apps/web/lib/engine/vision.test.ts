@@ -21,14 +21,14 @@ beforeEach(() => {
 });
 
 describe('getTranscriber', () => {
-  it('uses the assessor key and model, one provider call, and the 5 s cap (AC-11)', () => {
+  it('uses the assessor key and model, one provider call, and the 4 s cap (AC-11)', () => {
     expect(getTranscriber(env)).toBeDefined();
-    expect(TRANSCRIBE_TIMEOUT_MS).toBe(5000);
+    expect(TRANSCRIBE_TIMEOUT_MS).toBe(4000);
     expect(createGoogleTranscriber).toHaveBeenCalledWith({
       apiKey: 'key-123',
       model: 'some-model',
       maxRetries: 0,
-      timeoutMs: 5000,
+      timeoutMs: 4000,
     });
   });
 

@@ -27,7 +27,7 @@ import {
 
 export interface AnalyzeHandlerDeps {
   guard: Guard;
-  /** `image` checks get the shorter 5 s assessment cap (spec _root/0002 AC-11). */
+  /** `image` checks get the shorter 4.5 s assessment cap (spec _root/0002 AC-11). */
   getAssessor: (kind?: 'text' | 'image') => AiAssessor | undefined;
   /** Reads a screenshot into text segments. Without it an image check cannot be read (AC-9). */
   getTranscriber?: () => ImageTranscriber | undefined;

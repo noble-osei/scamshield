@@ -1,7 +1,7 @@
 import { createGoogleTranscriber, type ImageTranscriber } from '@scamshield/core';
 
-/** Reading the screenshot gets 5 s of the 15 s budget (spec _root/0002 AC-11). */
-export const TRANSCRIBE_TIMEOUT_MS = 5000;
+/** Reading the screenshot gets 4 s of the 15 s budget (spec _root/0002 AC-11, as clarified: 4 s, link intel, then 4.5 s). */
+export const TRANSCRIBE_TIMEOUT_MS = 4000;
 
 type Env = Readonly<Record<string, string | undefined>>;
 
