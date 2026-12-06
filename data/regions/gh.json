@@ -612,6 +612,16 @@
       "sourceType": "official"
     },
     {
+      "id": "gh-verify-invest-sec-licensees",
+      "for": [
+        "investment"
+      ],
+      "title": "Look for the firm on the SEC licensee register",
+      "body": "The Securities and Exchange Commission lists its licensees by operator type, such as fund managers, broker dealers and investment advisers. If you cannot find the firm there, ask the SEC before you pay anything.",
+      "sourceUrl": "https://licensees.sec.gov.gh/",
+      "sourceType": "official"
+    },
+    {
       "id": "gh-verify-invest-sec-unlicensed",
       "for": [
         "investment"
