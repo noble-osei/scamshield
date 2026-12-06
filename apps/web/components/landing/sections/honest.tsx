@@ -1,5 +1,3 @@
-import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
 import { ConfidencePill } from '../../risk/confidence-pill';
 import { RiskBadge } from '../../risk/risk-badge';
 import {
@@ -19,14 +17,7 @@ export function Honest() {
             {HONEST_HEADLINE}
           </SectionHeading>
           <p className="mt-6 max-w-[44ch] text-body text-text-muted">{HONEST_NO_CERTIFY}</p>
-          {/* /accuracy arrives with P7; the page does not exist yet. */}
-          <Link
-            href="/accuracy"
-            className="mt-6 inline-flex items-center gap-2 rounded-control text-body font-medium text-accent"
-          >
-            See how we test it
-            <ArrowRight aria-hidden="true" strokeWidth={1.5} className="size-[18px]" />
-          </Link>
+          {/* "See how we test it" is hidden until the /accuracy page exists (P7). */}
         </div>
 
         <div className="flex flex-col gap-6">
