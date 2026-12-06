@@ -1,7 +1,7 @@
 # 0002. Screenshot pipeline: upload, image safety, transcription and fixtures
 
 **Date**: 2026-12-05
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

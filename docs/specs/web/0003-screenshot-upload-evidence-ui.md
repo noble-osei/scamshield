@@ -1,7 +1,7 @@
 # 0003. Screenshot upload on /check, evidence boxes and the link report card on /result
 
 **Date**: 2026-12-05
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
