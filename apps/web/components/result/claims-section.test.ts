@@ -46,13 +46,15 @@ const claims: Claim[] = [
   { text: 'Reported by a paper.', status: 'suspicious', note: 'n', sourceUrl: NEWS },
 ];
 
-const render = (a: Assessment, verify: VerifyData | undefined = DATA) =>
+const NO_ENTRIES: VerifyData = { howToVerify: [], sourceTypes: {} };
+
+const render = (a: Assessment, verify: VerifyData = DATA) =>
   renderToStaticMarkup(
     createElement(ResultContent, {
       content: OTP_CONTENT,
       assessment: a,
       onAgain: () => {},
-      ...(verify ? { verify } : {}),
+      verify,
     }),
   );
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'");
@@ -95,23 +97,31 @@ describe('claims table (AC-10)', () => {
 });
 
 describe('How to verify this yourself (AC-11)', () => {
-  it('lists the job entries linked, then the report channels', () => {
+  it('lists the job entries linked, then a pointer to Report it', () => {
     const html = render(highAssessment({ category: 'job' }));
     expect(html).toContain('How to verify this yourself');
     expect(html).toContain('Check a recruitment advert with the agency itself');
     expect(html).toContain('href="https://csa.gov.gh/alert"');
     expect(html).not.toContain('licensee register');
     expect(html.indexOf('Check a recruitment advert')).toBeLessThan(
-      html.indexOf('Ask or report here'),
+      html.indexOf('href="#report-heading"'),
     );
   });
 
-  it('keeps source attribution beside each report channel', () => {
+  it('does not list the report channels again', () => {
     const html = render(highAssessment({ category: 'job' }));
-    const panel = html.slice(html.indexOf('Ask or report here'), html.indexOf('What to do now'));
-    expect(text(panel)).toContain('Reported by news.example');
-    expect(panel).toContain('href="https://www.news.example/story"');
-    expect(panel).toContain('href="https://bank.example/security"');
+    expect(html).not.toContain('Ask or report here');
+    const panel = html.slice(html.indexOf('verify-heading'), html.indexOf('What to do now'));
+    expect(panel).not.toContain('tel:');
+    expect(panel).not.toContain('news.example');
+    // Each channel appears once, under Report it.
+    expect(html.match(/href="tel:\+233302000000"/g)).toHaveLength(1);
+  });
+
+  it('points at a Report it heading that exists', () => {
+    const html = render(highAssessment({ category: 'job' }));
+    expect(html).toContain('href="#report-heading"');
+    expect(html).toMatch(/<h3 id="report-heading"[^>]*>\s*Report it/);
   });
 
   it('lists the investment entries for investment checks', () => {
@@ -125,9 +135,16 @@ describe('How to verify this yourself (AC-11)', () => {
     expect(render(highAssessment())).not.toContain('verify-heading');
   });
 
-  it('still shows report channels when the region has no entries', () => {
-    const html = render(highAssessment({ category: 'job' }), undefined);
+  it('shows just the pointer when the region has no entries', () => {
+    const html = render(highAssessment({ category: 'job' }), NO_ENTRIES);
     expect(html).toContain('verify-heading');
-    expect(html).toContain('Ask or report here');
+    expect(text(html).replace(/\s+/g, ' ')).toContain('use the contacts under Report it below');
+    expect(html).not.toContain('Check a recruitment advert');
+  });
+
+  it('is hidden when there are no entries and no report channels', () => {
+    const html = render(highAssessment({ category: 'job', reportTo: [] }), NO_ENTRIES);
+    expect(html).not.toContain('verify-heading');
+    expect(html).not.toContain('report-heading');
   });
 });

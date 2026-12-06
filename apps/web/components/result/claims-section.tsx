@@ -8,7 +8,7 @@ import {
   type ClaimStatusView,
   type VerifyData,
 } from '../../lib/check/claims';
-import { channelAction, hostOf, reportedBy } from '../../lib/check/report';
+import { hostOf } from '../../lib/check/report';
 import { cn } from '../../lib/utils';
 
 const STATUS_ICON = {
@@ -103,7 +103,7 @@ export function ClaimsTable({ claims, data }: { claims: readonly Claim[]; data?:
   );
 }
 
-/** AC-11: region `howToVerify` entries for the category, then the relevant report channels. */
+/** AC-11: region `howToVerify` entries for the category, then a pointer to the Report it block. */
 export function VerifyPanel({ assessment, data }: { assessment: Assessment; data?: VerifyData }) {
   if (!showVerifyPanel(assessment, data)) return null;
   const entries = verifyEntries(assessment.category, data);
@@ -133,43 +133,16 @@ export function VerifyPanel({ assessment, data }: { assessment: Assessment; data
         </ul>
       ) : null}
       {assessment.reportTo.length > 0 ? (
-        <div className={entries.length > 0 ? 'mt-6' : ''}>
-          <h3 className="mb-2 text-body font-medium text-text">Ask or report here</h3>
-          <ul className="flex flex-col gap-2 text-small text-text-muted">
-            {assessment.reportTo.map((r) => (
-              <li key={r.id}>
-                <span className="font-medium text-text">{r.name}</span>
-                {': '}
-                {r.channels.map((ch, i) => {
-                  const a = channelAction(ch);
-                  return (
-                    <span key={i}>
-                      {i > 0 ? ', ' : ''}
-                      <a
-                        href={a.href}
-                        {...(a.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                        className="underline underline-offset-4 hover:text-text"
-                      >
-                        {a.label}
-                      </a>
-                    </span>
-                  );
-                })}
-                {reportedBy(r) ? <span className="block">{reportedBy(r)}</span> : null}
-                <span className="block">
-                  <a
-                    href={r.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline underline-offset-4 hover:text-text"
-                  >
-                    Source: {hostOf(r.sourceUrl) ?? r.sourceUrl}
-                  </a>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <p className={cn('text-body text-text-muted', entries.length > 0 && 'mt-4')}>
+          To ask about it or report it, use the contacts under{' '}
+          <a
+            href="#report-heading"
+            className="text-text underline underline-offset-4 hover:text-text-muted"
+          >
+            Report it
+          </a>{' '}
+          below.
+        </p>
       ) : null}
     </section>
   );

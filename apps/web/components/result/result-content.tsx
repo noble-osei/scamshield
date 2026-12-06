@@ -538,7 +538,9 @@ export function ResultContent({
 
         {assessment.reportTo.length > 0 ? (
           <div className="mt-8">
-            <h3 className="mb-3 text-body font-medium text-text">Report it</h3>
+            <h3 id="report-heading" className="mb-3 scroll-mt-24 text-body font-medium text-text">
+              Report it
+            </h3>
             <ul className="flex flex-col gap-3">
               {assessment.reportTo.map((r) => {
                 const note = reportedBy(r);
