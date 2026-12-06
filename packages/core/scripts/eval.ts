@@ -1,6 +1,6 @@
 // Eval runner. Usage (from the repo root): pnpm eval:dev [--demo | --holdout] [--live [--rpm N]] [--images --live] [--json]
 // Offline by default: no key, no network. Never tune against --holdout (aggregates only).
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +24,10 @@ import {
 import {
   computeMetrics,
   assertImageModeForScreenshots,
+  fixtureHashes,
+  FIXTURE_IMAGE_DIR,
+  IMAGE_EVAL_FILES,
+  preflightImages,
   EvalUsageError,
   misclassified,
   parseEvalJsonl,
@@ -132,6 +136,38 @@ try {
 } catch (err) {
   if (err instanceof EvalUsageError) fail(err.message);
   throw err;
+}
+
+// Live image eval uploads bytes as they are: only our synthetic fixtures may go out, and each must
+// match the hash stored with its record (exit 2 otherwise).
+if (values.images && values.live) {
+  try {
+    const fixtureItems = Object.values(IMAGE_EVAL_FILES).flatMap((file) =>
+      parseEvalJsonl(readFileSync(join(root, file), 'utf8'), file),
+    );
+    const imagesReal = realpathSync(join(evalDir, FIXTURE_IMAGE_DIR));
+    preflightImages(items, {
+      fixtures: fixtureHashes(fixtureItems),
+      read: (p) => new Uint8Array(readFileSync(join(evalDir, p))),
+      contained: (p) => {
+        try {
+          const rel = relative(imagesReal, realpathSync(join(evalDir, p)));
+          return !rel.startsWith('..') && resolve(rel) !== rel;
+        } catch {
+          return false;
+        }
+      },
+      withhold: target.aggregateOnly,
+    });
+  } catch (err) {
+    if (err instanceof EvalUsageError)
+      fail(
+        target.aggregateOnly
+          ? 'A screenshot was refused (details withheld by design).'
+          : err.message,
+      );
+    throw err;
+  }
 }
 
 // Live mode: this script (not core src/) reads the env and injects the assessor.

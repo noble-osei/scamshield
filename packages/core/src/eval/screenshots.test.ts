@@ -9,6 +9,9 @@ import type { ImageTranscriber } from '../types';
 import { ImageUnreadableError, TranscriptionFailedError } from '../types';
 import {
   assertImageModeForScreenshots,
+  fixtureHashes,
+  preflightImages,
+  sha256Hex,
   boxHit,
   computeMetrics,
   EvalUsageError,
@@ -315,5 +318,68 @@ describe('ExpectedRegionSchema bounds', () => {
     ['past the bottom edge', [0.25, 0.75, 0.5, 0.5]],
   ])('rejects %s', (_name, region) => {
     expect(() => parse(region)).toThrow();
+  });
+});
+
+describe('live upload preflight and fixture hashes (T27)', () => {
+  const fixtures = fixtureHashes([...dev, ...holdout]);
+  const bytesOf = (path: string): Uint8Array =>
+    new Uint8Array(readFileSync(join(root, 'data/eval', path)));
+  const deps = { fixtures, read: bytesOf, contained: () => true };
+
+  it('every shipped fixture record stores the sha256 of its PNG', () => {
+    for (const item of [...dev, ...holdout]) {
+      expect(item.imageSha256, item.id).toMatch(/^[0-9a-f]{64}$/);
+      expect(sha256Hex(bytesOf(item.image ?? '')), item.id).toBe(item.imageSha256);
+    }
+  });
+
+  it('accepts the shipped fixtures', () => {
+    expect(() => preflightImages(dev, deps)).not.toThrow();
+    expect(() => preflightImages(holdout, deps)).not.toThrow();
+  });
+
+  it.each([
+    ['a path outside data/eval', '../../../etc/hosts.png'],
+    ['a real photo path', 'real/images/me.jpg'],
+    ['a png under images/ that no fixture line names', 'images/extra.png'],
+    ['a backslash spelling of a fixture (a different file on POSIX)', 'images\\shot-dev-001.png'],
+    ['a traversal back into a fixture name', 'images/../real/images/shot-dev-001.png'],
+  ])('refuses %s with a usage error', (_n, image) => {
+    const item = { ...dev[0]!, image };
+    expect(() => preflightImages([item], deps)).toThrow(EvalUsageError);
+    expect(() => preflightImages([item], deps)).toThrow(/synthetic fixtures/);
+  });
+
+  it('refuses a fixture path that resolves outside the images folder (symlink)', () => {
+    expect(() => preflightImages(dev, { ...deps, contained: () => false })).toThrow(EvalUsageError);
+  });
+
+  it('refuses a PNG whose bytes do not match the stored hash, with a clear message', () => {
+    const tampered = (path: string): Uint8Array => {
+      const b = bytesOf(path).slice();
+      b[b.length - 1] = (b[b.length - 1]! + 1) & 0xff;
+      return b;
+    };
+    expect(() => preflightImages(dev, { ...deps, read: tampered })).toThrow(/stored sha256/);
+    expect(() => preflightImages(dev, { ...deps, read: tampered })).toThrow(EvalUsageError);
+  });
+
+  it('refuses a record whose own hash disagrees with the PNG', () => {
+    const item = { ...dev[0]!, imageSha256: 'f'.repeat(64) };
+    expect(() => preflightImages([item], deps)).toThrow(/stored sha256/);
+  });
+
+  it('holdout refusals name no item or path', () => {
+    const item = { ...holdout[0]!, image: 'real/images/x.jpg' };
+    const run = (): void => preflightImages([item], { ...deps, withhold: true });
+    expect(run).toThrow(EvalUsageError);
+    expect(run).toThrow('A screenshot was refused (details withheld by design).');
+  });
+
+  it('a fixture record without a hash is an error', () => {
+    const rest = { ...dev[0]! };
+    delete rest.imageSha256;
+    expect(() => fixtureHashes([rest])).toThrow(/imageSha256/);
   });
 });
