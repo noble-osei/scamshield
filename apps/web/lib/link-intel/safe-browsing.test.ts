@@ -8,6 +8,7 @@ import {
   SAFE_BROWSING_TIMEOUT_MS,
   type SafeBrowsingFacts,
 } from './safe-browsing';
+import pkg from '../../package.json';
 import { createFakeFetch, type FakeResponse } from './test-helpers';
 
 const URL_A = 'http://testsafebrowsing.appspot.com/s/phishing.html';
@@ -65,6 +66,15 @@ describe('request', () => {
       },
     });
     expect(JSON.stringify(bodies[0])).not.toContain(KEY);
+  });
+
+  it('sends the web app version as clientVersion', async () => {
+    const { client, bodies } = setup(() => ({ status: 200, json: {} }));
+    await client.lookup(URL_A);
+    expect((bodies[0] as { client: unknown }).client).toEqual({
+      clientId: 'scamshield',
+      clientVersion: pkg.version,
+    });
   });
 
   it('never reads a body for the submitted URL: only Google is called', async () => {

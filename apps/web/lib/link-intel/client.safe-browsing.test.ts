@@ -9,6 +9,7 @@ import {
   type FakeCall,
   type FakeResponse,
 } from './test-helpers';
+import type { SafeBrowsingLogLine } from './safe-browsing';
 import type { FetchInit } from './types';
 
 afterEach(() => vi.useRealTimers());
@@ -32,13 +33,22 @@ interface Handlers {
 function setup(h: Handlers = {}, key: string | null = 'test-key') {
   const sbUrls: string[] = [];
   const sbRequests: string[][] = [];
+  const logs: SafeBrowsingLogLine[] = [];
   const fake = createFakeFetch(async (call, init) => {
     if (isSb(call)) {
-      const url = (
+      const urls = (
         JSON.parse(String(init.body)) as { threatInfo: { threatEntries: { url: string }[] } }
-      ).threatInfo.threatEntries[0]!.url;
-      sbUrls.push(url);
-      return h.sb ? h.sb(url, call, init) : { status: 200, json: {} };
+      ).threatInfo.threatEntries.map((e) => e.url);
+      sbUrls.push(...urls);
+      sbRequests.push(urls);
+      // Answer per URL with the test's handler, then fold the answers into one response.
+      const matches: unknown[] = [];
+      for (const url of urls) {
+        const res = h.sb ? await h.sb(url, call, init) : { status: 200, json: {} };
+        if (res.status !== 200) return res;
+        matches.push(...((res.json as { matches?: unknown[] })?.matches ?? []));
+      }
+      return { status: 200, json: { matches } };
     }
     if (isRdap(call)) return { status: 404 };
     return h.web ? h.web(call) : ok;
@@ -47,8 +57,9 @@ function setup(h: Handlers = {}, key: string | null = 'test-key') {
     fetch: fake.fetch,
     now: () => Date.now(),
     safeBrowsingKey: () => key ?? undefined,
+    safeBrowsingLog: (line) => logs.push(line),
   });
-  return { ...fake, client, sbUrls, sbRequests };
+  return { ...fake, client, sbUrls, sbRequests, logs };
 }
 
 const toLanding = (call: FakeCall) => (call.url === SB_URL ? redirect(LANDING, 301) : ok);
@@ -159,5 +170,55 @@ describe('Safe Browsing in link intel', () => {
     await vi.advanceTimersByTimeAsync(INSPECT_BUDGET_MS + 10);
     const [info] = await p;
     expect(info).toMatchObject({ input: SB_URL, finalUrl: LANDING, safeBrowsing: 'unavailable' });
+  });
+
+  it('a check costs at most two requests: every submitted address, then every final address', async () => {
+    const A = 'http://a.example/x';
+    const B = 'http://b.example/y';
+    const C = 'http://c.example/z';
+    const { client, sbRequests } = setup({
+      web: (call) =>
+        call.url === A
+          ? redirect('https://a-landing.example/', 301)
+          : call.url === B
+            ? redirect('https://b-landing.example/', 301)
+            : ok,
+    });
+    const infos = await client.inspect([A, B, C]);
+    expect(sbRequests).toHaveLength(2);
+    expect([...sbRequests[0]!].sort()).toEqual([A, B, C].sort());
+    expect([...sbRequests[1]!].sort()).toEqual([
+      'https://a-landing.example/',
+      'https://b-landing.example/',
+    ]);
+    expect(infos.map((i) => i.safeBrowsing)).toEqual(['not-flagged', 'not-flagged', 'not-flagged']);
+  });
+
+  it('with no redirects there is only the first request', async () => {
+    const { client, sbRequests } = setup();
+    await client.inspect(['https://one.example/', 'https://two.example/']);
+    expect(sbRequests).toHaveLength(1);
+  });
+
+  it('a cached answer is not asked again on the next check', async () => {
+    const { client, sbRequests } = setup();
+    await client.inspect(['https://one.example/']);
+    await client.inspect(['https://one.example/']);
+    expect(sbRequests).toHaveLength(1);
+  });
+
+  it('logs only the outcome, the HTTP status and a match count: no URLs and no key', async () => {
+    const { client, logs } = setup({ sb: (url) => flaggedFor(url) });
+    await client.inspect(['https://one.example/']);
+    expect(logs).toEqual([{ safeBrowsing: 'ok', httpStatus: 200, matchCount: 1 }]);
+    const failing = setup({ sb: () => ({ status: 429 }) });
+    await failing.client.inspect(['https://two.example/']);
+    expect(failing.logs).toEqual([{ safeBrowsing: 'error', httpStatus: 429 }]);
+    const none = setup({}, null);
+    await none.client.inspect(['https://three.example/']);
+    expect(none.logs).toEqual([{ safeBrowsing: 'skipped' }]);
+    const text = JSON.stringify([logs, failing.logs, none.logs]);
+    expect(text).not.toContain('example');
+    expect(text).not.toContain('test-key');
   });
 });

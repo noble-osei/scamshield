@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import pkg from '../../package.json';
 import type { FetchFn } from './types';
 
 /** Google Safe Browsing Lookup API v4. The URL goes to Google as data. It is never fetched by us. */
@@ -35,8 +36,17 @@ export interface SafeBrowsingClient {
   size(): number;
 }
 
+/** One line per request to Google. Counts and a status only: never a URL, never the key. */
+export interface SafeBrowsingLogLine {
+  safeBrowsing: 'ok' | 'error' | 'skipped';
+  httpStatus?: number;
+  matchCount?: number;
+}
+
 export interface SafeBrowsingOptions {
+  /** A plain fetch is right here: the host is fixed (Google), unlike a submitted link. */
   fetch: FetchFn;
+  log?: (line: SafeBrowsingLogLine) => void;
   now: () => number;
   /** Read on every call, so a missing key is "unavailable" and never throws. */
   getKey: () => string | undefined;
@@ -103,6 +113,7 @@ interface Batch {
  */
 export function createSafeBrowsingClient(options: SafeBrowsingOptions): SafeBrowsingClient {
   const { fetch, now, getKey } = options;
+  const log = options.log ?? (() => {});
   // Bounded, oldest first. Expired entries are ignored on read.
   const cache = new Map<string, { facts: SafeBrowsingFacts; expires: number }>();
   const inflight = new Map<string, Batch>();
@@ -134,7 +145,7 @@ export function createSafeBrowsingClient(options: SafeBrowsingOptions): SafeBrow
         redirect: 'manual',
         signal,
         body: JSON.stringify({
-          client: { clientId: 'scamshield', clientVersion: '1.0.0' },
+          client: { clientId: 'scamshield', clientVersion: pkg.version },
           threatInfo: {
             threatTypes: THREAT_TYPES,
             platformTypes: ['ANY_PLATFORM'],
@@ -145,10 +156,19 @@ export function createSafeBrowsingClient(options: SafeBrowsingOptions): SafeBrow
       });
       if (res.status !== 200) {
         await res.body?.cancel();
+        log({ safeBrowsing: 'error', httpStatus: res.status });
         return unavailable();
       }
       const parsed = ResponseSchema.safeParse(await res.json());
-      if (!parsed.success) return unavailable();
+      if (!parsed.success) {
+        log({ safeBrowsing: 'error', httpStatus: res.status });
+        return unavailable();
+      }
+      log({
+        safeBrowsing: 'ok',
+        httpStatus: res.status,
+        matchCount: parsed.data.matches?.length ?? 0,
+      });
       const answeredAt = now();
       for (const url of urls) {
         // Google echoes each entry's URL. A match for a URL we did not ask about is ignored.
@@ -188,6 +208,8 @@ export function createSafeBrowsingClient(options: SafeBrowsingOptions): SafeBrow
       }
       return out;
     } catch {
+      // Timeout, abort or network failure: no status to report.
+      log({ safeBrowsing: 'error' });
       return unavailable();
     }
   }
@@ -222,7 +244,10 @@ export function createSafeBrowsingClient(options: SafeBrowsingOptions): SafeBrow
     size: () => cache.size,
     async lookupMany(urls, signal) {
       const key = getKey()?.trim();
-      if (!key) return urls.map(() => ({ status: 'unavailable' as const }));
+      if (!key) {
+        log({ safeBrowsing: 'skipped' });
+        return urls.map(() => ({ status: 'unavailable' as const }));
+      }
       const joined = new Set<Batch>();
       const fresh: string[] = [];
       for (const url of urls) {
