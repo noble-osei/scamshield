@@ -292,41 +292,13 @@ describe('transcription outcomes (AC-8, AC-9)', () => {
     });
   });
 
-  it('with pasted text, a failed transcription degrades to a 200 on the text and says so', async () => {
-    const calls: unknown[] = [];
-    const { handle, analyzeSpy } = setup({
-      analyze: async (input, deps) => {
-        calls.push({
-          image: Boolean(input.image),
-          ai: Boolean(deps.ai),
-          vision: Boolean(deps.vision),
-        });
-        if (input.image) throw new TranscriptionFailedError();
-        return coreAnalyze(input, deps);
-      },
-    });
-    const res = await handle(
-      await withImage({ text: 'Your account is blocked. Send your PIN to 0244000000 now.' }),
-    );
+  it('passes the pasted text and the transcriber through, so core can answer on the text alone', async () => {
+    const { handle, analyzeSpy, vision } = setup();
+    const res = await handle(await withImage({ text: 'Send your PIN to 0244000000 now.' }));
     expect(res.status).toBe(200);
-    const body = AssessmentSchema.parse(await res.json());
-    expect(body.engine.degraded).toBe(true);
-    expect(body.inputType).toBe('text');
-    expect(body.unverified.join(' ')).toContain("couldn't read the screenshot");
-    expect(analyzeSpy).toHaveBeenCalledTimes(2);
-    // The retry is rules only: no image, no second AI call.
-    expect(calls[1]).toEqual({ image: false, ai: false, vision: false });
-  });
-
-  it('a link alone counts as pasted input for the degrade path', async () => {
-    const { handle } = setup({
-      analyze: async (input, deps) => {
-        if (input.image) throw new TranscriptionFailedError();
-        return coreAnalyze(input, deps);
-      },
-    });
-    const res = await handle(await withImage({ url: 'http://example.com/pay-now' }));
-    expect(res.status).toBe(200);
+    const [input, deps] = analyzeSpy.mock.calls[0]!;
+    expect(input.text).toBe('Send your PIN to 0244000000 now.');
+    expect(deps.vision).toBe(vision);
   });
 
   it('any other error is a generic 500', async () => {

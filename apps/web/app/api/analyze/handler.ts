@@ -58,13 +58,7 @@ interface LogMeta {
   imageBytes?: number;
   imageWidth?: number;
   imageHeight?: number;
-  imageOutcome?:
-    | 'read'
-    | 'unreadable'
-    | 'transcription_failed'
-    | 'degraded_with_text'
-    | 'too_large'
-    | 'bad_type';
+  imageOutcome?: 'read' | 'unreadable' | 'transcription_failed' | 'too_large' | 'bad_type';
   arcjetError?: 'key_rejected' | 'config' | 'transient';
   errorName?: string;
 }
@@ -234,44 +228,35 @@ export function createAnalyzeHandler(deps: AnalyzeHandlerDeps) {
         }
       },
     };
-    const run = (withImage: boolean, ai: AiAssessor | undefined) =>
-      analyze(
+    let assessment: Assessment;
+    try {
+      assessment = await analyze(
         {
           text: input.text,
           url: input.url,
           category: input.category,
-          ...(withImage && image ? { image } : {}),
+          ...(image ? { image } : {}),
         },
         {
           catalog: deps.catalog,
           region,
-          ai,
+          ai: tracked.ai,
           urlIntel: timedIntel,
-          ...(withImage && image ? { vision: deps.getTranscriber?.() } : {}),
+          ...(image ? { vision: deps.getTranscriber?.() } : {}),
         },
       );
-    let assessment: Assessment;
-    try {
-      assessment = await run(true, tracked.ai);
       if (image) meta.imageOutcome = 'read';
     } catch (err) {
+      // Core throws these for image only input. With pasted text it answers on the text itself.
       if (err instanceof ImageUnreadableError) {
         meta.imageOutcome = 'unreadable';
         return errorResponse('image_unreadable', ERROR_MESSAGE.image_unreadable);
       }
-      if (!(err instanceof TranscriptionFailedError)) throw err;
-      // The screenshot could not be read. Pasted text still deserves its own result (AC-9).
-      if (!input.text?.trim() && !input.url?.trim()) {
+      if (err instanceof TranscriptionFailedError) {
         meta.imageOutcome = 'transcription_failed';
         return errorResponse('ai_unavailable', ERROR_MESSAGE.ai_unavailable);
       }
-      meta.imageOutcome = 'degraded_with_text';
-      // The AI just failed, so the pasted text gets the rules only result, not a second AI call.
-      const rulesOnly = await run(false, undefined);
-      assessment = {
-        ...rulesOnly,
-        unverified: [...rulesOnly.unverified, SCREENSHOT_NOT_READ_LINE],
-      };
+      throw err;
     }
     meta.linkCount ??= 0;
     meta.linkIntelMs ??= 0;
