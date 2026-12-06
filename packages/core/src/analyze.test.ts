@@ -924,6 +924,7 @@ describe('analyze: screenshots (spec _root/0002)', () => {
     ['readable false', transcriptOf([seg('Some text here', [0, 0, 1, 1])], false)],
     ['fewer than 3 characters', transcriptOf([seg(' a ', [0, 0, 1, 1]), seg('  ', [0, 0, 1, 1])])],
     ['3 characters but only 2 non-whitespace', transcriptOf([seg('a b', [0, 0, 1, 1])])],
+    ['2 code points (3 UTF-16 units)', transcriptOf([seg('a😀', [0, 0, 1, 1])])],
     ['no segments', transcriptOf([])],
   ])('throws ImageUnreadableError without calling the assessor: %s (AC-8)', async (_n, t) => {
     let called = false;
@@ -1007,6 +1008,30 @@ describe('analyze: screenshots (spec _root/0002)', () => {
       expect(a.flags.some((x) => x.evidence.some((e) => e.kind === 'image'))).toBe(false);
     },
   );
+
+  it('gives the assessor and rules pasted text + url + transcript; a url not in the image still gets link intel', async () => {
+    let seen = '';
+    let inspected: string[] = [];
+    const ai: AiAssessor = {
+      async assess(req) {
+        seen = req.text ?? '';
+        return review();
+      },
+    };
+    const urlIntel: UrlIntelClient = {
+      async inspect(urls) {
+        inspected = urls;
+        return urls.map((input) => ({ input, hops: 0, safeBrowsing: 'not-flagged' as const }));
+      },
+    };
+    const a = await analyze(
+      { image: png, text: 'Look at this', url: 'http://parcelgo-redelivery.help/pay' },
+      { catalog, vision: fakeVision(scam), ai, urlIntel },
+    );
+    expect(seen).toBe(`Look at this\nhttp://parcelgo-redelivery.help/pay\n\n${scam.text}`);
+    expect(inspected).toEqual(['http://parcelgo-redelivery.help/pay']);
+    expect(a.links.map((l) => l.domain)).toEqual(['parcelgo-redelivery.help']);
+  });
 
   it('a link alone counts as input to fall back on, not as image only (AC-8, AC-9)', async () => {
     const url = 'http://parcelgo-redelivery.help/pay';
