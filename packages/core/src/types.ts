@@ -189,11 +189,54 @@ export interface UrlIntelClient {
 }
 
 // ---------------------------------------------------------------------------
+// Vision contract (spec _root/0002): a screenshot becomes text segments with boxes
+// ---------------------------------------------------------------------------
+
+/** Normalized box `[x, y, width, height]`, 0..1, origin top left. */
+export type NormalizedBox = [number, number, number, number];
+
+export interface TranscriptSegment {
+  text: string;
+  box: NormalizedBox;
+}
+
+export interface ImageTranscript {
+  /** False when the model could not read text in the image. */
+  readable: boolean;
+  segments: TranscriptSegment[];
+  /** The segments' text joined with `\n`. */
+  text: string;
+}
+
+export interface ImageTranscriber {
+  /** Throws when the call fails (quota, overload, timeout, schema, provider). */
+  transcribe(image: NonNullable<AiRequest['image']>): Promise<ImageTranscript>;
+}
+
+/** The screenshot has no readable text (spec _root/0002 AC-8). Carries no content. */
+export class ImageUnreadableError extends Error {
+  constructor() {
+    super('image_unreadable');
+    this.name = 'ImageUnreadableError';
+  }
+}
+
+/** The screenshot could not be transcribed and there is no pasted text to fall back on (AC-9). Carries no content. */
+export class TranscriptionFailedError extends Error {
+  constructor() {
+    super('transcription_failed');
+    this.name = 'TranscriptionFailedError';
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Orchestrator dependencies
 // ---------------------------------------------------------------------------
 
 export interface AnalyzeDeps {
   ai?: AiAssessor;
+  /** Reads a screenshot into text segments with boxes (spec _root/0002). Without it, image input fails like a transcription error. */
+  vision?: ImageTranscriber;
   urlIntel?: UrlIntelClient;
   catalog: CoreCatalog;
   region?: RegionPack;
