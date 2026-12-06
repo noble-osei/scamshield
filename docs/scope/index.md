@@ -7,8 +7,8 @@ ScamShield helps people in Ghana and beyond check a suspicious message, link or 
 
 | Workspace | Scope | Rollup |
 |---|---|---|
-| `apps/web` | [web/scope.md](web/scope.md) | 5 of 9 planned done · 2 existing |
-| `packages/core` | [core/scope.md](core/scope.md) | 2 of 4 planned done · 3 existing |
-| repo wide | [_root/scope.md](_root/scope.md) | 1 of 2 planned done · 2 existing |
+| `apps/web` | [web/scope.md](web/scope.md) | 5 of 12 planned done · 2 existing |
+| `packages/core` | [core/scope.md](core/scope.md) | 2 of 5 planned done · 3 existing |
+| repo wide | [_root/scope.md](_root/scope.md) | 1 of 4 planned done · 2 existing |
 
 Current slice: **Phase 3, links and screenshots** (`docs/plan.md` P3). Phase 2 is done (closed 2026-12-05). Phases 0 and 1 are enrolled as `existing`.

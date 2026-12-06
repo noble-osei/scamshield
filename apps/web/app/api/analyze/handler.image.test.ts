@@ -1,6 +1,8 @@
 import {
   analyze as coreAnalyze,
   ImageUnreadableError,
+  SCREENSHOT_NOT_READ_LINE,
+  SCREENSHOT_UNREADABLE_LINE,
   TranscriptionFailedError,
   type AiAssessor,
   type ImageTranscriber,
@@ -9,6 +11,7 @@ import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
 import { catalog, regions } from '../../../lib/engine/catalog';
 import { sniffImageType } from '../../../lib/engine/image';
+import { createConcurrencyLimiter, type ConcurrencyLimiter } from '../../../lib/engine/limiter';
 import type { Guard, GuardOutcome } from './guard';
 import { createAnalyzeHandler } from './handler';
 import { ERROR_MESSAGE, IMAGE_ERROR_MESSAGE, MAX_IMAGE_BYTES } from './schema';
@@ -48,7 +51,14 @@ function upload(build: (f: FormData) => void, headers: Record<string, string> = 
 const imageFile = (data: Uint8Array, name = 'shot.png', type = 'image/png') =>
   new File([data as BlobPart], name, { type });
 
-function setup(opts: { guard?: GuardOutcome; analyze?: typeof coreAnalyze; ai?: AiAssessor } = {}) {
+function setup(
+  opts: {
+    guard?: GuardOutcome;
+    analyze?: typeof coreAnalyze;
+    ai?: AiAssessor;
+    limiter?: ConcurrencyLimiter;
+  } = {},
+) {
   const log = vi.fn();
   const guard = vi.fn<Guard>(async () => opts.guard ?? { kind: 'allow' });
   const analyzeSpy = vi.fn<typeof coreAnalyze>(
@@ -66,6 +76,7 @@ function setup(opts: { guard?: GuardOutcome; analyze?: typeof coreAnalyze; ai?: 
     guard,
     getAssessor,
     getTranscriber: () => vision,
+    ...(opts.limiter ? { imageLimiter: opts.limiter } : {}),
     catalog,
     regions,
     log,
@@ -328,7 +339,8 @@ describe('log line for image requests', () => {
       status: 200,
       imageWidth: 60,
       imageHeight: 40,
-      imageOutcome: 'read',
+      imageOutcome: 'answered',
+      transcription: 'read',
     });
     expect(typeof line.imageBytes).toBe('number');
     const text = JSON.stringify(line);
@@ -346,10 +358,105 @@ describe('log line for image requests', () => {
     expect(unreadable.log.mock.calls[0]![0]).toMatchObject({
       status: 422,
       imageOutcome: 'unreadable',
+      transcription: 'unreadable',
+    });
+
+    const failed = setup({
+      analyze: async () => {
+        throw new TranscriptionFailedError();
+      },
+    });
+    await failed.handle(upload((f) => f.set('image', imageFile(PNG))));
+    expect(failed.log.mock.calls[0]![0]).toMatchObject({
+      status: 503,
+      imageOutcome: 'transcription_failed',
+      transcription: 'failed',
     });
 
     const gif = setup();
     await gif.handle(upload((f) => f.set('image', imageFile(new TextEncoder().encode('GIF89a')))));
-    expect(gif.log.mock.calls[0]![0]).toMatchObject({ status: 415, imageOutcome: 'bad_type' });
+    expect(gif.log.mock.calls[0]![0]).toMatchObject({
+      status: 415,
+      imageOutcome: 'bad_type',
+      transcription: 'skipped',
+    });
+  });
+
+  it.each([
+    ['core fell back after a provider failure', SCREENSHOT_NOT_READ_LINE, 'failed'],
+    ['core dropped an unreadable transcript', SCREENSHOT_UNREADABLE_LINE, 'unreadable'],
+  ] as const)(
+    'a 200 where %s logs the transcription outcome apart from the response outcome',
+    async (_label, line, expected) => {
+      const { handle, log } = setup({
+        analyze: async (input, deps) => {
+          const a = await coreAnalyze({ ...input, image: undefined }, deps);
+          return { ...a, unverified: [...a.unverified, line] };
+        },
+      });
+      const res = await handle(
+        upload((f) => {
+          f.set('image', imageFile(PNG));
+          f.set('text', SECRET_TEXT);
+        }),
+      );
+      expect(res.status).toBe(200);
+      const logged = log.mock.calls[0]![0] as Record<string, unknown>;
+      expect(logged).toMatchObject({ imageOutcome: 'answered', transcription: expected });
+      expect(JSON.stringify(logged)).not.toContain('SECRET');
+    },
+  );
+
+  it('logs no transcription field for JSON requests', async () => {
+    const { handle, log } = setup();
+    await handle(
+      new Request('http://localhost/api/analyze', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: 'hello there friend' }),
+      }),
+    );
+    const logged = log.mock.calls[0]![0] as Record<string, unknown>;
+    expect(logged).not.toHaveProperty('transcription');
+    expect(logged).not.toHaveProperty('imageOutcome');
+  });
+});
+
+describe('concurrent image work cap', () => {
+  it('a request that cannot get a slot in time gets 503 ai_unavailable, and nothing runs', async () => {
+    // A short real wait: the limiter's own 2 s default is covered with a fake clock in limiter.test.ts.
+    {
+      const limiter = createConcurrencyLimiter({ waitMs: 30 });
+      const hold = new Promise<void>(() => {});
+      void limiter.run(() => hold);
+      void limiter.run(() => hold);
+      const { handle, log, analyzeSpy } = setup({ limiter, guard: { kind: 'error' } });
+      const res = await handle(upload((f) => f.set('image', imageFile(PNG))));
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({
+        error: { code: 'ai_unavailable', message: ERROR_MESSAGE.ai_unavailable },
+      });
+      expect(analyzeSpy).not.toHaveBeenCalled();
+      expect(log.mock.calls[0]![0]).toMatchObject({
+        status: 503,
+        arcjet: 'error',
+        imageOutcome: 'busy',
+        transcription: 'skipped',
+      });
+    }
+  });
+
+  it('JSON requests never touch the limiter', async () => {
+    const run = vi.fn();
+    const { handle } = setup({ limiter: { run } });
+    const res = await handle(
+      new Request('http://localhost/api/analyze', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: 'hello there friend' }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(run).not.toHaveBeenCalled();
   });
 });
