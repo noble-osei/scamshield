@@ -3,9 +3,22 @@ import type { Claim } from '../schemas/assessment';
 import type { AiClaim } from '../types';
 import { isOfficialSourceUrl } from './official-sources';
 
-/** Words an AI claim may never use about an organisation (spec _root/0003 AC-7b). */
-const CERTIFICATION =
-  /\b(?:legitimate|licensed|registered|genuine|safe|approved|authori[sz]ed)\b/iu;
+/**
+ * Words an AI claim may never use about an organisation or offer (spec _root/0003 AC-7b).
+ * `verified` and `guaranteed` count only when they certify ("is verified", "verified company",
+ * "is guaranteed", "guaranteed safe"): warnings use them ("could not be verified", "promises
+ * guaranteed returns"), so the bare words stay allowed.
+ */
+export const CERTIFICATION = new RegExp(
+  [
+    String.raw`\b(?:legit|legitimate|licensed|registered|genuine|safe|approved|authori[sz]ed|trustworthy)\b`,
+    String.raw`\bis\s+verified\b`,
+    String.raw`\bverified\s+(?:company|business|organi[sz]ation|employer)\b`,
+    String.raw`\bis\s+guaranteed\b`,
+    String.raw`\bguaranteed\s+(?:safe|legit|legitimate)\b`,
+  ].join('|'),
+  'iu',
+);
 /** Words only the deterministic official-warning claim may use (AC-7c). */
 const ACCUSATION =
   /\b(?:scam(?:s|mer|mers|med|ming)?|fraud(?:s|ster|sters|ulent|ulently)?|fake[sd]?|ponzi(?:s)?|illegal(?:ly)?|unlicensed)\b/iu;
@@ -79,8 +92,15 @@ export function enforceAiClaim(
   issuers: readonly string[] = [],
 ): KindedClaim | null {
   const words = `${claim.text}\n${claim.note}`;
-  if (claim.kind === 'official-list' || officialNoticeWording(issuers).test(words)) return null;
-  if (CERTIFICATION.test(words) || ACCUSATION.test(words)) return null;
+  const notice = officialNoticeWording(issuers);
+  // Per field: `[^.]` also matches the newline, so an issuer ending the text and a notice word
+  // starting the note would otherwise join into one phrase.
+  if (claim.kind === 'official-list' || notice.test(claim.text) || notice.test(claim.note))
+    return null;
+  // Certification phrases span words, so test each field alone: "could not be verified" in the text
+  // and "Company details…" in the note must not join into "verified Company".
+  if (CERTIFICATION.test(claim.text) || CERTIFICATION.test(claim.note)) return null;
+  if (ACCUSATION.test(words)) return null;
   const { kind = 'other', sourceUrl, ...rest } = claim;
   const verified = rest.status === 'verified';
   return {

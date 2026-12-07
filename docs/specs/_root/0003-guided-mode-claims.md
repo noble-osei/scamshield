@@ -1,7 +1,7 @@
 # 0003. Guided mode and claims: job and investment answers, claim statuses, official sources
 
 **Date**: 2026-12-06
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
@@ -116,7 +116,7 @@ export const GuidedSchema = z.discriminatedUnion('kind', [JobGuidedSchema, Inves
 |---|---|---|
 | Returns test | monthly percent | every `NN%` in `promisedReturn` (or in the extracted percentages) converted to a monthly rate; the highest one counts, so a fee percentage before the return can't hide it ("5% fee, then 40% monthly" gives 40%). "per month", "monthly" or no period count as monthly. "per year" or "annual" divide by 12. "daily" multiplies by 30. Percentages may have a decimal part (`10.5%`). "guaranteed" counts on its own unless a negation (`not`, `no`, `never`, `isn't`, `without`) appears within the 3 words before it |
 | Official sources | URL set | region pack `sources[]` with `sourceType: 'official'`, `officialLists[].entries[].sourceUrl`, and `reportTo[]` with `sourceType: 'official'` |
-| Certification words | list | `legitimate`, `licensed`, `registered`, `genuine`, `safe`, `approved`, `authori[sz]ed`, matched case insensitively as whole words in claim text |
+| Certification words | list | `legit`, `legitimate`, `licensed`, `registered`, `genuine`, `safe`, `approved`, `authori[sz]ed`, `trustworthy`, matched case insensitively as whole words in claim text; plus `verified` and `guaranteed` only when they certify: `is verified`, `verified company/business/organisation/employer`, `is guaranteed`, `guaranteed safe/legit/legitimate`. Bare "verified" and "guaranteed" stay allowed ("could not be verified", "promises guaranteed returns") |
 | Verify panel | entries | `region.howToVerify` filtered by `for` including the category |
 | Claim text and notes | copy | this spec (AC-5, AC-7) |
 

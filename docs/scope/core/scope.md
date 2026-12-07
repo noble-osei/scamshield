@@ -79,7 +79,7 @@ spec [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) · code in `pac
 ### 5. Guided claims · GA · needs a decision
 Turn guided answers and the message into structured claims (pay to work, promised returns, the organisation named, how they reached you), sort each into verified, unverifiable or suspicious, and match organisation names against the region pack's official lists as `official-list` evidence with the source link.
 **Done when:** the job and investment demo samples produce claims with the expected statuses and official sources; a claim is `verified` only with an official source from the region pack; no output ever certifies an organisation; official list matches keep the issuer's wording rule (`gh-sec-unlicensed` note).
-- [x] Design it (spec): [_root/0003](../../specs/_root/0003-guided-mode-claims.md) (Proposed)
+- [x] Design it (spec): [_root/0003](../../specs/_root/0003-guided-mode-claims.md) (In Progress)
 - [x] Build core: `GuidedSchema`, `AnalyzeInput.guided`, the answers prompt block, deterministic claims, merge and enforcement, `howToVerify` (Ghana: job and investment), `expectedClaims` in the demo eval (PJA-T01)
 
 ## Legend
