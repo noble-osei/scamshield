@@ -1,7 +1,7 @@
 # 0003. Guided mode and claims: job and investment answers, claim statuses, official sources
 
 **Date**: 2026-12-06
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
