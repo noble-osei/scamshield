@@ -18,7 +18,7 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | 2 | AI rejection fix | P2 | done |
 | 3 | Vision path | P3 | in-progress |
 | 4 | Screenshot fixtures | P3 | in-progress |
-| 5 | Guided claims | P4 | in-progress |
+| 5 | Guided claims | P4 | done |
 
 ## Existing
 
@@ -76,7 +76,7 @@ spec [_root/0002](../../specs/_root/0002-screenshot-pipeline.md) · code in `pac
 
 ## Phase 4: jobs and investments
 
-### 5. Guided claims · GA · needs a decision
+### 5. Guided claims · GA · done
 Turn guided answers and the message into structured claims (pay to work, promised returns, the organisation named, how they reached you), sort each into verified, unverifiable or suspicious, and match organisation names against the region pack's official lists as `official-list` evidence with the source link.
 **Done when:** the job and investment demo samples produce claims with the expected statuses and official sources; a claim is `verified` only with an official source from the region pack; no output ever certifies an organisation; official list matches keep the issuer's wording rule (`gh-sec-unlicensed` note).
 - [x] Design it (spec): [_root/0003](../../specs/_root/0003-guided-mode-claims.md) (In Progress)

@@ -146,13 +146,13 @@ spec [web/0003](../../specs/web/0003-screenshot-upload-evidence-ui.md) · code i
 
 ## Phase 4: jobs and investments
 
-### 10. Guided input on the analyze route · GA · needs a decision
+### 10. Guided input on the analyze route · GA · done
 `POST /api/analyze` accepts the optional `guided` answers for a job or investment check (JSON and multipart), validates them and passes them to the engine.
 **Done when:** valid guided answers reach `analyze()`; unknown fields, wrong types or answers for the wrong category get `400 invalid_input`; requests without `guided` behave exactly as before; nothing from `guided` is logged.
 - [x] Design it (spec): [_root/0003](../../specs/_root/0003-guided-mode-claims.md) (In Progress)
 - [x] Build it: route validation for `guided` in JSON and multipart (AC-1, AC-2); `apps/web/app/api/analyze/schema.ts`. Passed to `analyze()` now that core accepts `AnalyzeInput.guided` (PJA-T01).
 
-### 11. Guided forms for job and investment offers · needs a decision
+### 11. Guided forms for job and investment offers · done
 When someone picks "Job offer" or "Investment" on `/check`, offer 3 to 5 short, skippable questions (who contacted you, what they ask you to pay, what they promise, the organisation's name) next to the message box.
 **Done when:** each form works on a phone, every question is skippable, answers go with the check, and switching category keeps or clears answers predictably; `/check` keeps its performance budget.
 - [x] Design it (spec): [_root/0003](../../specs/_root/0003-guided-mode-claims.md) (In Progress)
