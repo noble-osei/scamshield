@@ -1,4 +1,4 @@
-// Eval runner. Usage (from the repo root): pnpm eval:dev [--demo | --holdout] [--live [--rpm N] [--provider google|anthropic] [--claude-thinking default|low-effort|disabled]] [--images --live] [--json]
+// Eval runner. Usage (from the repo root): pnpm eval:dev [--demo | --holdout] [--live [--rpm N] [--provider google|anthropic] [--claude-thinking default|low-effort|disabled]] (env: AI_PROVIDER, AI_MODEL, AI_THINKING=default|low|off; never --holdout) [--images --live] [--json]
 // Offline by default: no key, no network. Never tune against --holdout (aggregates only).
 import { readFileSync, realpathSync } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
@@ -200,7 +200,18 @@ if (values.images && values.live) {
 const providerName = values.provider ?? process.env.AI_PROVIDER ?? 'google';
 if (providerName !== 'google' && providerName !== 'anthropic')
   fail('--provider must be "google" or "anthropic".');
-const claudeThinking = (values['claude-thinking'] ?? 'default') as ClaudeThinking;
+// AI_THINKING (default | low | off) is the CI name for the same setting; the flag wins when both are given.
+const THINKING_FROM_ENV: Record<string, ClaudeThinking> = {
+  default: 'default',
+  low: 'low-effort',
+  off: 'disabled',
+};
+const envThinking = process.env.AI_THINKING?.trim();
+if (envThinking && !(envThinking in THINKING_FROM_ENV))
+  fail('AI_THINKING must be default, low or off.');
+const claudeThinking = (values['claude-thinking'] ??
+  (envThinking ? THINKING_FROM_ENV[envThinking] : undefined) ??
+  'default') as ClaudeThinking;
 if (!['default', 'low-effort', 'disabled'].includes(claudeThinking))
   fail('--claude-thinking must be default, low-effort or disabled.');
 const rpm =
