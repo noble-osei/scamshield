@@ -227,9 +227,24 @@ export interface ImageTranscript {
   text: string;
 }
 
+/** One provider call made while reading a screenshot. Carries no content. */
+export interface TranscribeAttempt {
+  attempt: number;
+  ok: boolean;
+  /** The provider's HTTP status when the call failed with one. */
+  status?: number;
+}
+
+export interface TranscribeObserver {
+  onAttempt?: (attempt: TranscribeAttempt) => void;
+}
+
 export interface ImageTranscriber {
   /** Throws when the call fails (quota, overload, timeout, schema, provider). */
-  transcribe(image: NonNullable<AiRequest['image']>): Promise<ImageTranscript>;
+  transcribe(
+    image: NonNullable<AiRequest['image']>,
+    observer?: TranscribeObserver,
+  ): Promise<ImageTranscript>;
 }
 
 /** The screenshot has no readable text (spec _root/0002 AC-8). Carries no content. */

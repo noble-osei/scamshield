@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
   createTranscriber,
@@ -118,5 +118,206 @@ describe('VisionOutputSchema as sent to the provider', () => {
     expect(VisionOutputSchema.safeParse(seg([1, 2, 3])).success).toBe(false);
     expect(VisionOutputSchema.safeParse(seg([1, 2, 3, 4, 5])).success).toBe(false);
     expect(VisionOutputSchema.safeParse(seg([1, 2, 3, 4])).success).toBe(true);
+  });
+});
+
+describe('createTranscriber: one controlled retry', () => {
+  const ok: VisionOutput = { readable: true, segments: [{ text: 'Hi', box_2d: [0, 0, 10, 10] }] };
+  const httpError = (status: number, extra: Record<string, unknown> = {}) =>
+    Object.assign(new Error(`HTTP ${status}`), { statusCode: status, ...extra });
+  const retryAfter = (s: string) => ({
+    responseBody: JSON.stringify({
+      error: { details: [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: s }] },
+    }),
+  });
+
+  function build(
+    first: () => Promise<unknown>,
+    opts: { fallback?: boolean; clock?: { t: number } } = {},
+  ) {
+    const clock = opts.clock ?? { t: 0 };
+    const primary = vi.fn<VisionGenerateFn>(first);
+    const fallback = vi.fn<VisionGenerateFn>(async () => ok);
+    const sleep = vi.fn(async (ms: number) => {
+      clock.t += ms;
+    });
+    const transcriber = createTranscriber({
+      generate: primary,
+      retry: { totalBudgetMs: 6_000, delayMs: 400, minMs: 2_000 },
+      ...(opts.fallback ? { retryGenerate: fallback } : {}),
+      now: () => clock.t,
+      sleep,
+    });
+    return { transcriber, primary, fallback, sleep, clock };
+  }
+
+  it('retries a 503 once after 400 ms and returns the transcript (same model when no fallback)', async () => {
+    let calls = 0;
+    const { transcriber, primary, sleep } = build(async () => {
+      if (++calls === 1) throw httpError(503);
+      return ok;
+    });
+    const attempts: unknown[] = [];
+    const t = await transcriber.transcribe(image, { onAttempt: (a) => attempts.push(a) });
+    expect(t.text).toBe('Hi');
+    expect(primary).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledWith(400);
+    expect(attempts).toEqual([
+      { attempt: 1, ok: false, status: 503 },
+      { attempt: 2, ok: true },
+    ]);
+  });
+
+  it('makes the retry on the fallback model when one is set', async () => {
+    const { transcriber, primary, fallback } = build(
+      async () => {
+        throw httpError(503);
+      },
+      { fallback: true },
+    );
+    await expect(transcriber.transcribe(image)).resolves.toMatchObject({ text: 'Hi' });
+    expect(primary).toHaveBeenCalledTimes(1);
+    expect(fallback).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a 429 with a short server delay', async () => {
+    let calls = 0;
+    const { transcriber, primary } = build(async () => {
+      if (++calls === 1) throw httpError(429, retryAfter('1s'));
+      return ok;
+    });
+    await transcriber.transcribe(image);
+    expect(primary).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails after two 503s and never makes a third call', async () => {
+    const { transcriber, primary } = build(async () => {
+      throw httpError(503);
+    });
+    await expect(transcriber.transcribe(image)).rejects.toThrow('503');
+    expect(primary).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['a 429 with a long retryDelay (quota)', () => httpError(429, retryAfter('35s'))],
+    ['a 404', () => httpError(404)],
+    ['a 400', () => httpError(400)],
+    ['a plain error', () => new Error('boom')],
+  ])('does not retry %s', async (_l, make) => {
+    const { transcriber, primary } = build(async () => {
+      throw make();
+    });
+    await expect(transcriber.transcribe(image)).rejects.toThrow();
+    expect(primary).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry a timeout', async () => {
+    const primary = vi.fn<VisionGenerateFn>(() => new Promise(() => {}));
+    const t = createTranscriber({ generate: primary, timeoutMs: 10 });
+    await expect(t.transcribe(image)).rejects.toThrow(/timed out/);
+    expect(primary).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry a schema error', async () => {
+    const primary = vi.fn<VisionGenerateFn>(async () => ({ readable: 'yes' }));
+    await expect(createTranscriber({ generate: primary }).transcribe(image)).rejects.toThrow(
+      /schema/,
+    );
+    expect(primary).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips the retry when a first attempt of 4 s leaves under 2 s of the 6 s budget', async () => {
+    const clock = { t: 0 };
+    const { transcriber, primary } = build(
+      async () => {
+        clock.t += 4_000;
+        throw httpError(503);
+      },
+      { clock },
+    );
+    await expect(transcriber.transcribe(image)).rejects.toThrow('503');
+    expect(primary).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips the retry when the sleep overruns and leaves under 2 s', async () => {
+    const clock = { t: 0 };
+    const primary = vi.fn<VisionGenerateFn>(async () => {
+      clock.t += 3_000;
+      throw httpError(503);
+    });
+    const t = createTranscriber({
+      generate: primary,
+      retry: { totalBudgetMs: 6_000, delayMs: 400, minMs: 2_000 },
+      now: () => clock.t,
+      // The timer fires late: 3000 + 1500 = 4500 ms used, 1500 ms left.
+      sleep: async () => {
+        clock.t += 1_500;
+      },
+    });
+    await expect(t.transcribe(image)).rejects.toThrow('503');
+    expect(primary).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no retry and no total budget unless the caller passes retry (the eval keeps its own)', async () => {
+    const primary = vi.fn<VisionGenerateFn>(async () => {
+      throw httpError(503);
+    });
+    await expect(createTranscriber({ generate: primary }).transcribe(image)).rejects.toThrow('503');
+    expect(primary).toHaveBeenCalledTimes(1);
+    // A long first attempt is only limited by timeoutMs, not by a 6 s budget.
+    vi.useFakeTimers();
+    try {
+      let done = false;
+      const slow = createTranscriber({
+        generate: () => new Promise((r) => setTimeout(() => r(ok), 10_000)),
+        timeoutMs: 60_000,
+      })
+        .transcribe(image)
+        .then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(10_000);
+      await slow;
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives the retry only what is left of the budget', async () => {
+    const clock = { t: 0 };
+    let secondCap: number | undefined;
+    let calls = 0;
+    const generate: VisionGenerateFn = ({ abortSignal }) => {
+      if (++calls === 1) {
+        clock.t += 1_000;
+        return Promise.reject(httpError(503));
+      }
+      // The retry never answers: it must time out at 6000 - 1000 - 400 = 4600 ms, not 4000.
+      return new Promise((_, reject) =>
+        abortSignal.addEventListener('abort', () => {
+          secondCap = Date.now() - started;
+          reject(new Error('aborted'));
+        }),
+      );
+    };
+    const started = Date.now();
+    vi.useFakeTimers({ now: started });
+    try {
+      const t = createTranscriber({
+        generate,
+        retry: { totalBudgetMs: 6_000, delayMs: 400, minMs: 2_000 },
+        now: () => clock.t,
+        sleep: async (ms) => {
+          clock.t += ms;
+        },
+      });
+      const p = t.transcribe(image).catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(4_599);
+      expect(secondCap).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(2);
+      expect(((await p) as Error).message).toMatch(/timed out/);
+      expect(calls).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

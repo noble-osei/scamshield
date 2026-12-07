@@ -13,6 +13,7 @@
 |---|---|---|---|---|---|
 | `AI_PROVIDER` | P1 | value: `google` | Dwight, Pam, Jim | `google` | `google` |
 | `AI_MODEL` | P1 | Google AI Studio model list: copy the exact current **Flash-Lite** model id (daily cap, see Gemini step 2) | Dwight, Pam, Jim | same | same |
+| `AI_FALLBACK_MODEL` | P4 | optional: another **Flash** model id copied from Google AI Studio's model list. Used only for the one retry of the screenshot read after a 503 or 429. Unset: the retry uses `AI_MODEL` | optional | same | same |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | P1 | aistudio.google.com → Get API key | Dwight, Pam, Jim (dev key) | dev key | **prod key** |
 | `ARCJET_KEY` | P2 | app.arcjet.com → site → SDK key | Pam, Jim (dev site) | dev site key | **prod site key** |
 | `SAFE_BROWSING_API_KEY` | P3 | Google Cloud console → Safe Browsing API key | Pam, Jim (dev key) | dev key | **prod key** |
