@@ -62,6 +62,10 @@ interface LogMeta {
   aiFailure?: AiOutcome;
   /** The provider's HTTP status when the text assessment failed with one (e.g. 503). */
   aiStatus?: number;
+  /** The provider that answered the text assessment (`anthropic` | `google`). Absent when none did. */
+  aiProvider?: string;
+  /** Image requests only: the provider that read the screenshot. Absent when none did. */
+  visionProvider?: string;
   /** Image requests only: the provider's HTTP status when the last screenshot read attempt failed with one. */
   visionStatus?: number;
   /** Image requests only: provider calls made to read the screenshot (1, or 2 after a retry). */
@@ -264,6 +268,7 @@ export function createAnalyzeHandler(deps: AnalyzeHandlerDeps) {
         base.transcribe(img, {
           onAttempt(a) {
             meta.visionAttempts = a.attempt;
+            if (a.ok && a.provider) meta.visionProvider = a.provider;
             if (a.ok || a.status === undefined) delete meta.visionStatus;
             else meta.visionStatus = a.status;
             observer?.onAttempt?.(a);
@@ -285,6 +290,11 @@ export function createAnalyzeHandler(deps: AnalyzeHandlerDeps) {
           catalog: deps.catalog,
           region,
           ai: tracked.ai,
+          aiObserver: {
+            onAttempt(a) {
+              if (a.ok && a.provider) meta.aiProvider = a.provider;
+            },
+          },
           urlIntel: timedIntel,
           ...(image ? { vision } : {}),
         },

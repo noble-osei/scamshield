@@ -1,10 +1,11 @@
 import {
   AiAssessError,
   buildLlmHints,
-  createAiAssessor,
-  createGoogleGenerate,
+  createAssessor,
   type AiAssessor,
   type AiFailureCode,
+  type AiModelConfig,
+  type AiProviderName,
 } from '@scamshield/core';
 import { catalog } from './catalog';
 
@@ -17,6 +18,46 @@ export type AiOutcome = AiFailureCode | 'none' | 'off';
 
 type Env = Readonly<Record<string, string | undefined>>;
 
+const KEY_VAR: Record<AiProviderName, string> = {
+  google: 'GOOGLE_GENERATIVE_AI_API_KEY',
+  anthropic: 'ANTHROPIC_API_KEY',
+};
+
+const providerOf = (value: string | undefined): AiProviderName | undefined =>
+  value === 'google' || value === 'anthropic' ? value : undefined;
+
+export interface AiConfig {
+  primary: AiModelConfig;
+  /** One extra call on another model (and provider) after a provider error. */
+  fallback?: AiModelConfig;
+}
+
+/**
+ * Reads the AI settings once for both the assessor and the screenshot read. Main: `AI_PROVIDER`,
+ * `AI_MODEL` and that provider's key. Fallback: `AI_FALLBACK_MODEL` on `AI_FALLBACK_PROVIDER`
+ * (unset: the same provider as the main one). A model whose key or model id is missing is not
+ * configured; when only the main one is missing, the fallback answers alone. `undefined` when
+ * neither is configured (the route then degrades). Models are never defaulted.
+ */
+export function resolveAiConfig(source: Env): AiConfig | undefined {
+  const build = (providerValue: string | undefined, modelValue: string | undefined) => {
+    const provider = providerOf(providerValue?.trim());
+    const model = modelValue?.trim();
+    const apiKey = provider ? source[KEY_VAR[provider]]?.trim() : undefined;
+    // The SDK's own retries stay off: core makes the one controlled fallback or retry.
+    return provider && model && apiKey
+      ? ({ provider, model, apiKey, maxRetries: 0 } satisfies AiModelConfig)
+      : undefined;
+  };
+  const primary = build(source.AI_PROVIDER, source.AI_MODEL);
+  const fallback = build(
+    source.AI_FALLBACK_PROVIDER?.trim() || source.AI_PROVIDER,
+    source.AI_FALLBACK_MODEL,
+  );
+  if (primary) return { primary, ...(fallback ? { fallback } : {}) };
+  return fallback ? { primary: fallback } : undefined;
+}
+
 let warned = false;
 const cached = new Map<number, AiAssessor | undefined>();
 
@@ -28,12 +69,11 @@ const cached = new Map<number, AiAssessor | undefined>();
 export function getAssessor(env?: Env, timeoutMs: number = AI_TIMEOUT_MS): AiAssessor | undefined {
   if (!env && cached.has(timeoutMs)) return cached.get(timeoutMs);
   const source = env ?? process.env;
-  const apiKey = source.GOOGLE_GENERATIVE_AI_API_KEY?.trim();
-  const model = source.AI_MODEL?.trim();
+  const config = resolveAiConfig(source);
   let assessor: AiAssessor | undefined;
-  if (source.AI_PROVIDER === 'google' && apiKey && model) {
-    assessor = createAiAssessor({
-      generate: createGoogleGenerate({ apiKey, model, maxRetries: 0 }),
+  if (config) {
+    assessor = createAssessor({
+      ...config,
       hints: buildLlmHints(catalog),
       timeoutMs,
     });
