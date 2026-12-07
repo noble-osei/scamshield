@@ -49,7 +49,8 @@ function jpegSize(b: Uint8Array): ImageSize | null {
 function webpSize(b: Uint8Array): ImageSize | null {
   if (b.length < 25 || ascii(b, 0, 4) !== 'RIFF' || ascii(b, 8, 4) !== 'WEBP') return null;
   const kind = ascii(b, 12, 4);
-  if (kind === 'VP8X' && b.length >= 30) return { width: u24le(b, 24) + 1, height: u24le(b, 27) + 1 };
+  if (kind === 'VP8X' && b.length >= 30)
+    return { width: u24le(b, 24) + 1, height: u24le(b, 27) + 1 };
   if (kind === 'VP8L' && b[20] === 0x2f) {
     const bits = (b[21] ?? 0) | ((b[22] ?? 0) << 8) | ((b[23] ?? 0) << 16) | ((b[24] ?? 0) << 24);
     return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };

@@ -238,4 +238,42 @@ describe('assessor fallback', () => {
     expect(result).toMatchObject({ ok: false, error: { code: 'provider', status: 503 } });
     expect(generate).toHaveBeenCalledTimes(1);
   });
+
+  it('an observer that throws neither fails a good answer nor triggers the fallback', async () => {
+    const { assessor, primary, fallback } = build({ primary: async () => makeReview() });
+    const result = await assessor.assessSafe(makeReq(), {
+      onAttempt: () => {
+        throw new Error('observer broke');
+      },
+    });
+    expect(result).toMatchObject({ ok: true, provider: 'anthropic' });
+    expect([primary.mock.calls.length, fallback.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  it('an observer that throws on a failure still lets the typed error come back', async () => {
+    const generate = vi.fn<GenerateFn>(async () => {
+      throw httpError(503);
+    });
+    const result = await createAiAssessor({ generate }).assessSafe(makeReq(), {
+      onAttempt: () => {
+        throw new Error('observer broke');
+      },
+    });
+    expect(result).toMatchObject({ ok: false, error: { code: 'provider', status: 503 } });
+  });
+
+  it('a throwing onDebug does not turn a valid review into a failure', async () => {
+    const bad = makeReview({
+      extraFlags: [
+        { slug: 'x', title: 'X', why: 'y', severity: 'high', quotes: ['not in the text'] },
+      ],
+    });
+    const result = await createAiAssessor({
+      generate: async () => bad,
+      onDebug: () => {
+        throw new Error('debug broke');
+      },
+    }).assessSafe(makeReq());
+    expect(result).toMatchObject({ ok: true });
+  });
 });

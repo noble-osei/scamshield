@@ -135,7 +135,10 @@ describe('vision falls back across providers', () => {
   });
 
   it.each([
-    ['a credit-balance error', () => httpError(400, 'Your credit balance is too low to access the Anthropic API.')],
+    [
+      'a credit-balance error',
+      () => httpError(400, 'Your credit balance is too low to access the Anthropic API.'),
+    ],
     ['an auth error', () => httpError(401)],
     ['a 403', () => httpError(403)],
     ['a 404', () => httpError(404)],

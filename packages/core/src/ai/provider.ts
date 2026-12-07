@@ -54,16 +54,22 @@ export function createLanguageModel(config: AiModelConfig): LanguageModel {
     : createGoogleGenerativeAI({ apiKey: config.apiKey })(config.model);
 }
 
-/** `providerOptions` for one call: only Claude has any (effort / thinking). */
-export function providerOptionsFor(
-  config: AiModelConfig,
-): CallProviderOptions | undefined {
+/** Haiku 4.5 and earlier take no `effort`; sending it fails the request. */
+const takesEffort = (model: string): boolean => !/^claude-haiku-[1-4](?!\d)/.test(model);
+
+/**
+ * `providerOptions` for one call: only Claude has any (effort / thinking). For a model without
+ * `effort` (Haiku 4.5), `low-effort` sends nothing (thinking is already off there) and `disabled`
+ * sends just `thinking: disabled`.
+ */
+export function providerOptionsFor(config: AiModelConfig): CallProviderOptions | undefined {
   if (config.provider !== 'anthropic') return undefined;
+  const effort = takesEffort(config.model) ? { effort: 'low' } : {};
   switch (config.claudeThinking ?? 'default') {
     case 'low-effort':
-      return { anthropic: { effort: 'low' } };
+      return Object.keys(effort).length > 0 ? { anthropic: effort } : undefined;
     case 'disabled':
-      return { anthropic: { thinking: { type: 'disabled' }, effort: 'low' } };
+      return { anthropic: { thinking: { type: 'disabled' }, ...effort } };
     default:
       return undefined;
   }

@@ -197,23 +197,34 @@ if (values.images && values.live) {
 }
 
 // Live mode: this script (not core src/) reads the env and injects the assessor.
-const providerName = values.provider ?? process.env.AI_PROVIDER ?? 'google';
-if (providerName !== 'google' && providerName !== 'anthropic')
-  fail('--provider must be "google" or "anthropic".');
-// AI_THINKING (default | low | off) is the CI name for the same setting; the flag wins when both are given.
+// Offline runs never look at the live settings, so a bad AI_PROVIDER or AI_THINKING cannot block them.
 const THINKING_FROM_ENV: Record<string, ClaudeThinking> = {
   default: 'default',
   low: 'low-effort',
   off: 'disabled',
 };
-const envThinking = process.env.AI_THINKING?.trim();
-if (envThinking && !(envThinking in THINKING_FROM_ENV))
-  fail('AI_THINKING must be default, low or off.');
-const claudeThinking = (values['claude-thinking'] ??
-  (envThinking ? THINKING_FROM_ENV[envThinking] : undefined) ??
-  'default') as ClaudeThinking;
-if (!['default', 'low-effort', 'disabled'].includes(claudeThinking))
-  fail('--claude-thinking must be default, low-effort or disabled.');
+function resolveProvider(): 'google' | 'anthropic' {
+  const name = values.provider ?? process.env.AI_PROVIDER ?? 'google';
+  if (name !== 'google' && name !== 'anthropic')
+    fail('--provider (or AI_PROVIDER) must be "google" or "anthropic".');
+  return name;
+}
+/** The flag wins; AI_THINKING (default | low | off) is read, and validated, only when there is no flag. */
+function resolveThinking(): ClaudeThinking {
+  const flag = values['claude-thinking'];
+  if (flag !== undefined) {
+    if (!['default', 'low-effort', 'disabled'].includes(flag))
+      fail('--claude-thinking must be default, low-effort or disabled.');
+    return flag as ClaudeThinking;
+  }
+  const env = process.env.AI_THINKING?.trim();
+  if (!env) return 'default';
+  const mapped = THINKING_FROM_ENV[env];
+  if (mapped === undefined) fail('AI_THINKING must be default, low or off.');
+  return mapped;
+}
+const providerName = values.live ? resolveProvider() : 'google';
+const claudeThinking = values.live ? resolveThinking() : 'default';
 const rpm =
   values.rpm === undefined
     ? providerName === 'anthropic'
@@ -402,7 +413,8 @@ const usageSummary = (() => {
   const known = KNOWN_PRICES[model ?? ''];
   const priceIn = values['price-in'] === undefined ? known?.in : Number(values['price-in']);
   const priceOut = values['price-out'] === undefined ? known?.out : Number(values['price-out']);
-  const checks = scored.length + degraded;
+  // Degraded items are already in `scored`.
+  const checks = scored.length;
   const cost =
     priceIn !== undefined && priceOut !== undefined && Number.isFinite(priceIn + priceOut)
       ? (inTok * priceIn + outTok * priceOut) / 1e6

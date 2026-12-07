@@ -327,14 +327,14 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
     try {
       review = await deps.ai.assess(
         {
-        text: text || undefined,
-        inputType,
-        category: input.category,
-        ...(input.guided ? { guided: input.guided } : {}),
-        region: region?.code ?? 'global',
-        regionSummary: region?.summary,
-        ruleHits: hits,
-        links,
+          text: text || undefined,
+          inputType,
+          category: input.category,
+          ...(input.guided ? { guided: input.guided } : {}),
+          region: region?.code ?? 'global',
+          regionSummary: region?.summary,
+          ruleHits: hits,
+          links,
         },
         deps.aiObserver,
       );

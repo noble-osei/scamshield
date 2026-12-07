@@ -175,9 +175,22 @@ function sanitize(review: AiReview, req: AiRequest): { review: AiReview; dropped
 export function createAiAssessor(options: CreateAiAssessorOptions): SafeAiAssessor {
   const timeoutMs = options.timeoutMs ?? AI_TIMEOUT_MS;
   const nonce = options.nonce ?? (() => globalThis.crypto.randomUUID());
-  const now = options.now ?? Date.now;
+  // Monotonic by default: a wall-clock step back must not grow the fallback's share of the cap.
+  const now = options.now ?? (() => performance.now());
   const named = (provider: string | undefined): { provider?: string } =>
     provider ? { provider } : {};
+
+  /** Tells the observer. Its failures are its own: they never count as a provider failure or reject the call. */
+  function notify(
+    observer: AiObserver | undefined,
+    attempt: Parameters<NonNullable<AiObserver['onAttempt']>>[0],
+  ): void {
+    try {
+      observer?.onAttempt?.(attempt);
+    } catch {
+      // Observers only log; ignore anything they throw.
+    }
+  }
 
   /** One model call under its own cap. Throws on any failure. */
   async function callOnce(
@@ -210,10 +223,10 @@ export function createAiAssessor(options: CreateAiAssessorOptions): SafeAiAssess
     let raw: unknown;
     try {
       raw = await callOnce(options.generate, req, prompt, timeoutMs);
-      observer?.onAttempt?.({ attempt: 1, ok: true, ...named(provider) });
+      notify(observer, { attempt: 1, ok: true, ...named(provider) });
     } catch (first) {
       const failure = classify(first);
-      observer?.onAttempt?.({
+      notify(observer, {
         attempt: 1,
         ok: false,
         ...named(provider),
@@ -230,10 +243,10 @@ export function createAiAssessor(options: CreateAiAssessorOptions): SafeAiAssess
       provider = options.fallbackProvider;
       try {
         raw = await callOnce(options.fallbackGenerate, req, prompt, remaining);
-        observer?.onAttempt?.({ attempt: 2, ok: true, ...named(provider) });
+        notify(observer, { attempt: 2, ok: true, ...named(provider) });
       } catch (second) {
         const secondFailure = classify(second);
-        observer?.onAttempt?.({
+        notify(observer, {
           attempt: 2,
           ok: false,
           ...named(provider),
@@ -251,7 +264,13 @@ export function createAiAssessor(options: CreateAiAssessorOptions): SafeAiAssess
       };
     }
     const { review, dropped } = sanitize(parsed.data, req);
-    for (const d of dropped) options.onDebug?.(d);
+    for (const d of dropped) {
+      try {
+        options.onDebug?.(d);
+      } catch {
+        // Debug logging must not turn a valid review into a failure.
+      }
+    }
     return { ok: true, review, dropped, ...named(provider) };
   }
 

@@ -63,3 +63,19 @@ describe('providerOptionsFor', () => {
     });
   });
 });
+
+describe('providerOptionsFor on a model without effort (Haiku 4.5)', () => {
+  const h45 = { ...claude, model: 'claude-haiku-4-5' };
+  it('never sends effort', () => {
+    expect(providerOptionsFor({ ...h45, claudeThinking: 'low-effort' })).toBeUndefined();
+    expect(providerOptionsFor({ ...h45, claudeThinking: 'disabled' })).toEqual({
+      anthropic: { thinking: { type: 'disabled' } },
+    });
+  });
+  it('keeps Haiku 5.5 as before', () => {
+    const h55 = { ...claude, model: 'claude-haiku-5-5' };
+    expect(providerOptionsFor({ ...h55, claudeThinking: 'low-effort' })).toEqual({
+      anthropic: { effort: 'low' },
+    });
+  });
+});
