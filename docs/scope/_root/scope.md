@@ -48,6 +48,7 @@ Prove the slice on production: a scam SMS screenshot and a Safe Browsing listed 
 - [x] Design it (spec): [_root/0004](../../specs/_root/0004-source-link-checker.md) (Proposed)
 - [x] Build it: `pnpm data:check-sources` + weekly workflow (#78)
 - [x] Verify it: the weekly workflow ran on main (run 47636540029): 16 ok, 3 unreachable (bot-blocking 403s), 0 dead
+- [x] Test it: unit tests shipped with the build (#78): `packages/core/src/data-check/check.test.ts`, `collect.test.ts`, `report.test.ts`
 
 ### 4. Phase 4 production demo · done
 **Done when:** on the production URL the job and investment demo samples show claims with correct statuses and official sources; no result states an organisation is legitimate; the human has run the P4 demo script (`docs/plan.md`).
