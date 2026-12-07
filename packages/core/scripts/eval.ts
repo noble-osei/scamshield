@@ -1,4 +1,4 @@
-// Eval runner. Usage (from the repo root): pnpm eval:dev [--demo | --holdout] [--live [--rpm N]] [--images --live] [--json]
+// Eval runner. Usage (from the repo root): pnpm eval:dev [--demo | --holdout] [--live [--rpm N] [--provider google|anthropic] [--claude-thinking default|low-effort|disabled]] [--images --live] [--json]
 // Offline by default: no key, no network. Never tune against --holdout (aggregates only).
 import { readFileSync, realpathSync } from 'node:fs';
 import { extname, join, relative, resolve } from 'node:path';
@@ -9,8 +9,8 @@ import {
   classifyProviderError,
   AiAssessError,
   createAiAssessor,
-  createGoogleGenerate,
-  createGoogleVisionGenerate,
+  createGenerate,
+  createVisionGenerate,
   createThrottle,
   createTranscriber,
   withRetry,
@@ -18,6 +18,9 @@ import {
   loadRegionPack,
   ModelNotFoundError,
   withFreeTierLimits,
+  type AiModelConfig,
+  type AiUsage,
+  type ClaudeThinking,
   type ImageTranscriber,
   type VisionGenerateFn,
 } from '../src/index.ts';
@@ -64,6 +67,17 @@ async function loadImage(path: string) {
 }
 /** Gemini free tier: roughly 8 requests a minute is safe (one every 7.5 s). */
 const DEFAULT_RPM = 8;
+/** Claude has no free-tier cap that low; 60 a minute keeps a dev run quick and well inside the tier limits. */
+const DEFAULT_CLAUDE_RPM = 60;
+/** Only used by this CLI (core src never defaults a model). Anthropic list price per million tokens. */
+const CLI_CLAUDE_MODEL = 'claude-haiku-5-5';
+const KNOWN_PRICES: Record<string, { in: number; out: number }> = {
+  'claude-haiku-5-5': { in: 0.1, out: 0.5 },
+};
+const percentile = (sorted: number[], p: number): number | undefined =>
+  sorted.length === 0
+    ? undefined
+    : sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)];
 /** setTimeout sleep that stops (and clears its timer) when the item is cancelled. */
 const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -94,6 +108,12 @@ const { values } = parseArgs({
     json: { type: 'boolean', default: false },
     file: { type: 'string' },
     rpm: { type: 'string' },
+    // Live only. The provider defaults to AI_PROVIDER, then google.
+    provider: { type: 'string' },
+    'claude-thinking': { type: 'string' },
+    // USD per million tokens, for the cost line. Claude Haiku 5.5 is built in; pass these for anything else.
+    'price-in': { type: 'string' },
+    'price-out': { type: 'string' },
   },
 });
 if (values.live && values.offline) fail('Use only one of --live and --offline.');
@@ -177,7 +197,18 @@ if (values.images && values.live) {
 }
 
 // Live mode: this script (not core src/) reads the env and injects the assessor.
-const rpm = values.rpm === undefined ? DEFAULT_RPM : Number(values.rpm);
+const providerName = values.provider ?? process.env.AI_PROVIDER ?? 'google';
+if (providerName !== 'google' && providerName !== 'anthropic')
+  fail('--provider must be "google" or "anthropic".');
+const claudeThinking = (values['claude-thinking'] ?? 'default') as ClaudeThinking;
+if (!['default', 'low-effort', 'disabled'].includes(claudeThinking))
+  fail('--claude-thinking must be default, low-effort or disabled.');
+const rpm =
+  values.rpm === undefined
+    ? providerName === 'anthropic'
+      ? DEFAULT_CLAUDE_RPM
+      : DEFAULT_RPM
+    : Number(values.rpm);
 // At least 1: with a lower rate the gap between requests would approach the per-item timeout.
 if (!Number.isFinite(rpm) || rpm < 1) fail('--rpm must be a finite number, at least 1.');
 interface LiveStats {
@@ -193,14 +224,31 @@ let ai = unavailableAi;
 let vision: ImageTranscriber | undefined;
 let mode = 'offline';
 let model: string | undefined;
+/** Per SDK call: time and tokens, no content. */
+const usages: AiUsage[] = [];
 if (values.live) {
-  const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-  model = process.env.AI_MODEL;
-  if (!apiKey?.trim() || !model?.trim())
-    fail('--live needs GOOGLE_GENERATIVE_AI_API_KEY and AI_MODEL in the environment.');
+  const apiKey =
+    providerName === 'anthropic'
+      ? process.env.ANTHROPIC_API_KEY
+      : process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+  model = process.env.AI_MODEL?.trim() || (providerName === 'anthropic' ? CLI_CLAUDE_MODEL : '');
+  if (!apiKey?.trim() || !model)
+    fail(
+      providerName === 'anthropic'
+        ? '--live --provider anthropic needs ANTHROPIC_API_KEY in the environment.'
+        : '--live needs GOOGLE_GENERATIVE_AI_API_KEY and AI_MODEL in the environment.',
+    );
+  const modelConfig: AiModelConfig = {
+    provider: providerName,
+    apiKey,
+    model,
+    maxRetries: 0,
+    ...(providerName === 'anthropic' ? { claudeThinking } : {}),
+    onUsage: (u) => usages.push(u),
+  };
   // A screenshot costs two calls (read, then assess), so each gets half the budget.
   const callRpm = values.images ? rpm / 2 : rpm;
-  const paced = withFreeTierLimits(createGoogleGenerate({ apiKey, model, maxRetries: 0 }), {
+  const paced = withFreeTierLimits(createGenerate(modelConfig), {
     rpm: callRpm,
     now: Date.now,
     sleep,
@@ -243,7 +291,7 @@ if (values.live) {
     },
   };
   if (values.images) {
-    const readImage = createGoogleVisionGenerate({ apiKey, model, maxRetries: 0 });
+    const readImage = createVisionGenerate(modelConfig);
     const wait = createThrottle({ rpm: callRpm, now: Date.now, sleep });
     const pacedVision: VisionGenerateFn = (args) =>
       withRetry(
@@ -280,7 +328,9 @@ if (values.live) {
     vision = createTranscriber({ generate: pacedVision, timeoutMs: 15 * 60_000 });
   }
   mode = values.images ? 'live+images' : 'live';
-  console.error(`Live eval: model ${model}, ${rpm} requests/minute (${items.length} items)`);
+  console.error(
+    `Live eval: ${providerName} ${model}${providerName === 'anthropic' ? ` (thinking: ${claudeThinking})` : ''}, ${rpm} requests/minute (${items.length} items)`,
+  );
 }
 
 const startedAt = Date.now();
@@ -332,6 +382,29 @@ const { scored, degraded, unscored } = run;
 const durationS = Math.round((Date.now() - startedAt) / 1000);
 const metrics: EvalMetrics = computeMetrics(scored);
 const wrong = misclassified(scored);
+// Live cost and speed: every successful SDK call counted (a retried 429 sleeps outside the timer).
+const usageSummary = (() => {
+  if (!values.live || usages.length === 0) return undefined;
+  const ms = usages.map((u) => u.ms).sort((a, b) => a - b);
+  const inTok = usages.reduce((n, u) => n + (u.inputTokens ?? 0), 0);
+  const outTok = usages.reduce((n, u) => n + (u.outputTokens ?? 0), 0);
+  const known = KNOWN_PRICES[model ?? ''];
+  const priceIn = values['price-in'] === undefined ? known?.in : Number(values['price-in']);
+  const priceOut = values['price-out'] === undefined ? known?.out : Number(values['price-out']);
+  const checks = scored.length + degraded;
+  const cost =
+    priceIn !== undefined && priceOut !== undefined && Number.isFinite(priceIn + priceOut)
+      ? (inTok * priceIn + outTok * priceOut) / 1e6
+      : undefined;
+  return {
+    calls: usages.length,
+    latencyMs: { p50: percentile(ms, 50), p95: percentile(ms, 95) },
+    tokens: { input: inTok, output: outTok },
+    avgTokensPerCheck: checks > 0 ? { input: inTok / checks, output: outTok / checks } : undefined,
+    costUsd: cost,
+    costPerCheckUsd: cost !== undefined && checks > 0 ? cost / checks : undefined,
+  };
+})();
 // Demo lines with `expectedClaims` (spec _root/0003 AC-13): which of them missed an expected claim.
 const withClaims = scored.filter((o) => o.missingClaims !== undefined);
 const claimMisses = withClaims.filter((o) => (o.missingClaims?.length ?? 0) > 0);
@@ -367,6 +440,8 @@ if (values.json) {
                 rpm,
                 durationSeconds: durationS,
                 retries: live.requestsRetried,
+                provider: providerName,
+                ...(usageSummary ? { usage: usageSummary } : {}),
                 // Holdout: counts only, no ids.
                 ...(target.aggregateOnly ? {} : { degradedItems: live.degradedItems }),
               },
@@ -399,6 +474,15 @@ if (values.json) {
     console.log(
       `Live run: ${durationS}s at ${rpm} requests/minute, ${live.requestsRetried} retries`,
     );
+    if (usageSummary) {
+      const u = usageSummary;
+      console.log(
+        `Per call: p50 ${u.latencyMs.p50}ms, p95 ${u.latencyMs.p95}ms over ${u.calls} calls · tokens in/out ${u.tokens.input}/${u.tokens.output}` +
+          (u.costPerCheckUsd !== undefined
+            ? ` · cost $${(u.costUsd ?? 0).toFixed(4)} total, $${u.costPerCheckUsd.toFixed(5)} per check (avg ${Math.round(u.avgTokensPerCheck?.input ?? 0)} in / ${Math.round(u.avgTokensPerCheck?.output ?? 0)} out)`
+            : ' · cost n/a (pass --price-in and --price-out, USD per million tokens)'),
+      );
+    }
     if (!target.aggregateOnly)
       for (const d of live.degradedItems) console.log(`  degraded: ${d.id} - ${d.reason}`);
   }

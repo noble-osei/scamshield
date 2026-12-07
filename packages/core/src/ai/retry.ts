@@ -87,7 +87,7 @@ export class ModelNotFoundError extends Error {
   readonly model: string;
   constructor(model: string) {
     super(
-      `The AI model "${model}" was not found (404). Copy the current Flash model id from Google AI Studio into AI_MODEL (see docs/env.md).`,
+      `The AI model "${model}" was not found (404). Check the model id in AI_MODEL against the provider's current list (see docs/env.md).`,
     );
     this.name = 'ModelNotFoundError';
     this.model = model;

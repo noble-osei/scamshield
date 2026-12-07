@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { createAssessor, createGenerate } from './google';
+import { createLanguageModel, providerOptionsFor, type AiModelConfig } from './provider';
+import { createVisionGenerate, createVisionTranscriber } from './vision';
+
+const google: AiModelConfig = { provider: 'google', apiKey: 'k', model: 'gemini-test' };
+const claude: AiModelConfig = { provider: 'anthropic', apiKey: 'k', model: 'claude-test' };
+
+describe('createLanguageModel', () => {
+  it('builds both providers from explicit arguments', () => {
+    const g = createLanguageModel(google) as { provider: string; modelId: string };
+    const a = createLanguageModel(claude) as { provider: string; modelId: string };
+    expect(g.modelId).toBe('gemini-test');
+    expect(g.provider).toMatch(/google/);
+    expect(a.modelId).toBe('claude-test');
+    expect(a.provider).toMatch(/anthropic/);
+  });
+
+  it.each([
+    ['a missing key', { ...claude, apiKey: ' ' }],
+    ['a missing model', { ...claude, model: '' }],
+    ['a missing key (google)', { ...google, apiKey: '' }],
+    ['a missing model (google)', { ...google, model: ' ' }],
+    ['an unknown provider', { ...claude, provider: 'openai' as 'google' }],
+  ])('refuses %s', (_l, config) => {
+    expect(() => createLanguageModel(config)).toThrow(TypeError);
+    expect(() => createGenerate(config)).toThrow(TypeError);
+    expect(() => createVisionGenerate(config)).toThrow(TypeError);
+    expect(() => createAssessor({ primary: config })).toThrow(TypeError);
+  });
+
+  it('refuses a bad fallback too', () => {
+    expect(() => createAssessor({ primary: google, fallback: { ...claude, apiKey: '' } })).toThrow(
+      TypeError,
+    );
+    expect(() =>
+      createVisionTranscriber({ primary: google, fallback: { ...claude, model: '' } }),
+    ).toThrow(TypeError);
+  });
+
+  it('builds an assessor and a transcriber with a cross-provider fallback', () => {
+    const a = createAssessor({ primary: claude, fallback: google });
+    expect(typeof a.assessSafe).toBe('function');
+    expect(typeof createVisionTranscriber({ primary: claude, fallback: google }).transcribe).toBe(
+      'function',
+    );
+  });
+});
+
+describe('providerOptionsFor', () => {
+  it('sends nothing for Google, and nothing for Claude by default', () => {
+    expect(providerOptionsFor(google)).toBeUndefined();
+    expect(providerOptionsFor({ ...google, claudeThinking: 'disabled' })).toBeUndefined();
+    expect(providerOptionsFor(claude)).toBeUndefined();
+  });
+
+  it('maps the two Claude settings under test', () => {
+    expect(providerOptionsFor({ ...claude, claudeThinking: 'low-effort' })).toEqual({
+      anthropic: { effort: 'low' },
+    });
+    expect(providerOptionsFor({ ...claude, claudeThinking: 'disabled' })).toEqual({
+      anthropic: { thinking: { type: 'disabled' }, effort: 'low' },
+    });
+  });
+});

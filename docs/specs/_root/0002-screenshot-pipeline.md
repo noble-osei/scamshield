@@ -147,6 +147,26 @@ Tracer Bullet: one thin screenshot goes end to end first, then the slices thicke
 
 Steps 1 and 3 can run in parallel. Step 2 follows 1. Step 4 follows 1 and 3.
 
+## Provider: Claude main, Gemini fallback (PJA-T12, human-approved 2026-12-07)
+
+Gemini 503s and slow answers broke screenshot checks on production. Claude (Anthropic) becomes the main AI and Gemini stays as the fallback, for both the assessor and the screenshot read. Web wiring (env, route logging) is spec web/0001 and `docs/env.md` (PJA-T13); this section is what core provides.
+
+**Factory** (`packages/core/src/ai/provider.ts`): `AiModelConfig = { provider: 'google' | 'anthropic', apiKey, model, maxRetries?, claudeThinking?, claudeImageTier?, onUsage? }`. `createLanguageModel(config)` returns the one model used by BOTH the assessor generate (`createGenerate`) and the vision generate (`createVisionGenerate`). It refuses a missing key, a missing model or an unknown provider. Only `packages/core/src/ai/` imports the provider packages (`@ai-sdk/anthropic`, `@ai-sdk/google`); core never reads `process.env`. The model id is never hard-coded in `src/` (`apps/web` passes it from env; the eval CLI defaults it to `claude-haiku-5-5` for itself only). SDK retries stay at 0.
+
+**Entry points for the route** (all explicit arguments):
+- `createAssessor({ primary, fallback?, hints?, timeoutMs? })` returns the safe assessor.
+- `createVisionTranscriber({ primary, fallback?, timeoutMs?, retry? })` returns the `ImageTranscriber`; pass `retry: VISION_RETRY`.
+- `createGoogleAssessor` and `createGoogleTranscriber` still work and behave as before (Gemini only, same-model retry).
+
+**Claude reads boxes as pixels, not `box_2d`.** Claude returns `box: { left, top, right, bottom }` in pixels of the image *as Claude sees it* (origin top left); Gemini keeps `box_2d` 0..1000. Each provider has its own output schema and prompt line (`ClaudeVisionOutputSchema`, `CLAUDE_VISION_SYSTEM_PROMPT`). Claude downscales images over its limits (Claude 4.7 and later: long edge 2576 px and 4784 visual tokens, `ceil(w/28) * ceil(h/28)`; earlier models 1568 and 1568; source: Anthropic vision-coordinates docs). Core reads the width and height from the PNG/JPEG/WebP header (no new input field, so nothing changes for the route), computes the size Claude keeps (`resizedSize`, port of the documented algorithm), tells Claude that size in the request, and divides the returned pixels by it. It never divides by the original size. The result is converted to the shared `VisionOutput` and then to the same normalized `[x, y, w, h]` 0..1 `ImageTranscript` as Gemini. `claudeImageTier: 'standard'` selects the older limits if a pre-4.7 model is ever used. An unreadable header is a plain error (falls back like a provider error).
+
+**Fallback, one extra call, never more than 2 AI calls per step.**
+- Vision: the single retry of AC-11 now goes to the fallback model, which can be on another provider, when one is configured. It happens after ANY provider error (429/5xx, auth, Anthropic's "credit balance is too low", network), never after a schema error, and after a timeout only if the unchanged budget rule still leaves at least 2 s (the 4 s first attempt of the 6 s step does not, so in practice a timeout does not fall back). Budget, 400 ms wait and 2 s minimum are `VISION_RETRY`, unchanged. With no fallback configured the old rule applies (503 or a short 429, same model).
+- Assessor: one fallback call after a provider error, only when at least 2 s of its existing cap remain (4.5 s on the route, so the primary must have failed within 2.5 s) (`AI_FALLBACK_MIN_MS`); the cap itself does not change and both calls share it. Never after a timeout or a schema error. When both fail the result is degraded exactly as before.
+- Reporting: `TranscribeAttempt` and the new `AiAttempt` carry `provider` and the failing `status` (no content). `assess(req, observer?)` takes an `AiObserver`, and `AnalyzeDeps.aiObserver` hands it through `analyze()`, so the route can log which provider answered per step.
+
+**Claude settings** (Haiku 5.5 thinks by default at effort `medium`): `claudeThinking: 'low-effort'` sends effort `low`; `'disabled'` sends thinking disabled (allowed at effort `high` or below, sent with `low`); `'default'` sends neither. The setting used in production is chosen from the dev-split eval and recorded below.
+
 ## Consequences
 
 **Positive**: screenshot results get the same explainable rules as text. Boxes can't be invented. Metadata never leaves the server.

@@ -325,7 +325,8 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
   let review: AiReview | undefined;
   if (deps.ai && !transcriptionFailed) {
     try {
-      review = await deps.ai.assess({
+      review = await deps.ai.assess(
+        {
         text: text || undefined,
         inputType,
         category: input.category,
@@ -334,7 +335,9 @@ export async function analyze(rawInput: AnalyzeInput, deps: AnalyzeDeps): Promis
         regionSummary: region?.summary,
         ruleHits: hits,
         links,
-      });
+        },
+        deps.aiObserver,
+      );
     } catch {
       review = undefined;
     }

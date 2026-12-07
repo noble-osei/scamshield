@@ -179,8 +179,22 @@ export const AiReviewSchema = z.strictObject({
 });
 export type AiReview = z.infer<typeof AiReviewSchema>;
 
+/** One provider call made while assessing. Carries no content. */
+export interface AiAttempt {
+  attempt: number;
+  ok: boolean;
+  /** Which provider answered (or failed), e.g. `anthropic` or `google`. */
+  provider?: string;
+  /** The provider's HTTP status when the call failed with one. */
+  status?: number;
+}
+
+export interface AiObserver {
+  onAttempt?: (attempt: AiAttempt) => void;
+}
+
 export interface AiAssessor {
-  assess(req: AiRequest): Promise<AiReview>;
+  assess(req: AiRequest, observer?: AiObserver): Promise<AiReview>;
 }
 
 // ---------------------------------------------------------------------------
@@ -233,6 +247,8 @@ export interface TranscribeAttempt {
   ok: boolean;
   /** The provider's HTTP status when the call failed with one. */
   status?: number;
+  /** Which provider made the call, e.g. `anthropic` or `google`. */
+  provider?: string;
 }
 
 export interface TranscribeObserver {
@@ -269,6 +285,8 @@ export class TranscriptionFailedError extends Error {
 
 export interface AnalyzeDeps {
   ai?: AiAssessor;
+  /** Receives each AI call (provider and status, no content) so the route can log them. */
+  aiObserver?: AiObserver;
   /** Reads a screenshot into text segments with boxes (spec _root/0002). Without it, image input fails like a transcription error. */
   vision?: ImageTranscriber;
   urlIntel?: UrlIntelClient;
