@@ -218,7 +218,7 @@ function resolveThinking(): ClaudeThinking {
     return flag as ClaudeThinking;
   }
   const env = process.env.AI_THINKING?.trim();
-  if (!env) return 'default';
+  if (!env) return 'disabled'; // the production setting; AI_THINKING=default compares against the SDK default
   // Own keys only: `toString` and friends are not settings.
   if (!Object.hasOwn(THINKING_FROM_ENV, env)) fail('AI_THINKING must be default, low or off.');
   return THINKING_FROM_ENV[env]!;

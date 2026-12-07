@@ -65,7 +65,8 @@ const takesEffort = (model: string): boolean => !/^claude-haiku-[1-4](?!\d)/.tes
 export function providerOptionsFor(config: AiModelConfig): CallProviderOptions | undefined {
   if (config.provider !== 'anthropic') return undefined;
   const effort = takesEffort(config.model) ? { effort: 'low' } : {};
-  switch (config.claudeThinking ?? 'default') {
+  // Unset means thinking off: chosen from the dev-split eval (spec _root/0002). 'default' is the explicit SDK default.
+  switch (config.claudeThinking ?? 'disabled') {
     case 'low-effort':
       return Object.keys(effort).length > 0 ? { anthropic: effort } : undefined;
     case 'disabled':

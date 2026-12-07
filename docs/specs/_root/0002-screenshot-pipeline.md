@@ -165,7 +165,15 @@ Gemini 503s and slow answers broke screenshot checks on production. Claude (Anth
 - Assessor: one fallback call after a provider error, only when at least 2 s of its existing cap remain (4.5 s on the route, so the primary must have failed within 2.5 s) (`AI_FALLBACK_MIN_MS`); the cap itself does not change and both calls share it. Never after a timeout or a schema error. When both fail the result is degraded exactly as before.
 - Reporting: `TranscribeAttempt` and the new `AiAttempt` carry `provider` and the failing `status` (no content). `assess(req, observer?)` takes an `AiObserver`, and `AnalyzeDeps.aiObserver` hands it through `analyze()`, so the route can log which provider answered per step.
 
-**Claude settings** (Haiku 5.5 thinks by default at effort `medium`): `claudeThinking: 'low-effort'` sends effort `low`; `'disabled'` sends thinking disabled (allowed at effort `high` or below, sent with `low`); `'default'` sends neither. The setting used in production is chosen from the dev-split eval and recorded below.
+**Claude settings** (Haiku 5.5 thinks by default at effort `medium`): `claudeThinking: 'low-effort'` sends effort `low`; `'disabled'` sends thinking disabled (allowed at effort `high` or below, sent with `low`); `'default'` sends neither. **Decision (2026-12-07, dev split only, GitHub Actions on `p4/a-claude-provider`): thinking off** (`claudeThinking: 'disabled'`), and it is the default when `claudeThinking` is unset. Same accuracy as `low-effort`, fastest p95, cheapest:
+
+| Run | Text (36) | Screenshots (7) |
+|---|---|---|
+| Gemini 3.5 Flash-Lite | 91.7% (33/36), FN 0, FP 0, p50 1856 / p95 8814 ms ([run](https://github.com/noble-osei/scamshield/actions/runs/47899458712)) | 85.7% (6/7), boxes 7/7, p50 3131 / p95 8409 ms ([run](https://github.com/noble-osei/scamshield/actions/runs/47909128509)) |
+| Haiku 5.5 low-effort | 94.4% (34/36), FN 0, FP 0, p50 3729 / p95 6092 ms, $0.00061/check ([run](https://github.com/noble-osei/scamshield/actions/runs/47909741509)) | 85.7%, boxes 7/7, p50 2647 / p95 9433 ms, $0.00108/check ([run](https://github.com/noble-osei/scamshield/actions/runs/47910889775)) |
+| **Haiku 5.5 thinking off** | 94.4% (34/36), same errors, p50 3104 / p95 4611 ms, $0.00056/check ([run](https://github.com/noble-osei/scamshield/actions/runs/47910299969)) | 85.7%, boxes 7/7, p50 2499 / p95 4558 ms, $0.00093/check ([run](https://github.com/noble-osei/scamshield/actions/runs/47911278712)) |
+
+All three screenshot runs miss `shot-dev-001` the same way (high scored suspicious). The eval CLI defaults to thinking off too; `AI_THINKING=default` compares against the SDK default.
 
 ## Consequences
 

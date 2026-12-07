@@ -48,10 +48,10 @@ describe('createLanguageModel', () => {
 });
 
 describe('providerOptionsFor', () => {
-  it('sends nothing for Google, and nothing for Claude by default', () => {
+  it('sends nothing for Google, and nothing for Claude set to the SDK default', () => {
     expect(providerOptionsFor(google)).toBeUndefined();
     expect(providerOptionsFor({ ...google, claudeThinking: 'disabled' })).toBeUndefined();
-    expect(providerOptionsFor(claude)).toBeUndefined();
+    expect(providerOptionsFor({ ...claude, claudeThinking: 'default' })).toBeUndefined();
   });
 
   it('maps the two Claude settings under test', () => {
@@ -77,5 +77,14 @@ describe('providerOptionsFor on a model without effort (Haiku 4.5)', () => {
     expect(providerOptionsFor({ ...h55, claudeThinking: 'low-effort' })).toEqual({
       anthropic: { effort: 'low' },
     });
+  });
+});
+
+describe('providerOptionsFor default', () => {
+  it('is thinking off when unset, and the SDK default only when asked for', () => {
+    expect(providerOptionsFor(claude)).toEqual({
+      anthropic: { thinking: { type: 'disabled' }, effort: 'low' },
+    });
+    expect(providerOptionsFor({ ...claude, claudeThinking: 'default' })).toBeUndefined();
   });
 });
