@@ -93,7 +93,10 @@ export function enforceAiClaim(
 ): KindedClaim | null {
   const words = `${claim.text}\n${claim.note}`;
   if (claim.kind === 'official-list' || officialNoticeWording(issuers).test(words)) return null;
-  if (CERTIFICATION.test(words) || ACCUSATION.test(words)) return null;
+  // Certification phrases span words, so test each field alone: "could not be verified" in the text
+  // and "Company details…" in the note must not join into "verified Company".
+  if (CERTIFICATION.test(claim.text) || CERTIFICATION.test(claim.note)) return null;
+  if (ACCUSATION.test(words)) return null;
   const { kind = 'other', sourceUrl, ...rest } = claim;
   const verified = rest.status === 'verified';
   return {

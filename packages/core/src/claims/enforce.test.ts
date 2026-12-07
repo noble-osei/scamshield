@@ -94,6 +94,16 @@ describe('enforceAiClaim', () => {
       enforceAiClaim(ai({ text: 'Guaranteed income is a common scam sign.' }), official),
     ).toBeNull();
   });
+  it('(b) does not join the text and the note into one phrase', () => {
+    const out = enforceAiClaim(
+      ai({
+        text: 'The sender could not be verified',
+        note: 'Company details need independent checks.',
+      }),
+      official,
+    );
+    expect(out).not.toBeNull();
+  });
   it('(b) matches whole words only', () => {
     expect(
       enforceAiClaim(ai({ text: 'They mention a safeguard and a licence fee.' }), official),
