@@ -1,4 +1,5 @@
 import {
+  AiAssessError,
   analyze as coreAnalyze,
   ImageUnreadableError,
   SCREENSHOT_NOT_READ_LINE,
@@ -113,7 +114,9 @@ describe('multipart image upload (AC-1, AC-2, AC-4)', () => {
     );
     const [input, deps] = analyzeSpy.mock.calls[0]!;
     expect(input).toMatchObject({ text: 'see attached', category: 'job' });
-    expect(deps.vision).toBe(vision);
+    expect(deps.vision).toBeDefined();
+    await deps.vision!.transcribe({ mimeType: 'image/webp', data: new Uint8Array([1]) });
+    expect(vision.transcribe).toHaveBeenCalledTimes(1);
     expect(deps.region?.code).toBe('gh');
     expect(getAssessor).toHaveBeenCalledWith('image');
   });
@@ -308,7 +311,8 @@ describe('transcription outcomes (AC-8, AC-9)', () => {
     expect(res.status).toBe(200);
     const [input, deps] = analyzeSpy.mock.calls[0]!;
     expect(input.text).toBe('Send your PIN to 0244000000 now.');
-    expect(deps.vision).toBe(vision);
+    await deps.vision!.transcribe({ mimeType: 'image/webp', data: new Uint8Array([1]) });
+    expect(vision.transcribe).toHaveBeenCalledTimes(1);
   });
 
   it('any other error is a generic 500', async () => {
@@ -320,6 +324,71 @@ describe('transcription outcomes (AC-8, AC-9)', () => {
     const res = await handle(await withImage());
     expect(res.status).toBe(500);
     expect(JSON.stringify(await res.json())).not.toContain('SECRET');
+  });
+});
+
+describe('log line: provider status and attempts', () => {
+  const img = { mimeType: 'image/webp', data: new Uint8Array([1]) };
+
+  it('logs visionAttempts and visionStatus when the screenshot read fails after a retry, with no content', async () => {
+    const { handle, log, vision } = setup({
+      analyze: async (_input, deps) => {
+        await deps.vision!.transcribe(img).catch(() => undefined);
+        throw new TranscriptionFailedError();
+      },
+    });
+    vi.mocked(vision.transcribe).mockImplementation(async (_i, observer) => {
+      observer?.onAttempt?.({ attempt: 1, ok: false, status: 503 });
+      observer?.onAttempt?.({ attempt: 2, ok: false, status: 503 });
+      throw new Error(`503 ${SECRET_TEXT}`);
+    });
+    const res = await handle(
+      upload((f) => {
+        f.set('image', imageFile(PNG, SECRET_NAME));
+        f.set('text', SECRET_TEXT);
+      }),
+    );
+    expect(res.status).toBe(503);
+    const line = log.mock.calls[0]![0] as Record<string, unknown>;
+    expect(line).toMatchObject({ visionStatus: 503, visionAttempts: 2 });
+    const text = JSON.stringify(line);
+    expect(text).not.toContain('SECRET');
+    expect(text).not.toContain(SECRET_NAME);
+  });
+
+  it('logs two attempts and no status when the retry succeeds', async () => {
+    const { handle, log, vision } = setup({
+      analyze: async (input, deps) => {
+        await deps.vision!.transcribe(img);
+        return coreAnalyze({ ...input, text: 'hello', image: undefined }, deps);
+      },
+    });
+    vi.mocked(vision.transcribe).mockImplementation(async (_i, observer) => {
+      observer?.onAttempt?.({ attempt: 1, ok: false, status: 503 });
+      observer?.onAttempt?.({ attempt: 2, ok: true });
+      return { readable: true, segments: [], text: '' };
+    });
+    await handle(upload((f) => f.set('image', imageFile(PNG))));
+    const line = log.mock.calls[0]![0] as Record<string, unknown>;
+    expect(line.visionAttempts).toBe(2);
+    expect(line.visionStatus).toBeUndefined();
+  });
+
+  it('logs aiStatus when the text assessment failed with a provider status', async () => {
+    const ai: AiAssessor = {
+      assess: async () => {
+        throw new AiAssessError({ code: 'provider', message: 'failed', status: 503 });
+      },
+    };
+    const { handle, log } = setup({ ai });
+    await handle(
+      upload((f) => {
+        f.set('image', imageFile(PNG));
+        f.set('text', 'Pay now to claim your prize');
+      }),
+    );
+    const line = log.mock.calls[0]![0] as Record<string, unknown>;
+    expect(line).toMatchObject({ aiFailure: 'provider', aiStatus: 503 });
   });
 });
 

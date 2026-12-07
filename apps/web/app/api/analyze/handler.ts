@@ -60,6 +60,12 @@ interface LogMeta {
   confidence?: string;
   degraded?: boolean;
   aiFailure?: AiOutcome;
+  /** The provider's HTTP status when the text assessment failed with one (e.g. 503). */
+  aiStatus?: number;
+  /** Image requests only: the provider's HTTP status when the last screenshot read attempt failed with one. */
+  visionStatus?: number;
+  /** Image requests only: provider calls made to read the screenshot (1, or 2 after a retry). */
+  visionAttempts?: number;
   /** Image requests only: sizes and the outcome, never the bytes, the name or the transcript. */
   imageBytes?: number;
   imageWidth?: number;
@@ -251,6 +257,19 @@ export function createAnalyzeHandler(deps: AnalyzeHandlerDeps) {
         }
       },
     };
+    // Records how many provider calls the screenshot read made and how the last one failed.
+    const base = image ? deps.getTranscriber?.() : undefined;
+    const vision: ImageTranscriber | undefined = base && {
+      transcribe: (img, observer) =>
+        base.transcribe(img, {
+          onAttempt(a) {
+            meta.visionAttempts = a.attempt;
+            if (a.ok || a.status === undefined) delete meta.visionStatus;
+            else meta.visionStatus = a.status;
+            observer?.onAttempt?.(a);
+          },
+        }),
+    };
     let assessment: Assessment;
     try {
       assessment = await analyze(
@@ -267,7 +286,7 @@ export function createAnalyzeHandler(deps: AnalyzeHandlerDeps) {
           region,
           ai: tracked.ai,
           urlIntel: timedIntel,
-          ...(image ? { vision: deps.getTranscriber?.() } : {}),
+          ...(image ? { vision } : {}),
         },
       );
       if (image) {
@@ -302,6 +321,8 @@ export function createAnalyzeHandler(deps: AnalyzeHandlerDeps) {
     meta.confidence = assessment.confidence;
     meta.degraded = assessment.engine.degraded;
     meta.aiFailure = tracked.outcome();
+    const aiStatus = tracked.status();
+    if (aiStatus !== undefined) meta.aiStatus = aiStatus;
     return Response.json(assessment, { status: 200, headers: NO_STORE });
   }
 

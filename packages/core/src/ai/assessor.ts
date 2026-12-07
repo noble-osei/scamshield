@@ -9,6 +9,7 @@ import {
 import { buildUserPrompt } from './prompt';
 import { ASSESS_SYSTEM_PROMPT } from './system-prompt';
 import { locateQuote } from './quotes';
+import { classifyProviderError } from './retry';
 
 export const AI_TIMEOUT_MS = 10_000;
 
@@ -18,6 +19,8 @@ export interface AiFailure {
   code: AiFailureCode;
   /** Never contains user content. */
   message: string;
+  /** The provider's HTTP status, when the failure carried one (503, 429...). */
+  status?: number;
 }
 
 export interface DroppedItem {
@@ -41,10 +44,12 @@ export class AiSchemaError extends Error {
 /** Thrown by `AiAssessor.assess` on failure so `analyze()` can degrade. Carries no user content. */
 export class AiAssessError extends Error {
   readonly code: AiFailureCode;
+  readonly status?: number;
   constructor(failure: AiFailure) {
     super(`${failure.code}: ${failure.message}`);
     this.name = 'AiAssessError';
     this.code = failure.code;
+    if (failure.status !== undefined) this.status = failure.status;
   }
 }
 
@@ -99,7 +104,12 @@ function classify(err: unknown): AiFailure {
   if (name === 'AbortError' || name === 'TimeoutError') {
     return { code: 'timeout', message: 'the AI call timed out' };
   }
-  return { code: 'provider', message: `the AI provider call failed (${name})` };
+  const { status } = classifyProviderError(err);
+  return {
+    code: 'provider',
+    message: `the AI provider call failed (${name})`,
+    ...(status !== undefined ? { status } : {}),
+  };
 }
 
 /** Keeps only flags whose quotes all occur in the input, replacing each quote with the exact original slice. */

@@ -55,12 +55,15 @@ export interface TrackedAssessor {
   ai: AiAssessor | undefined;
   /** `none` when the AI answered, `off` when none is configured, else core's failure code. */
   outcome(): AiOutcome;
+  /** The provider's HTTP status when the call failed with one (e.g. 503). */
+  status(): number | undefined;
 }
 
 /** Per request wrapper: records why the AI failed, then rethrows so `analyze()` still degrades. */
 export function trackAssessor(base: AiAssessor | undefined): TrackedAssessor {
-  if (!base) return { ai: undefined, outcome: () => 'off' };
+  if (!base) return { ai: undefined, outcome: () => 'off', status: () => undefined };
   let state: AiOutcome = 'none';
+  let status: number | undefined;
   return {
     ai: {
       async assess(req) {
@@ -68,10 +71,12 @@ export function trackAssessor(base: AiAssessor | undefined): TrackedAssessor {
           return await base.assess(req);
         } catch (err) {
           state = err instanceof AiAssessError ? err.code : 'provider';
+          status = err instanceof AiAssessError ? err.status : undefined;
           throw err;
         }
       },
     },
     outcome: () => state,
+    status: () => status,
   };
 }

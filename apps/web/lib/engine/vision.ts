@@ -1,6 +1,6 @@
 import { createGoogleTranscriber, type ImageTranscriber } from '@scamshield/core';
 
-/** Reading the screenshot gets 4 s of the 15 s budget (spec _root/0002 AC-11, as clarified: 4 s, link intel, then 4.5 s). */
+/** One attempt gets 4 s; the whole step, with its one retry, 6 s of the 15 s budget (spec _root/0002 AC-11: 6 s, link intel 3.5 s, then 4.5 s). */
 export const TRANSCRIBE_TIMEOUT_MS = 4000;
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -17,14 +17,16 @@ export function getTranscriber(env?: Env): ImageTranscriber | undefined {
   const source = env ?? process.env;
   const apiKey = source.GOOGLE_GENERATIVE_AI_API_KEY?.trim();
   const model = source.AI_MODEL?.trim();
+  const fallbackModel = source.AI_FALLBACK_MODEL?.trim();
   const transcriber =
     source.AI_PROVIDER === 'google' && apiKey && model
       ? createGoogleTranscriber({
           apiKey,
           model,
-          // One provider call only: the route never retries the AI.
+          // The SDK's own retries stay off: core makes the one controlled retry.
           maxRetries: 0,
           timeoutMs: TRANSCRIBE_TIMEOUT_MS,
+          ...(fallbackModel ? { fallbackModel } : {}),
         })
       : undefined;
   if (!env) cached = { transcriber };
