@@ -18,7 +18,7 @@ _These are recommendations to keep the build orderly, not requirements. You deci
 | 2 | AI rejection fix | P2 | done |
 | 3 | Vision path | P3 | in-progress |
 | 4 | Screenshot fixtures | P3 | in-progress |
-| 5 | Guided claims | P4 | in-progress |
+| 5 | Guided claims | P4 | done |
 
 ## Existing
 
