@@ -34,6 +34,8 @@ gh run watch    # the report is in the job log and the run's step summary; no ar
 ```
 Inputs: `ref`, `provider` (`anthropic` | `google`), `model` (both required), `images` (default off), `thinking` (`default` | `low` | `off`, read as `AI_THINKING`), `rpm` (default 8), and optional `price_in` / `price_out` (USD per million tokens, passed only when set). Cost: roughly $1 per Claude run of the dev split. Runs are serialised and capped at 30 minutes.
 
+**Needs PR #92:** `provider=anthropic`, `thinking` and `price_in`/`price_out` rely on the eval support from PR #92 (on Dwight's branch now, on main once merged). On older refs, `provider=anthropic` fails and `thinking` and the price inputs are ignored or rejected. Run those on a ref that includes #92 (e.g. `p4/a-claude-provider`).
+
 **Held-out runs stay local-only.** The workflow has no `--holdout` path and no input that could add one. Run `pnpm eval:dev --holdout` yourself, on your machine, for reporting.
 
 ## Rules
