@@ -311,9 +311,11 @@ describe('buildClaims: merge and enforcement', () => {
         confirmed: [hit('upfront-fee-job')],
       }),
     );
+    // Deterministic copy is exempt from the AI list (it says "Genuine employers don't charge"), but it
+    // never vouches for a named organisation.
     for (const c of all)
       expect(`${c.text} ${c.note}`).not.toMatch(
-        /\b(legit|legitimate|verified company|licensed|registered|safe)\b/i,
+        /\b(legit|legitimate|trustworthy|verified company|is verified|is guaranteed|licensed|registered|safe)\b/i,
       );
   });
 });

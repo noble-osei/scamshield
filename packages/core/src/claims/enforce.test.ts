@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AiClaim } from '../types';
 import {
   AI_UNVERIFIED_NOTE,
+  CERTIFICATION,
   enforceAiClaim,
   MAX_CLAIMS,
   mergeClaims,
@@ -58,6 +59,40 @@ describe('enforceAiClaim', () => {
   });
   it('(b) also drops one with the word only in the note', () => {
     expect(enforceAiClaim(ai({ note: 'Looks like a registered firm.' }), official)).toBeNull();
+  });
+  it.each([
+    'Acme is a legit company',
+    'Acme is legit',
+    'Acme is a verified company',
+    'Acme is a verified business',
+    'Acme is a verified organisation',
+    'Acme is a verified employer',
+    'Acme is verified',
+    'this offer is guaranteed',
+    'The offer is guaranteed safe',
+    'The offer is guaranteed legit',
+    'a trustworthy employer',
+    'Acme looks Trustworthy',
+  ])('(b) drops "%s" (certifies the organisation or offer)', (text) => {
+    expect(enforceAiClaim(ai({ text }), official)).toBeNull();
+    expect(enforceAiClaim(ai({ note: text }), official)).toBeNull();
+  });
+  it.each([
+    'The company could not be verified.',
+    'The employer is unverifiable.',
+    'Acme is not verified by any official source.',
+    'The message promises guaranteed returns.',
+    'Guaranteed income is a common warning sign.',
+    'They mention a legitimately busy week and a trust fund.',
+  ])('(b) keeps "%s" (warning or note wording)', (text) => {
+    expect(enforceAiClaim(ai({ text }), official)).not.toBeNull();
+    expect(enforceAiClaim(ai({ note: text }), official)).not.toBeNull();
+  });
+  it('(b) the certification list alone lets the "scam sign" sentence through (the accusation rule (c) still drops it from an AI claim)', () => {
+    expect(CERTIFICATION.test('Guaranteed income is a common scam sign.')).toBe(false);
+    expect(
+      enforceAiClaim(ai({ text: 'Guaranteed income is a common scam sign.' }), official),
+    ).toBeNull();
   });
   it('(b) matches whole words only', () => {
     expect(
