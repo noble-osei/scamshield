@@ -219,9 +219,9 @@ function resolveThinking(): ClaudeThinking {
   }
   const env = process.env.AI_THINKING?.trim();
   if (!env) return 'default';
-  const mapped = THINKING_FROM_ENV[env];
-  if (mapped === undefined) fail('AI_THINKING must be default, low or off.');
-  return mapped;
+  // Own keys only: `toString` and friends are not settings.
+  if (!Object.hasOwn(THINKING_FROM_ENV, env)) fail('AI_THINKING must be default, low or off.');
+  return THINKING_FROM_ENV[env]!;
 }
 const providerName = values.live ? resolveProvider() : 'google';
 const claudeThinking = values.live ? resolveThinking() : 'default';
