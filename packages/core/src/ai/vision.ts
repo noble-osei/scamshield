@@ -1,7 +1,15 @@
-import { createGoogleGenerativeAI } from '@ai-sdk/google';
-import { generateText, Output } from 'ai';
+import { generateText, NoObjectGeneratedError, Output } from 'ai';
 import { z } from 'zod';
 import type { ImageTranscriber, ImageTranscript, NormalizedBox, TranscriptSegment } from '../types';
+import { AiSchemaError } from './assessor';
+import { HIGH_RES_LIMITS, readImageSize, resizedSize, STANDARD_LIMITS } from './image-size';
+import {
+  assertModelConfig,
+  createLanguageModel,
+  providerOptionsFor,
+  type AiModelConfig,
+  type AiProviderName,
+} from './provider';
 import { classifyProviderError } from './retry';
 
 /** One transcription attempt is capped at 4 s (spec _root/0002 AC-11). */
@@ -10,6 +18,22 @@ export const VISION_TIMEOUT_MS = 4_000;
 export const VISION_RETRY = { totalBudgetMs: 6_000, delayMs: 400, minMs: 2_000 } as const;
 /** A 429 whose server delay is longer than this is a quota, not a blip: not retried. */
 export const VISION_MAX_RETRY_AFTER_MS = 2_000;
+
+/** The attempt hit its time cap. */
+export class VisionTimeoutError extends Error {
+  constructor() {
+    super('transcription timed out');
+    this.name = 'VisionTimeoutError';
+  }
+}
+
+/** The model answered, but not in the shape we asked for. Never falls back to another model. */
+export class VisionSchemaError extends Error {
+  constructor() {
+    super('transcription output did not match the schema');
+    this.name = 'VisionSchemaError';
+  }
+}
 
 const Coord = z.number().min(0).max(1000);
 
@@ -68,8 +92,16 @@ export type VisionGenerateFn = (args: {
 
 export interface CreateTranscriberOptions {
   generate: VisionGenerateFn;
-  /** The retry attempt uses this (the fallback model) instead of `generate`. */
+  /**
+   * The fallback model (can be on another provider). The second attempt uses it instead of
+   * `generate`, and with it set the second attempt happens after ANY provider error (429/5xx,
+   * auth, "credit balance too low", network), never after a schema error, and after a timeout only
+   * when the budget still leaves `retry.minMs`. Without it: today's rule (503 or short 429, same model).
+   */
   retryGenerate?: VisionGenerateFn;
+  /** Names reported to the observer for the first and the second attempt. */
+  provider?: string;
+  retryProvider?: string;
   /** Cap for one attempt. Defaults to 4 s. */
   timeoutMs?: number;
   /**
@@ -82,6 +114,9 @@ export interface CreateTranscriberOptions {
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
+
+const named = (provider: string | undefined): { provider?: string } =>
+  provider ? { provider } : {};
 
 /** Runs one attempt under its own time cap and validates the output. Throws on any failure. */
 async function attempt(
@@ -100,11 +135,11 @@ async function attempt(
         abortSignal: controller.signal,
       }),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('transcription timed out')), timeoutMs);
+        timer = setTimeout(() => reject(new VisionTimeoutError()), timeoutMs);
       }),
     ]);
     const parsed = VisionOutputSchema.safeParse(raw);
-    if (!parsed.success) throw new Error('transcription output did not match the schema');
+    if (!parsed.success) throw new VisionSchemaError();
     return toTranscript(parsed.data);
   } finally {
     clearTimeout(timer);
@@ -131,17 +166,24 @@ export function createTranscriber(options: CreateTranscriberOptions): ImageTrans
           image,
           retry ? Math.min(timeoutMs, retry.totalBudgetMs) : timeoutMs,
         );
-        observer?.onAttempt?.({ attempt: 1, ok: true });
+        observer?.onAttempt?.({ attempt: 1, ok: true, ...named(options.provider) });
         return result;
       } catch (first) {
         const failure = classifyProviderError(first);
-        observer?.onAttempt?.({ attempt: 1, ok: false, status: failure.status });
+        observer?.onAttempt?.({
+          attempt: 1,
+          ok: false,
+          status: failure.status,
+          ...named(options.provider),
+        });
         const retryable =
           retry !== undefined &&
-          (failure.kind === 'unavailable' ||
-            (failure.kind === 'rate-limit' &&
-              (failure.retryDelayMs === undefined ||
-                failure.retryDelayMs <= VISION_MAX_RETRY_AFTER_MS)));
+          (options.retryGenerate
+            ? !(first instanceof VisionSchemaError || first instanceof AiSchemaError)
+            : failure.kind === 'unavailable' ||
+              (failure.kind === 'rate-limit' &&
+                (failure.retryDelayMs === undefined ||
+                  failure.retryDelayMs <= VISION_MAX_RETRY_AFTER_MS)));
         if (!retry || !retryable) throw first;
         if (retry.totalBudgetMs - (now() - began) - retry.delayMs < retry.minMs) throw first;
         await sleep(retry.delayMs);
@@ -150,18 +192,128 @@ export function createTranscriber(options: CreateTranscriberOptions): ImageTrans
         if (left < retry.minMs) throw first;
         try {
           const result = await attempt(options.retryGenerate ?? options.generate, image, left);
-          observer?.onAttempt?.({ attempt: 2, ok: true });
+          observer?.onAttempt?.({
+            attempt: 2,
+            ok: true,
+            ...named(options.retryProvider ?? options.provider),
+          });
           return result;
         } catch (second) {
           observer?.onAttempt?.({
             attempt: 2,
             ok: false,
             status: classifyProviderError(second).status,
+            ...named(options.retryProvider ?? options.provider),
           });
           throw second;
         }
       }
     },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Claude: boxes come back as pixels of the image as Claude sees it (spec _root/0002)
+// ---------------------------------------------------------------------------
+
+/** What Claude returns: `box` in pixels of the image it looks at, origin top left. */
+export const ClaudeVisionOutputSchema = z.strictObject({
+  readable: z.boolean(),
+  segments: z.array(
+    z.strictObject({
+      text: z.string(),
+      box: z.strictObject({
+        left: z.number(),
+        top: z.number(),
+        right: z.number(),
+        bottom: z.number(),
+      }),
+    }),
+  ),
+});
+export type ClaudeVisionOutput = z.infer<typeof ClaudeVisionOutputSchema>;
+
+/** The Gemini prompt with the box instruction swapped for pixels (the prompt is never shared). */
+export const CLAUDE_VISION_SYSTEM_PROMPT = VISION_SYSTEM_PROMPT.replace(
+  /- Return one segment per line[^\n]*/,
+  '- Return one segment per line or message bubble, with the box that surrounds it as box: { left, top, right, bottom } in pixels of the image as you see it (the size is given in the request), origin at the top left corner. Use absolute pixels, not fractions.',
+);
+
+/**
+ * Pixel boxes become the shared `VisionOutput` (`box_2d` 0..1000, not rounded), so `toTranscript`
+ * produces the same `[x, y, w, h]` 0..1 boxes for both providers. `seen` is the size Claude looked
+ * at (after its own resize), never the original.
+ */
+export function claudeToVisionOutput(
+  output: ClaudeVisionOutput,
+  seen: { width: number; height: number },
+): VisionOutput {
+  const norm = (v: number, size: number): number => clamp((v / size) * 1000, 0, 1000);
+  return {
+    readable: output.readable,
+    segments: output.segments.map((s) => ({
+      text: s.text,
+      box_2d: [
+        norm(s.box.top, seen.height),
+        norm(s.box.left, seen.width),
+        norm(s.box.bottom, seen.height),
+        norm(s.box.right, seen.width),
+      ],
+    })),
+  };
+}
+
+/**
+ * The real vision call for either provider (AI SDK `generateText` + `Output.object`). Explicit
+ * arguments only. Google keeps its native `box_2d`; Claude answers in pixels and is converted.
+ */
+export function createVisionGenerate(config: AiModelConfig): VisionGenerateFn {
+  assertModelConfig(config, 'createVisionGenerate');
+  const model = createLanguageModel(config);
+  const providerOptions = providerOptionsFor(config);
+  const claude = config.provider === 'anthropic';
+  const limits = config.claudeImageTier === 'standard' ? STANDARD_LIMITS : HIGH_RES_LIMITS;
+  return async ({ instructions, image, schema, abortSignal }) => {
+    let seen: { width: number; height: number } | undefined;
+    let prompt = 'Transcribe this screenshot.';
+    if (claude) {
+      const size = readImageSize(image.data);
+      if (!size) throw new Error('could not read the image size');
+      seen = resizedSize(size, limits);
+      prompt = `Transcribe this screenshot. The image is ${seen.width} x ${seen.height} pixels.`;
+    }
+    const began = Date.now();
+    try {
+      const { output, usage } = await generateText({
+        model,
+        instructions: claude ? CLAUDE_VISION_SYSTEM_PROMPT : instructions,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: prompt },
+              { type: 'file', mediaType: image.mimeType, data: image.data },
+            ],
+          },
+        ],
+        output: Output.object({ schema: claude ? ClaudeVisionOutputSchema : schema }),
+        abortSignal,
+        ...(providerOptions ? { providerOptions } : {}),
+        ...(config.maxRetries !== undefined ? { maxRetries: config.maxRetries } : {}),
+      });
+      config.onUsage?.({
+        inputTokens: usage?.inputTokens,
+        outputTokens: usage?.outputTokens,
+        ms: Date.now() - began,
+      });
+      if (!claude || !seen) return output;
+      const parsed = ClaudeVisionOutputSchema.safeParse(output);
+      if (!parsed.success) throw new VisionSchemaError();
+      return claudeToVisionOutput(parsed.data, seen);
+    } catch (err) {
+      if (NoObjectGeneratedError.isInstance(err)) throw new AiSchemaError();
+      throw err;
+    }
   };
 }
 
@@ -173,30 +325,9 @@ export interface GoogleVisionConfig {
   maxRetries?: number;
 }
 
-/** The real SDK call (AI SDK `generateText` + `Output.object`). Explicit arguments only. */
+/** The Gemini call. Kept for callers that predate the provider factory. */
 export function createGoogleVisionGenerate(config: GoogleVisionConfig): VisionGenerateFn {
-  if (!config.apiKey.trim()) throw new TypeError('createGoogleTranscriber: apiKey is required');
-  if (!config.model.trim()) throw new TypeError('createGoogleTranscriber: model is required');
-  const google = createGoogleGenerativeAI({ apiKey: config.apiKey });
-  return async ({ instructions, image, schema, abortSignal }) => {
-    const { output } = await generateText({
-      model: google(config.model),
-      instructions,
-      messages: [
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: 'Transcribe this screenshot.' },
-            { type: 'file', mediaType: image.mimeType, data: image.data },
-          ],
-        },
-      ],
-      output: Output.object({ schema }),
-      abortSignal,
-      ...(config.maxRetries !== undefined ? { maxRetries: config.maxRetries } : {}),
-    });
-    return output;
-  };
+  return createVisionGenerate({ provider: 'google', ...config });
 }
 
 export interface CreateGoogleTranscriberOptions extends GoogleVisionConfig {
@@ -213,13 +344,42 @@ export function createGoogleTranscriber(options: CreateGoogleTranscriberOptions)
     timeoutMs: options.timeoutMs,
     ...(options.retry ? { retry: options.retry } : {}),
     generate: createGoogleVisionGenerate(options),
+    provider: 'google',
     ...(options.fallbackModel?.trim()
       ? {
           retryGenerate: createGoogleVisionGenerate({
             ...options,
             model: options.fallbackModel.trim(),
           }),
+          retryProvider: 'google',
         }
+      : {}),
+  });
+}
+
+export interface CreateVisionTranscriberOptions {
+  primary: AiModelConfig;
+  /** One extra call on another model (and provider). Unset: today's same-model retry rule. */
+  fallback?: AiModelConfig;
+  timeoutMs?: number;
+  /** Opt-in, see `CreateTranscriberOptions.retry`. The route passes `VISION_RETRY`. */
+  retry?: CreateTranscriberOptions['retry'];
+}
+
+/**
+ * The route's transcriber: primary model first, then (when `fallback` is set) exactly one fallback
+ * call, on any provider error and never after a schema error.
+ */
+export function createVisionTranscriber(options: CreateVisionTranscriberOptions): ImageTranscriber {
+  const { primary, fallback } = options;
+  const providerName = (c: AiModelConfig): AiProviderName => c.provider;
+  return createTranscriber({
+    timeoutMs: options.timeoutMs,
+    ...(options.retry ? { retry: options.retry } : {}),
+    generate: createVisionGenerate(primary),
+    provider: providerName(primary),
+    ...(fallback
+      ? { retryGenerate: createVisionGenerate(fallback), retryProvider: providerName(fallback) }
       : {}),
   });
 }

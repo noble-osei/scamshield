@@ -3,6 +3,7 @@ import {
   AiReviewSchema,
   type AiAssessor,
   type AiExtraFlagSchema,
+  type AiObserver,
   type AiRequest,
   type AiReview,
 } from '../types';
@@ -12,6 +13,8 @@ import { locateQuote } from './quotes';
 import { classifyProviderError } from './retry';
 
 export const AI_TIMEOUT_MS = 10_000;
+/** The fallback call is made only when at least this much of the assessor's cap is left. */
+export const AI_FALLBACK_MIN_MS = 2_000;
 
 export type AiFailureCode = 'timeout' | 'schema' | 'provider';
 
@@ -31,7 +34,8 @@ export interface DroppedItem {
 }
 
 export type AiAssessResult =
-  { ok: true; review: AiReview; dropped: DroppedItem[] } | { ok: false; error: AiFailure };
+  | { ok: true; review: AiReview; dropped: DroppedItem[]; provider?: string }
+  | { ok: false; error: AiFailure; provider?: string };
 
 /** Thrown by a `generate` implementation when the model output failed schema validation. */
 export class AiSchemaError extends Error {
@@ -67,9 +71,20 @@ export type GenerateFn = (args: GenerateArgs) => Promise<unknown>;
 export interface CreateAiAssessorOptions {
   /** The SDK call, injected so tests run offline. See `createGoogleGenerate`. */
   generate: GenerateFn;
+  /**
+   * One extra call on another model (and provider) after a provider error, only when at least
+   * `AI_FALLBACK_MIN_MS` of `timeoutMs` is left. Never after a timeout or a schema error. The cap
+   * does not grow: both calls share `timeoutMs`.
+   */
+  fallbackGenerate?: GenerateFn;
+  /** Names reported to the observer for the first and the fallback call. */
+  provider?: string;
+  fallbackProvider?: string;
   /** indicatorId -> catalog `llmHint` (see `buildLlmHints`). */
   hints?: Readonly<Record<string, string>>;
   timeoutMs?: number;
+  /** Test seam for the clock. */
+  now?: () => number;
   /** Test seam for the delimiter token. */
   nonce?: () => string;
   /** Debug sink for dropped items. Receives ids and reasons only, never content. */
@@ -78,7 +93,7 @@ export interface CreateAiAssessorOptions {
 
 export interface SafeAiAssessor extends AiAssessor {
   /** Same as `assess` but returns a typed result and never throws. */
-  assessSafe(req: AiRequest): Promise<AiAssessResult>;
+  assessSafe(req: AiRequest, observer?: AiObserver): Promise<AiAssessResult>;
 }
 
 type ExtraFlag = z.infer<typeof AiExtraFlagSchema>;
@@ -160,41 +175,109 @@ function sanitize(review: AiReview, req: AiRequest): { review: AiReview; dropped
 export function createAiAssessor(options: CreateAiAssessorOptions): SafeAiAssessor {
   const timeoutMs = options.timeoutMs ?? AI_TIMEOUT_MS;
   const nonce = options.nonce ?? (() => globalThis.crypto.randomUUID());
+  // Monotonic by default: a wall-clock step back must not grow the fallback's share of the cap.
+  const now = options.now ?? (() => performance.now());
+  const named = (provider: string | undefined): { provider?: string } =>
+    provider ? { provider } : {};
 
-  async function assessSafe(req: AiRequest): Promise<AiAssessResult> {
+  /** Tells the observer. Its failures are its own: they never count as a provider failure or reject the call. */
+  function notify(
+    observer: AiObserver | undefined,
+    attempt: Parameters<NonNullable<AiObserver['onAttempt']>>[0],
+  ): void {
+    try {
+      observer?.onAttempt?.(attempt);
+    } catch {
+      // Observers only log; ignore anything they throw.
+    }
+  }
+
+  /** One model call under its own cap. Throws on any failure. */
+  async function callOnce(
+    generate: GenerateFn,
+    req: AiRequest,
+    prompt: string,
+    capMs: number,
+  ): Promise<unknown> {
     const controller = new AbortController();
     try {
-      const raw = await Promise.race([
-        options.generate({
+      return await Promise.race([
+        generate({
           instructions: ASSESS_SYSTEM_PROMPT,
-          prompt: buildUserPrompt(req, { nonce: nonce(), hints: options.hints }),
+          prompt,
           image: req.image,
           schema: AiReviewSchema,
           abortSignal: controller.signal,
         }),
-        timeoutAfter(timeoutMs, controller.signal),
+        timeoutAfter(capMs, controller.signal),
       ]);
-      const parsed = AiReviewSchema.safeParse(raw);
-      if (!parsed.success) {
-        return {
-          ok: false,
-          error: { code: 'schema', message: 'model output did not match the schema' },
-        };
-      }
-      const { review, dropped } = sanitize(parsed.data, req);
-      for (const d of dropped) options.onDebug?.(d);
-      return { ok: true, review, dropped };
-    } catch (err) {
-      return { ok: false, error: classify(err) };
     } finally {
       controller.abort();
     }
   }
 
+  async function assessSafe(req: AiRequest, observer?: AiObserver): Promise<AiAssessResult> {
+    const prompt = buildUserPrompt(req, { nonce: nonce(), hints: options.hints });
+    const began = now();
+    let provider = options.provider;
+    let raw: unknown;
+    try {
+      raw = await callOnce(options.generate, req, prompt, timeoutMs);
+      notify(observer, { attempt: 1, ok: true, ...named(provider) });
+    } catch (first) {
+      const failure = classify(first);
+      notify(observer, {
+        attempt: 1,
+        ok: false,
+        ...named(provider),
+        ...(failure.status !== undefined ? { status: failure.status } : {}),
+      });
+      const remaining = timeoutMs - (now() - began);
+      if (
+        !options.fallbackGenerate ||
+        failure.code !== 'provider' ||
+        remaining < AI_FALLBACK_MIN_MS
+      ) {
+        return { ok: false, error: failure, ...named(provider) };
+      }
+      provider = options.fallbackProvider;
+      try {
+        raw = await callOnce(options.fallbackGenerate, req, prompt, remaining);
+        notify(observer, { attempt: 2, ok: true, ...named(provider) });
+      } catch (second) {
+        const secondFailure = classify(second);
+        notify(observer, {
+          attempt: 2,
+          ok: false,
+          ...named(provider),
+          ...(secondFailure.status !== undefined ? { status: secondFailure.status } : {}),
+        });
+        return { ok: false, error: secondFailure, ...named(provider) };
+      }
+    }
+    const parsed = AiReviewSchema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: { code: 'schema', message: 'model output did not match the schema' },
+        ...named(provider),
+      };
+    }
+    const { review, dropped } = sanitize(parsed.data, req);
+    for (const d of dropped) {
+      try {
+        options.onDebug?.(d);
+      } catch {
+        // Debug logging must not turn a valid review into a failure.
+      }
+    }
+    return { ok: true, review, dropped, ...named(provider) };
+  }
+
   return {
     assessSafe,
-    async assess(req) {
-      const result = await assessSafe(req);
+    async assess(req, observer) {
+      const result = await assessSafe(req, observer);
       if (!result.ok) throw new AiAssessError(result.error);
       return result.review;
     },
