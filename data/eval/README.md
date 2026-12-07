@@ -27,12 +27,12 @@ It prints overall and per-category accuracy, the 3×3 confusion matrix (expected
 ## Live eval on GitHub Actions (dev split only)
 The HQ sandbox proxy replaces Anthropic keys, so live runs against Claude (and any run you want off your laptop) go through the manual workflow `.github/workflows/live-eval.yml` ("Live eval (dev split)"). It runs on `workflow_dispatch` only, with read-only permissions, and uses the repository secrets `ANTHROPIC_API_KEY` and `GOOGLE_GENERATIVE_AI_API_KEY`. The workflow file must be on `main` before it can be dispatched; it then checks out any branch you name.
 ```
-gh workflow run live-eval.yml -f ref=<branch> -f provider=anthropic -f model=claude-haiku-5-5
-gh workflow run live-eval.yml -f ref=<branch> -f provider=google -f model=<gemini-id> -f images=true -f thinking=low -f rpm=8
+gh workflow run live-eval.yml -f ref=<branch> -f provider=anthropic -f model=claude-haiku-5-5 -f thinking=low
+gh workflow run live-eval.yml -f ref=<branch> -f provider=google -f model=<gemini-id> -f images=true -f rpm=8
 gh workflow run live-eval.yml -f ref=<branch> -f provider=anthropic -f model=<id> -f price_in=<usd/M> -f price_out=<usd/M>   # adds the cost line
 gh run watch    # the report is in the job log and the run's step summary; no artifacts are uploaded
 ```
-Inputs: `ref`, `provider` (`anthropic` | `google`), `model` (both required), `images` (default off), `thinking` (`default` | `low` | `off`, read as `AI_THINKING`), `rpm` (default 8), and optional `price_in` / `price_out` (USD per million tokens, passed only when set). Cost: roughly $1 per Claude run of the dev split. Runs are serialised and capped at 30 minutes.
+Inputs: `ref`, `provider` (`anthropic` | `google`), `model` (both required), `images` (default off), `thinking` (anthropic only; `default` | `low` | `off`, read as `AI_THINKING`), `rpm` (default 8), and optional `price_in` / `price_out` (USD per million tokens, passed only when set). Cost: roughly $1 per Claude run of the dev split. Runs are serialised and capped at 30 minutes.
 
 **Needs PR #92:** `provider=anthropic`, `thinking` and `price_in`/`price_out` rely on the eval support from PR #92 (on Dwight's branch now, on main once merged). On older refs, `provider=anthropic` fails and `thinking` and the price inputs are ignored or rejected. Run those on a ref that includes #92 (e.g. `p4/a-claude-provider`).
 
