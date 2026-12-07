@@ -61,6 +61,16 @@ describe('trackAssessor (AC-6, AC-8)', () => {
     expect(t.outcome()).toBe('none');
   });
 
+  it('records the provider status, and has none when the AI answers', async () => {
+    const err = new AiAssessError({ code: 'provider', message: 'x', status: 503 });
+    const failing = trackAssessor({ assess: vi.fn().mockRejectedValue(err) });
+    await expect(failing.ai?.assess(REQ)).rejects.toBe(err);
+    expect(failing.status()).toBe(503);
+    const ok = trackAssessor({ assess: vi.fn().mockResolvedValue(REVIEW) });
+    await ok.ai?.assess(REQ);
+    expect(ok.status()).toBeUndefined();
+  });
+
   it.each(['timeout', 'schema', 'provider'] as const)('records %s and rethrows', async (code) => {
     const err = new AiAssessError({ code, message: 'x' });
     const t = trackAssessor({ assess: vi.fn().mockRejectedValue(err) });
