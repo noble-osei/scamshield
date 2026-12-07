@@ -11,10 +11,12 @@
 
 | Variable | Phase | Get it from | HQ (dev value) | Vercel Preview | Vercel Production |
 |---|---|---|---|---|---|
-| `AI_PROVIDER` | P1 | value: `google` | Dwight, Pam, Jim | `google` | `google` |
-| `AI_MODEL` | P1 | Google AI Studio model list: copy the exact current **Flash-Lite** model id (daily cap, see Gemini step 2) | Dwight, Pam, Jim | same | same |
-| `AI_FALLBACK_MODEL` | P4 | optional: another **Flash** model id copied from Google AI Studio's model list. Used only for the one retry of the screenshot read after a 503 or 429. Unset: the retry uses `AI_MODEL` | optional | same | same |
-| `GOOGLE_GENERATIVE_AI_API_KEY` | P1 | aistudio.google.com → Get API key | Dwight, Pam, Jim (dev key) | dev key | **prod key** |
+| `AI_PROVIDER` | P1 (P4: `anthropic`) | the main AI: `anthropic` or `google` | Dwight, Pam, Jim | `anthropic` | `anthropic` |
+| `AI_MODEL` | P1 | the main model id. Production: `claude-haiku-5-5` (copy the exact current id from Anthropic's model list). With `google`: the current **Flash-Lite** id from Google AI Studio (daily cap, see Gemini step 2) | Dwight, Pam, Jim | same | same |
+| `AI_FALLBACK_PROVIDER` | P4 | optional: `anthropic` or `google`, the provider of the fallback model. Unset: the same provider as `AI_PROVIDER` (so a Google-only setup behaves as in T11). Production: `google` | optional | `google` | `google` |
+| `AI_FALLBACK_MODEL` | P4 | optional: the fallback model id, on `AI_FALLBACK_PROVIDER`. One extra call after the main one fails with a provider error (429, 5xx, auth, no credit, network; never after a schema error, and for the text assessment never after a timeout), for the text assessment and the screenshot read. Production: the current Gemini **Flash-Lite** id from AI Studio. Unset: no fallback model; the screenshot read still retries once on the main model after a 503 or short 429 | optional | same | same |
+| `ANTHROPIC_API_KEY` | P4 | console.anthropic.com → API keys. Needed when `anthropic` is the main or the fallback provider | Dwight (dev key, evals run on GitHub Actions) | dev key | **prod key** |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | P1 | aistudio.google.com → Get API key. Needed when `google` is the main or the fallback provider | Dwight, Pam, Jim (dev key) | dev key | **prod key** |
 | `ARCJET_KEY` | P2 | app.arcjet.com → site → SDK key | Pam, Jim (dev site) | dev site key | **prod site key** |
 | `SAFE_BROWSING_API_KEY` | P3 | Google Cloud console → Safe Browsing API key | Pam, Jim (dev key) | dev key | **prod key** |
 | `NEXT_PUBLIC_SUPABASE_URL` | P5 | Supabase project → Settings → API / Data API | Pam, Jim | ✓ | ✓ |
@@ -32,9 +34,15 @@ The lead (Michael) needs none.
 
 ## 2. Step by step
 
+### Which AI answers (P4)
+- The web app reads `AI_PROVIDER`, `AI_MODEL` and that provider's key for the main model, and `AI_FALLBACK_PROVIDER` (unset: same provider) plus `AI_FALLBACK_MODEL` for the fallback. The same settings drive the text assessment and the screenshot read.
+- A model whose key, provider or model id is missing is **not configured** (nothing is defaulted). If only the main one is missing, the fallback answers alone; if neither is configured the route answers in degraded mode (rules only).
+- Production values: `AI_PROVIDER=anthropic`, `AI_MODEL=claude-haiku-5-5`, `AI_FALLBACK_PROVIDER=google`, `AI_FALLBACK_MODEL=<current Gemini Flash-Lite id>`, with both keys set. The request log line carries `aiProvider` and `visionProvider` (which provider answered), so production should show `anthropic`.
+- Anthropic bills per token, so there is no free daily cap to plan around; Gemini below is now mostly the fallback.
+
 ### Gemini (P1)
 1. aistudio.google.com → **Get API key** → Create API key. Make two, **each in its own Google Cloud project**: the dev key in project `scamshield`, the prod key in project `scamshield-prod` (done 2026-12-05). Free-tier limits are counted per project, not per key, so this keeps agents' eval runs from using up production's daily quota. On a demo day, don't run live evals.
-2. In AI Studio's model list, copy the exact id of the current **Flash-Lite** model into `AI_MODEL` (currently `gemini-3.5-flash-lite`). Don't guess it: model ids change and old ones are shut down. Use Flash-Lite because of the free tier daily cap: 3.5 Flash-Lite allows 500 requests a day, while 3.8 Flash allows only 20. Vercel Preview and Production use this id, and HQ agents use the same id.
+2. In AI Studio's model list, copy the exact id of the current **Flash-Lite** model into `AI_FALLBACK_MODEL` (with `AI_FALLBACK_PROVIDER=google`) when Claude is the main AI, or into `AI_MODEL` when Gemini is the main one (currently `gemini-3.5-flash-lite`). Don't guess it: model ids change and old ones are shut down. Use Flash-Lite because of the free tier daily cap: 3.5 Flash-Lite allows 500 requests a day, while 3.8 Flash allows only 20. Vercel Preview and Production use this id, and HQ agents use the same id.
 3. Free tier: requests can be used to improve Google's products. That's acceptable for synthetic/dev data; recheck before real users.
 4. **The free tier is rate-limited per model, and the limits are small:** requests per minute (RPM) and requests per **day** (RPD), counted per project and per model. Exceeding either returns HTTP 429 with the message "You exceeded your current quota", which reads like "out of money" but usually means "slow down" (RPM, the response carries a short `retryDelay`) or "used today's allowance" (RPD, `retryDelay` of hours). A wrong model id returns 404. A 503 means the model is overloaded; retry.
    - `pnpm eval:dev --live` therefore paces itself (default 8 requests/minute, change with `--rpm`), retries 429/503 up to 3 times honouring the server's `retryDelay`, gives up on delays over 2 minutes (a daily cap), and fails fast on 404 naming the `AI_MODEL` value. Items it could not review are reported as degraded with the reason.

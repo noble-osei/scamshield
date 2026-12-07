@@ -392,6 +392,45 @@ describe('log line: provider status and attempts', () => {
   });
 });
 
+describe('log line: which provider answered', () => {
+  const img = { mimeType: 'image/webp', data: new Uint8Array([1]) };
+
+  it('logs aiProvider and visionProvider (the one that answered, after a fallback) with no content', async () => {
+    const { handle, log, vision } = setup({
+      analyze: async (input, deps) => {
+        await deps.vision!.transcribe(img);
+        deps.aiObserver?.onAttempt?.({ attempt: 1, ok: false, provider: 'anthropic', status: 529 });
+        deps.aiObserver?.onAttempt?.({ attempt: 2, ok: true, provider: 'google' });
+        return coreAnalyze({ ...input, text: 'hello', image: undefined }, deps);
+      },
+    });
+    vi.mocked(vision.transcribe).mockImplementation(async (_i, observer) => {
+      observer?.onAttempt?.({ attempt: 1, ok: false, provider: 'anthropic', status: 503 });
+      observer?.onAttempt?.({ attempt: 2, ok: true, provider: 'google' });
+      return { readable: true, segments: [], text: '' };
+    });
+    await handle(
+      upload((f) => {
+        f.set('image', imageFile(PNG, SECRET_NAME));
+        f.set('text', SECRET_TEXT);
+      }),
+    );
+    const line = log.mock.calls[0]![0] as Record<string, unknown>;
+    expect(line).toMatchObject({ aiProvider: 'google', visionProvider: 'google' });
+    const text = JSON.stringify(line);
+    expect(text).not.toContain('SECRET');
+    expect(text).not.toContain(SECRET_NAME);
+  });
+
+  it('leaves both out when no provider answered', async () => {
+    const { handle, log } = setup();
+    await handle(upload((f) => f.set('image', imageFile(PNG))));
+    const line = log.mock.calls[0]![0] as Record<string, unknown>;
+    expect(line).not.toHaveProperty('aiProvider');
+    expect(line).not.toHaveProperty('visionProvider');
+  });
+});
+
 describe('log line for image requests', () => {
   it('logs sizes and the outcome, never content, names or the transcript', async () => {
     const { handle, log } = setup();
