@@ -24,6 +24,18 @@ pnpm eval:dev --images --holdout --live  # the 3 holdout screenshots: aggregates
 ```
 It prints overall and per-category accuracy, the 3×3 confusion matrix (expected × got), false negatives (a scam scored `low`, the worst error) and false positives separately, expected-flag recall, and a table of misclassified items. `--images` needs `--live` (there is no offline vision run). It sends each screenshot alone, the way a person uploads one, and each screenshot costs two AI calls (read, then assess), so the requests per minute are split between them. It also prints box hits: an expected region is hit when the centre of a predicted box on that flag lies inside it (boxes come from transcript segments, so they are line or bubble level). A screenshot the pipeline refuses (unreadable, or transcription failed) gets no verdict, so it is listed as `NOT SCORED` and left out of the other numbers. Running `synthetic-holdout.jsonl` or `synthetic-screenshots-holdout.jsonl` without `--holdout` is refused, and `--holdout` never prints item text or misclassified details. The logic lives in `packages/core/src/eval/`; the CLI is `packages/core/scripts/eval.ts`.
 
+## Live eval on GitHub Actions (dev split only)
+The HQ sandbox proxy replaces Anthropic keys, so live runs against Claude (and any run you want off your laptop) go through the manual workflow `.github/workflows/live-eval.yml` ("Live eval (dev split)"). It runs on `workflow_dispatch` only, with read-only permissions, and uses the repository secrets `ANTHROPIC_API_KEY` and `GOOGLE_GENERATIVE_AI_API_KEY`. The workflow file must be on `main` before it can be dispatched; it then checks out any branch you name.
+```
+gh workflow run live-eval.yml -f ref=<branch> -f provider=anthropic -f model=claude-haiku-5-5
+gh workflow run live-eval.yml -f ref=<branch> -f provider=google -f model=<gemini-id> -f images=true -f thinking=low -f rpm=8
+gh workflow run live-eval.yml -f ref=<branch> -f provider=anthropic -f model=<id> -f price_in=<usd/M> -f price_out=<usd/M>   # adds the cost line
+gh run watch    # the report is in the job log and the run's step summary; no artifacts are uploaded
+```
+Inputs: `ref`, `provider` (`anthropic` | `google`), `model` (both required), `images` (default off), `thinking` (`default` | `low` | `off`, read as `AI_THINKING`), `rpm` (default 8), and optional `price_in` / `price_out` (USD per million tokens, passed only when set). Cost: roughly $1 per Claude run of the dev split. Runs are serialised and capped at 30 minutes.
+
+**Held-out runs stay local-only.** The workflow has no `--holdout` path and no input that could add one. Run `pnpm eval:dev --holdout` yourself, on your machine, for reporting.
+
 ## Rules
 - **Tune prompts and weights only on `*-dev` files. Report on `*-holdout`.** Never look at holdout failures and then "fix" them.
 - Expected labels: `high` · `suspicious` · `low`. Legit messages are `low`.
