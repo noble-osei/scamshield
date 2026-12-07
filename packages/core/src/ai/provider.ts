@@ -1,6 +1,11 @@
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
-import type { LanguageModel } from 'ai';
+import type { generateText, LanguageModel } from 'ai';
+
+/** The AI SDK's own type for `providerOptions`. */
+export type CallProviderOptions = NonNullable<
+  Parameters<typeof generateText>[0]['providerOptions']
+>;
 
 export type AiProviderName = 'google' | 'anthropic';
 
@@ -52,7 +57,7 @@ export function createLanguageModel(config: AiModelConfig): LanguageModel {
 /** `providerOptions` for one call: only Claude has any (effort / thinking). */
 export function providerOptionsFor(
   config: AiModelConfig,
-): { anthropic: Record<string, unknown> } | undefined {
+): CallProviderOptions | undefined {
   if (config.provider !== 'anthropic') return undefined;
   switch (config.claudeThinking ?? 'default') {
     case 'low-effort':

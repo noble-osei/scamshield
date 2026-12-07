@@ -185,7 +185,14 @@ describe('vision falls back across providers', () => {
   });
 
   it('after a timeout, falls back only if the budget still leaves 2 s (it does not: 4 s cap of 6 s)', async () => {
-    const { transcriber, p, f } = build(() => new Promise(() => {}));
+    // The fake timers move Date.now(), so the transcriber's clock moves with them.
+    const clock = {
+      get t() {
+        return Date.now();
+      },
+      set t(_v: number) {},
+    };
+    const { transcriber, p, f } = build(() => new Promise(() => {}), undefined, clock);
     vi.useFakeTimers();
     try {
       const run = transcriber.transcribe(image).catch((e: unknown) => e);
