@@ -143,6 +143,7 @@ describe('createTranscriber: one controlled retry', () => {
     });
     const transcriber = createTranscriber({
       generate: primary,
+      retry: { totalBudgetMs: 6_000, delayMs: 400, minMs: 2_000 },
       ...(opts.fallback ? { retryGenerate: fallback } : {}),
       now: () => clock.t,
       sleep,
@@ -238,6 +239,49 @@ describe('createTranscriber: one controlled retry', () => {
     expect(primary).toHaveBeenCalledTimes(1);
   });
 
+  it('skips the retry when the sleep overruns and leaves under 2 s', async () => {
+    const clock = { t: 0 };
+    const primary = vi.fn<VisionGenerateFn>(async () => {
+      clock.t += 3_000;
+      throw httpError(503);
+    });
+    const t = createTranscriber({
+      generate: primary,
+      retry: { totalBudgetMs: 6_000, delayMs: 400, minMs: 2_000 },
+      now: () => clock.t,
+      // The timer fires late: 3000 + 1500 = 4500 ms used, 1500 ms left.
+      sleep: async () => {
+        clock.t += 1_500;
+      },
+    });
+    await expect(t.transcribe(image)).rejects.toThrow('503');
+    expect(primary).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no retry and no total budget unless the caller passes retry (the eval keeps its own)', async () => {
+    const primary = vi.fn<VisionGenerateFn>(async () => {
+      throw httpError(503);
+    });
+    await expect(createTranscriber({ generate: primary }).transcribe(image)).rejects.toThrow('503');
+    expect(primary).toHaveBeenCalledTimes(1);
+    // A long first attempt is only limited by timeoutMs, not by a 6 s budget.
+    vi.useFakeTimers();
+    try {
+      let done = false;
+      const slow = createTranscriber({
+        generate: () => new Promise((r) => setTimeout(() => r(ok), 10_000)),
+        timeoutMs: 60_000,
+      })
+        .transcribe(image)
+        .then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(10_000);
+      await slow;
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('gives the retry only what is left of the budget', async () => {
     const clock = { t: 0 };
     let secondCap: number | undefined;
@@ -260,6 +304,7 @@ describe('createTranscriber: one controlled retry', () => {
     try {
       const t = createTranscriber({
         generate,
+        retry: { totalBudgetMs: 6_000, delayMs: 400, minMs: 2_000 },
         now: () => clock.t,
         sleep: async (ms) => {
           clock.t += ms;

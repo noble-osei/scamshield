@@ -31,6 +31,7 @@ describe('getTranscriber', () => {
       model: 'some-model',
       maxRetries: 0,
       timeoutMs: 4000,
+      retry: { totalBudgetMs: 6000, delayMs: 400, minMs: 2000 },
     });
   });
 

@@ -6,12 +6,8 @@ import { classifyProviderError } from './retry';
 
 /** One transcription attempt is capped at 4 s (spec _root/0002 AC-11). */
 export const VISION_TIMEOUT_MS = 4_000;
-/** The whole vision step (both attempts and the wait between) gets 6 s (spec _root/0002 AC-11). */
-export const VISION_TOTAL_BUDGET_MS = 6_000;
-/** Wait before the one retry. */
-export const VISION_RETRY_DELAY_MS = 400;
-/** The retry is skipped when less than this is left of the budget. */
-export const VISION_MIN_RETRY_MS = 2_000;
+/** Retry settings the route passes (spec _root/0002 AC-11): 6 s for the whole step, 400 ms wait, retry needs ≥ 2 s left. */
+export const VISION_RETRY = { totalBudgetMs: 6_000, delayMs: 400, minMs: 2_000 } as const;
 /** A 429 whose server delay is longer than this is a quota, not a blip: not retried. */
 export const VISION_MAX_RETRY_AFTER_MS = 2_000;
 
@@ -76,10 +72,12 @@ export interface CreateTranscriberOptions {
   retryGenerate?: VisionGenerateFn;
   /** Cap for one attempt. Defaults to 4 s. */
   timeoutMs?: number;
-  /** Cap for the whole step, retry included. Defaults to 6 s. */
-  totalBudgetMs?: number;
-  /** Defaults to 400 ms. */
-  retryDelayMs?: number;
+  /**
+   * Opt-in. Without it there is no retry and no total budget (callers such as the eval own their own
+   * pacing). With it: one retry after a 503 or short 429, after `delayMs`, given what is left of
+   * `totalBudgetMs`, and skipped when less than `minMs` is left.
+   */
+  retry?: { totalBudgetMs: number; delayMs: number; minMs: number };
   /** Test seams. */
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
@@ -116,34 +114,40 @@ async function attempt(
 
 /**
  * Wraps a `VisionGenerateFn`: enforces the time caps and validates the output. Throws on any failure.
- * One controlled retry, only after a 503 or a 429 with a short (or no) server delay; never after a
+ * Optional (`retry`): one controlled retry, only after a 503 or a 429 with a short (or no) server delay; never after a
  * 404, a timeout or a schema error. Never more than two provider calls.
  */
 export function createTranscriber(options: CreateTranscriberOptions): ImageTranscriber {
   const timeoutMs = options.timeoutMs ?? VISION_TIMEOUT_MS;
-  const budgetMs = options.totalBudgetMs ?? VISION_TOTAL_BUDGET_MS;
-  const delayMs = options.retryDelayMs ?? VISION_RETRY_DELAY_MS;
+  const retry = options.retry;
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   return {
     async transcribe(image, observer) {
       const began = now();
       try {
-        const result = await attempt(options.generate, image, Math.min(timeoutMs, budgetMs));
+        const result = await attempt(
+          options.generate,
+          image,
+          retry ? Math.min(timeoutMs, retry.totalBudgetMs) : timeoutMs,
+        );
         observer?.onAttempt?.({ attempt: 1, ok: true });
         return result;
       } catch (first) {
         const failure = classifyProviderError(first);
         observer?.onAttempt?.({ attempt: 1, ok: false, status: failure.status });
         const retryable =
-          failure.kind === 'unavailable' ||
-          (failure.kind === 'rate-limit' &&
-            (failure.retryDelayMs === undefined ||
-              failure.retryDelayMs <= VISION_MAX_RETRY_AFTER_MS));
-        if (!retryable) throw first;
-        const left = budgetMs - (now() - began) - delayMs;
-        if (left < VISION_MIN_RETRY_MS) throw first;
-        await sleep(delayMs);
+          retry !== undefined &&
+          (failure.kind === 'unavailable' ||
+            (failure.kind === 'rate-limit' &&
+              (failure.retryDelayMs === undefined ||
+                failure.retryDelayMs <= VISION_MAX_RETRY_AFTER_MS)));
+        if (!retry || !retryable) throw first;
+        if (retry.totalBudgetMs - (now() - began) - retry.delayMs < retry.minMs) throw first;
+        await sleep(retry.delayMs);
+        // Recomputed after the wait: a late timer must not give the retry more than is left.
+        const left = retry.totalBudgetMs - (now() - began);
+        if (left < retry.minMs) throw first;
         try {
           const result = await attempt(options.retryGenerate ?? options.generate, image, left);
           observer?.onAttempt?.({ attempt: 2, ok: true });
@@ -197,6 +201,8 @@ export function createGoogleVisionGenerate(config: GoogleVisionConfig): VisionGe
 
 export interface CreateGoogleTranscriberOptions extends GoogleVisionConfig {
   timeoutMs?: number;
+  /** Opt-in retry, see `CreateTranscriberOptions.retry`. */
+  retry?: CreateTranscriberOptions['retry'];
   /** Model for the retry attempt (AI_FALLBACK_MODEL). Unset: the retry uses `model`. */
   fallbackModel?: string;
 }
@@ -205,6 +211,7 @@ export interface CreateGoogleTranscriberOptions extends GoogleVisionConfig {
 export function createGoogleTranscriber(options: CreateGoogleTranscriberOptions): ImageTranscriber {
   return createTranscriber({
     timeoutMs: options.timeoutMs,
+    ...(options.retry ? { retry: options.retry } : {}),
     generate: createGoogleVisionGenerate(options),
     ...(options.fallbackModel?.trim()
       ? {

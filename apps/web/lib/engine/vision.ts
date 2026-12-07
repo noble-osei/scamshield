@@ -1,4 +1,4 @@
-import { createGoogleTranscriber, type ImageTranscriber } from '@scamshield/core';
+import { createGoogleTranscriber, VISION_RETRY, type ImageTranscriber } from '@scamshield/core';
 
 /** One attempt gets 4 s; the whole step, with its one retry, 6 s of the 15 s budget (spec _root/0002 AC-11: 6 s, link intel 3.5 s, then 4.5 s). */
 export const TRANSCRIBE_TIMEOUT_MS = 4000;
@@ -26,6 +26,7 @@ export function getTranscriber(env?: Env): ImageTranscriber | undefined {
           // The SDK's own retries stay off: core makes the one controlled retry.
           maxRetries: 0,
           timeoutMs: TRANSCRIBE_TIMEOUT_MS,
+          retry: VISION_RETRY,
           ...(fallbackModel ? { fallbackModel } : {}),
         })
       : undefined;
