@@ -106,9 +106,9 @@ export function trackAssessor(base: AiAssessor | undefined): TrackedAssessor {
   let status: number | undefined;
   return {
     ai: {
-      async assess(req) {
+      async assess(req, observer) {
         try {
-          return await base.assess(req);
+          return await base.assess(req, observer);
         } catch (err) {
           state = err instanceof AiAssessError ? err.code : 'provider';
           status = err instanceof AiAssessError ? err.status : undefined;

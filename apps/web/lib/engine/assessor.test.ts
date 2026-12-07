@@ -132,6 +132,18 @@ describe('resolveAiConfig: the env matrix', () => {
 });
 
 describe('trackAssessor (AC-6, AC-8)', () => {
+  it('forwards the observer to the wrapped assessor, so attempts reach the route', async () => {
+    const attempts: unknown[] = [];
+    const base: AiAssessor = {
+      assess: vi.fn(async (_req, observer) => {
+        observer?.onAttempt?.({ attempt: 1, ok: true, provider: 'anthropic' });
+        return REVIEW;
+      }),
+    };
+    await trackAssessor(base).ai?.assess(REQ, { onAttempt: (a) => attempts.push(a) });
+    expect(attempts).toEqual([{ attempt: 1, ok: true, provider: 'anthropic' }]);
+  });
+
   it('reports off when no assessor is configured', () => {
     expect(trackAssessor(undefined).outcome()).toBe('off');
   });
