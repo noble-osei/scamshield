@@ -31,7 +31,17 @@ describe('getTranscriber', () => {
       model: 'some-model',
       maxRetries: 0,
       timeoutMs: 4000,
+      retry: { totalBudgetMs: 6000, delayMs: 400, minMs: 2000 },
     });
+  });
+
+  it('passes AI_FALLBACK_MODEL as fallbackModel when set, and leaves it out when blank', () => {
+    getTranscriber({ ...env, AI_FALLBACK_MODEL: ' other-flash ' });
+    expect(createGoogleTranscriber).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fallbackModel: 'other-flash', model: 'some-model' }),
+    );
+    getTranscriber({ ...env, AI_FALLBACK_MODEL: '  ' });
+    expect(createGoogleTranscriber.mock.calls.at(-1)![0]).not.toHaveProperty('fallbackModel');
   });
 
   it.each([

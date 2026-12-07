@@ -2,9 +2,14 @@ import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { generateText, Output } from 'ai';
 import { z } from 'zod';
 import type { ImageTranscriber, ImageTranscript, NormalizedBox, TranscriptSegment } from '../types';
+import { classifyProviderError } from './retry';
 
-/** Transcription is capped at 4 s (spec _root/0002 AC-11). */
+/** One transcription attempt is capped at 4 s (spec _root/0002 AC-11). */
 export const VISION_TIMEOUT_MS = 4_000;
+/** Retry settings the route passes (spec _root/0002 AC-11): 6 s for the whole step, 400 ms wait, retry needs ≥ 2 s left. */
+export const VISION_RETRY = { totalBudgetMs: 6_000, delayMs: 400, minMs: 2_000 } as const;
+/** A 429 whose server delay is longer than this is a quota, not a blip: not retried. */
+export const VISION_MAX_RETRY_AFTER_MS = 2_000;
 
 const Coord = z.number().min(0).max(1000);
 
@@ -63,35 +68,98 @@ export type VisionGenerateFn = (args: {
 
 export interface CreateTranscriberOptions {
   generate: VisionGenerateFn;
-  /** Defaults to 4 s. */
+  /** The retry attempt uses this (the fallback model) instead of `generate`. */
+  retryGenerate?: VisionGenerateFn;
+  /** Cap for one attempt. Defaults to 4 s. */
   timeoutMs?: number;
+  /**
+   * Opt-in. Without it there is no retry and no total budget (callers such as the eval own their own
+   * pacing). With it: one retry after a 503 or short 429, after `delayMs`, given what is left of
+   * `totalBudgetMs`, and skipped when less than `minMs` is left.
+   */
+  retry?: { totalBudgetMs: number; delayMs: number; minMs: number };
+  /** Test seams. */
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
 }
 
-/** Wraps a `VisionGenerateFn`: enforces the time cap and validates the output. Throws on any failure. */
+/** Runs one attempt under its own time cap and validates the output. Throws on any failure. */
+async function attempt(
+  generate: VisionGenerateFn,
+  image: Parameters<ImageTranscriber['transcribe']>[0],
+  timeoutMs: number,
+): Promise<ImageTranscript> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const raw = await Promise.race([
+      generate({
+        instructions: VISION_SYSTEM_PROMPT,
+        image,
+        schema: VisionOutputSchema,
+        abortSignal: controller.signal,
+      }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('transcription timed out')), timeoutMs);
+      }),
+    ]);
+    const parsed = VisionOutputSchema.safeParse(raw);
+    if (!parsed.success) throw new Error('transcription output did not match the schema');
+    return toTranscript(parsed.data);
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
+
+/**
+ * Wraps a `VisionGenerateFn`: enforces the time caps and validates the output. Throws on any failure.
+ * Optional (`retry`): one controlled retry, only after a 503 or a 429 with a short (or no) server delay; never after a
+ * 404, a timeout or a schema error. Never more than two provider calls.
+ */
 export function createTranscriber(options: CreateTranscriberOptions): ImageTranscriber {
   const timeoutMs = options.timeoutMs ?? VISION_TIMEOUT_MS;
+  const retry = options.retry;
+  const now = options.now ?? Date.now;
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   return {
-    async transcribe(image) {
-      const controller = new AbortController();
-      let timer: ReturnType<typeof setTimeout> | undefined;
+    async transcribe(image, observer) {
+      const began = now();
       try {
-        const raw = await Promise.race([
-          options.generate({
-            instructions: VISION_SYSTEM_PROMPT,
-            image,
-            schema: VisionOutputSchema,
-            abortSignal: controller.signal,
-          }),
-          new Promise<never>((_, reject) => {
-            timer = setTimeout(() => reject(new Error('transcription timed out')), timeoutMs);
-          }),
-        ]);
-        const parsed = VisionOutputSchema.safeParse(raw);
-        if (!parsed.success) throw new Error('transcription output did not match the schema');
-        return toTranscript(parsed.data);
-      } finally {
-        clearTimeout(timer);
-        controller.abort();
+        const result = await attempt(
+          options.generate,
+          image,
+          retry ? Math.min(timeoutMs, retry.totalBudgetMs) : timeoutMs,
+        );
+        observer?.onAttempt?.({ attempt: 1, ok: true });
+        return result;
+      } catch (first) {
+        const failure = classifyProviderError(first);
+        observer?.onAttempt?.({ attempt: 1, ok: false, status: failure.status });
+        const retryable =
+          retry !== undefined &&
+          (failure.kind === 'unavailable' ||
+            (failure.kind === 'rate-limit' &&
+              (failure.retryDelayMs === undefined ||
+                failure.retryDelayMs <= VISION_MAX_RETRY_AFTER_MS)));
+        if (!retry || !retryable) throw first;
+        if (retry.totalBudgetMs - (now() - began) - retry.delayMs < retry.minMs) throw first;
+        await sleep(retry.delayMs);
+        // Recomputed after the wait: a late timer must not give the retry more than is left.
+        const left = retry.totalBudgetMs - (now() - began);
+        if (left < retry.minMs) throw first;
+        try {
+          const result = await attempt(options.retryGenerate ?? options.generate, image, left);
+          observer?.onAttempt?.({ attempt: 2, ok: true });
+          return result;
+        } catch (second) {
+          observer?.onAttempt?.({
+            attempt: 2,
+            ok: false,
+            status: classifyProviderError(second).status,
+          });
+          throw second;
+        }
       }
     },
   };
@@ -133,12 +201,25 @@ export function createGoogleVisionGenerate(config: GoogleVisionConfig): VisionGe
 
 export interface CreateGoogleTranscriberOptions extends GoogleVisionConfig {
   timeoutMs?: number;
+  /** Opt-in retry, see `CreateTranscriberOptions.retry`. */
+  retry?: CreateTranscriberOptions['retry'];
+  /** Model for the retry attempt (AI_FALLBACK_MODEL). Unset: the retry uses `model`. */
+  fallbackModel?: string;
 }
 
 /** The real vision call as an `ImageTranscriber`. Core never reads process.env: the caller passes the key and model. */
 export function createGoogleTranscriber(options: CreateGoogleTranscriberOptions): ImageTranscriber {
   return createTranscriber({
     timeoutMs: options.timeoutMs,
+    ...(options.retry ? { retry: options.retry } : {}),
     generate: createGoogleVisionGenerate(options),
+    ...(options.fallbackModel?.trim()
+      ? {
+          retryGenerate: createGoogleVisionGenerate({
+            ...options,
+            model: options.fallbackModel.trim(),
+          }),
+        }
+      : {}),
   });
 }

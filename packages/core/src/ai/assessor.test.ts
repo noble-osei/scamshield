@@ -171,6 +171,15 @@ describe('createAiAssessor', () => {
     expect(JSON.stringify(r)).not.toContain('0244000000');
   });
 
+  it('carries the provider HTTP status on a provider failure, and makes exactly one call', async () => {
+    const generate = vi.fn<GenerateFn>(async () => {
+      throw Object.assign(new Error('overloaded'), { statusCode: 503 });
+    });
+    const r = await createAiAssessor({ generate }).assessSafe(makeReq());
+    expect(!r.ok && r.error).toMatchObject({ code: 'provider', status: 503 });
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
   it('times out after timeoutMs and aborts the call', async () => {
     vi.useFakeTimers();
     try {
