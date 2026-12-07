@@ -22,6 +22,7 @@ pnpm eval           # (P7) run evaluation set
 pnpm eval:dev       # (P2) dev-split accuracy
 pnpm eval:dev --images --live   # (P3) screenshot accuracy on the synthetic fixtures only
 pnpm --filter @scamshield/core render:screenshots   # (P3) re-render the synthetic screenshot fixtures
+gh workflow run live-eval.yml -f ref=<branch> -f provider=anthropic -f model=claude-haiku-5-5   # (P4) live dev-split eval on GitHub Actions; sandboxes can't call Anthropic (their proxy swaps the key)
 ```
 A PR is not ready until `lint`, `typecheck`, `test` and `build` pass locally and in CI.
 
