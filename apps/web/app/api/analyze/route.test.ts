@@ -4,9 +4,9 @@ import * as route from './route';
 afterEach(() => vi.unstubAllEnvs());
 
 describe('route module (AC-3, AC-7, AC-10)', () => {
-  it('AC-7: Node runtime, 15 s backstop, force dynamic', () => {
+  it('AC-7: Node runtime, 20 s backstop, force dynamic', () => {
     expect(route.runtime).toBe('nodejs');
-    expect(route.maxDuration).toBe(15);
+    expect(route.maxDuration).toBe(20);
     expect(route.dynamic).toBe('force-dynamic');
   });
 

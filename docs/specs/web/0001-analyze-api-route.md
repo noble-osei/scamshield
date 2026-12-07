@@ -29,7 +29,7 @@ The docs already fix most values: the Assessment contract (`docs/project.md` §7
 - **AC-4**: Per client IP, the 11th request inside one minute, or the 61st inside one day, returns `429 rate_limited` with a polite message and a `Retry-After` header in seconds. The AI is not called for a refused request.
 - **AC-5**: Arcjet Shield (blocks common attack patterns such as SQL injection probes) and bot detection run on every request. A denied request returns `403 forbidden` without calling the AI.
 - **AC-6**: When the AI fails (HTTP 429 quota, 503 overloaded, timeout, schema failure, any provider error) or is not configured, the route returns `200` with the rules (and link intel) result: `confidence: "low"`, `engine.degraded: true`, and the "AI review was not available" line in `unverified`. The route never retries the AI in a loop: the assessor makes one call, plus at most one call on the configured fallback model (`AI_FALLBACK_MODEL`, possibly on another provider) after a provider error while at least 2 s of the cap remain. With no fallback configured it is exactly one call. (The screenshot read has its own single retry or fallback call: see spec `_root/0002` AC-11.)
-- **AC-7**: The AI step (the main call and its fallback share the cap) is capped at 6 s, so a degraded answer arrives well inside the 8 s p95 budget. The route sets a 15 s function limit as a hard backstop.
+- **AC-7**: The AI step (the main call and its fallback share the cap) is capped at 6 s, so a degraded answer arrives well inside the 8 s p95 budget. The route sets a 20 s function limit as a hard backstop (image checks: worst case 8.5 s screenshot read + 3.5 s link intel + 4.5 s assessment = 16.5 s; Vercel's Hobby maximum is 300 s on Fluid compute, so 20 s is within it).
 - **AC-8**: Every request writes exactly one structured log line with metadata only (see Feature design, Observability). It never contains the text, the url, AI output, or evidence quotes.
 - **AC-9**: Any unexpected error returns `500 internal` with a generic message, no stack trace and no user content in the body.
 - **AC-10**: Missing `ARCJET_KEY` returns `503 unavailable` for every request, and the AI is not called. The route never serves AI calls unprotected.
@@ -162,7 +162,7 @@ Error messages (plain, shown to visitors by the check page):
 **Configuration required**:
 - `ARCJET_KEY`: Arcjet site key (dev site for HQ and Vercel Preview, prod site for Vercel Production). New for P2, already listed in `docs/env.md`. Already in `.env.example`.
 - `AI_PROVIDER`, `AI_MODEL`, `GOOGLE_GENERATIVE_AI_API_KEY`: existing (P1). `ANTHROPIC_API_KEY` and `AI_FALLBACK_PROVIDER` (P4) pick Claude as the main AI. `AI_FALLBACK_MODEL` is the fallback model. See `docs/env.md`. Must be set in Vercel Preview and Production.
-- Route segment config: `export const runtime = 'nodejs'`, `export const maxDuration = 15`, `export const dynamic = 'force-dynamic'`.
+- Route segment config: `export const runtime = 'nodejs'`, `export const maxDuration = 20`, `export const dynamic = 'force-dynamic'`.
 
 **Critical test scenarios**:
 - Happy path: a demo scam sample returns 200 with a valid Assessment at its expected level (AI stubbed), verifies **AC-1**, **AC-2**.
