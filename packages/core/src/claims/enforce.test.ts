@@ -104,6 +104,13 @@ describe('enforceAiClaim', () => {
     );
     expect(out).not.toBeNull();
   });
+  it('does not join the text and the note into an official-notice phrase', () => {
+    const out = enforceAiClaim(
+      ai({ text: 'The message names the SEC', note: 'Notices of this kind are rare.' }),
+      official,
+    );
+    expect(out).not.toBeNull();
+  });
   it('(b) matches whole words only', () => {
     expect(
       enforceAiClaim(ai({ text: 'They mention a safeguard and a licence fee.' }), official),

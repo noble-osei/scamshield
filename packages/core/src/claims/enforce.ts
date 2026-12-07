@@ -92,7 +92,11 @@ export function enforceAiClaim(
   issuers: readonly string[] = [],
 ): KindedClaim | null {
   const words = `${claim.text}\n${claim.note}`;
-  if (claim.kind === 'official-list' || officialNoticeWording(issuers).test(words)) return null;
+  const notice = officialNoticeWording(issuers);
+  // Per field: `[^.]` also matches the newline, so an issuer ending the text and a notice word
+  // starting the note would otherwise join into one phrase.
+  if (claim.kind === 'official-list' || notice.test(claim.text) || notice.test(claim.note))
+    return null;
   // Certification phrases span words, so test each field alone: "could not be verified" in the text
   // and "Company details…" in the note must not join into "verified Company".
   if (CERTIFICATION.test(claim.text) || CERTIFICATION.test(claim.note)) return null;
