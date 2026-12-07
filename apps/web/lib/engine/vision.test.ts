@@ -9,7 +9,13 @@ vi.mock('@scamshield/core', async (importOriginal) => ({
   createVisionTranscriber: (options: unknown) => createVisionTranscriber(options),
 }));
 
-import { getTranscriber, resetTranscriberCache, TRANSCRIBE_TIMEOUT_MS } from './vision';
+import { createTranscriber, type VisionGenerateFn } from '@scamshield/core';
+import {
+  getTranscriber,
+  resetTranscriberCache,
+  TRANSCRIBE_RETRY,
+  TRANSCRIBE_TIMEOUT_MS,
+} from './vision';
 
 const google = {
   AI_PROVIDER: 'google',
@@ -24,7 +30,7 @@ const claude = {
   AI_FALLBACK_MODEL: 'flash-lite',
   GOOGLE_GENERATIVE_AI_API_KEY: 'g-key',
 };
-const RETRY = { totalBudgetMs: 6000, delayMs: 400, minMs: 2000 };
+const RETRY = { totalBudgetMs: 8500, delayMs: 400, minMs: 2000 };
 
 beforeEach(() => {
   createVisionTranscriber.mockClear();
@@ -32,12 +38,13 @@ beforeEach(() => {
 });
 
 describe('getTranscriber', () => {
-  it('google only: one model, no SDK retries, the 4 s cap and the one retry (AC-11)', () => {
+  it('google only: one model, no SDK retries, the 6 s cap and the 8.5 s budget (AC-11)', () => {
     expect(getTranscriber(google)).toBeDefined();
-    expect(TRANSCRIBE_TIMEOUT_MS).toBe(4000);
+    expect(TRANSCRIBE_TIMEOUT_MS).toBe(6000);
+    expect(TRANSCRIBE_RETRY).toEqual(RETRY);
     expect(createVisionTranscriber).toHaveBeenCalledWith({
       primary: { provider: 'google', apiKey: 'key-123', model: 'some-model', maxRetries: 0 },
-      timeoutMs: 4000,
+      timeoutMs: 6000,
       retry: RETRY,
     });
   });
@@ -64,7 +71,7 @@ describe('getTranscriber', () => {
         maxRetries: 0,
       },
       fallback: { provider: 'google', apiKey: 'g-key', model: 'flash-lite', maxRetries: 0 },
-      timeoutMs: 4000,
+      timeoutMs: 6000,
       retry: RETRY,
     });
   });
@@ -103,5 +110,55 @@ describe('getTranscriber', () => {
     expect(getTranscriber()).toBe(first);
     expect(createVisionTranscriber).toHaveBeenCalledTimes(1);
     vi.unstubAllEnvs();
+  });
+});
+
+describe('a first attempt that times out at 6 s (AC-11)', () => {
+  const image = { mimeType: 'image/png', data: new Uint8Array([1]) };
+  const OK = { readable: true, segments: [{ text: 'hi', box_2d: [0, 0, 1000, 1000] }] };
+
+  function setup(withFallback: boolean) {
+    const generate = vi.fn<VisionGenerateFn>(() => new Promise(() => {}));
+    const retryGenerate = vi.fn<VisionGenerateFn>(async () => OK);
+    const transcriber = createTranscriber({
+      generate,
+      timeoutMs: TRANSCRIBE_TIMEOUT_MS,
+      retry: TRANSCRIBE_RETRY,
+      ...(withFallback ? { retryGenerate, provider: 'anthropic', retryProvider: 'google' } : {}),
+    });
+    return { generate, retryGenerate, transcriber };
+  }
+
+  it('makes exactly one fallback call when a fallback is configured', async () => {
+    vi.useFakeTimers();
+    try {
+      const { generate, retryGenerate, transcriber } = setup(true);
+      const attempts: unknown[] = [];
+      const done = transcriber.transcribe(image, { onAttempt: (a) => attempts.push(a) });
+      await vi.advanceTimersByTimeAsync(TRANSCRIBE_TIMEOUT_MS + TRANSCRIBE_RETRY.delayMs + 1);
+      await expect(done).resolves.toMatchObject({ readable: true });
+      expect(generate).toHaveBeenCalledTimes(1);
+      expect(retryGenerate).toHaveBeenCalledTimes(1);
+      expect(attempts).toEqual([
+        { attempt: 1, ok: false, provider: 'anthropic' },
+        { attempt: 2, ok: true, provider: 'google' },
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('makes no second call without a fallback', async () => {
+    vi.useFakeTimers();
+    try {
+      const { generate, transcriber } = setup(false);
+      const done = transcriber.transcribe(image);
+      const rejected = expect(done).rejects.toThrow();
+      await vi.advanceTimersByTimeAsync(TRANSCRIBE_TIMEOUT_MS + 10_000);
+      await rejected;
+      expect(generate).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
