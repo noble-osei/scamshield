@@ -1,0 +1,99 @@
+name: Live eval (dev split)
+
+# Manual only: never on push, PR or a schedule. Runs the dev split through a real
+# AI provider from GitHub's runners (the HQ sandbox proxy swaps Anthropic keys).
+# There is deliberately no input that can select the held-out split.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch to check out
+        type: string
+        required: true
+      provider:
+        description: AI provider
+        type: choice
+        options: [anthropic, google]
+        required: true
+      model:
+        description: Model id for the provider (e.g. claude-haiku-5-5)
+        type: string
+        required: true
+      images:
+        description: Run the screenshot fixtures (adds --images)
+        type: boolean
+        default: false
+      thinking:
+        description: Thinking level (AI_THINKING)
+        type: choice
+        options: [default, low, 'off']
+        default: default
+      rpm:
+        description: Requests per minute
+        type: number
+        default: 8
+      price_in:
+        description: Optional. Input price, USD per million tokens (for the cost line)
+        type: number
+        required: false
+      price_out:
+        description: Optional. Output price, USD per million tokens (for the cost line)
+        type: number
+        required: false
+
+concurrency:
+  group: live-eval
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    name: Live eval
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm i --frozen-lockfile
+      - name: Run live eval (dev split)
+        env:
+          AI_PROVIDER: ${{ inputs.provider }}
+          AI_MODEL: ${{ inputs.model }}
+          AI_THINKING: ${{ inputs.thinking }}
+          EVAL_IMAGES: ${{ inputs.images }}
+          EVAL_RPM: ${{ inputs.rpm }}
+          EVAL_PRICE_IN: ${{ inputs.price_in }}
+          EVAL_PRICE_OUT: ${{ inputs.price_out }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
+        run: |
+          set -euo pipefail
+          num='^[0-9]+([.][0-9]+)?$'
+          [[ "$EVAL_RPM" =~ $num ]] || { echo "rpm must be a number" >&2; exit 2; }
+          args=(--live --rpm "$EVAL_RPM")
+          if [ "$EVAL_IMAGES" = "true" ]; then args+=(--images); fi
+          if [ -n "$EVAL_PRICE_IN" ]; then
+            [[ "$EVAL_PRICE_IN" =~ $num ]] || { echo "price_in must be a number" >&2; exit 2; }
+            args+=(--price-in "$EVAL_PRICE_IN")
+          fi
+          if [ -n "$EVAL_PRICE_OUT" ]; then
+            [[ "$EVAL_PRICE_OUT" =~ $num ]] || { echo "price_out must be a number" >&2; exit 2; }
+            args+=(--price-out "$EVAL_PRICE_OUT")
+          fi
+          # Never pass --holdout here.
+          pnpm eval:dev "${args[@]}" 2>&1 | tee eval-report.txt
+          {
+            echo "### Live eval (dev split): $AI_PROVIDER / $AI_MODEL"
+            echo '```'
+            cat eval-report.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
